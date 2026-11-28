@@ -22,7 +22,7 @@ export function WhyEss({ warrantyDays }: { warrantyDays: number }) {
         <h2 id="why-heading" className="text-[clamp(30px,3.6vw,48px)]">
           Why people call ESS
         </h2>
-        <p className="mt-2 max-w-[60ch] text-lg text-muted">AC sales, service and AMC from Chembur, for homes, shops and offices across Mumbai, Thane and Navi Mumbai.</p>
+        <p className="mt-2 max-w-[60ch] text-lg text-muted">AC sales, service and AMC from Govandi, for homes, shops and offices across Mumbai, Thane and Navi Mumbai.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {points.map(({ icon: Icon, title, text }) => (
             <li key={title} className="glass flex gap-4 rounded-3xl p-5 text-ink sm:p-6">
