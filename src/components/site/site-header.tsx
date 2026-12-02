@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useSitePath } from '@/lib/site-path';
 import { useEffect, useState } from 'react';
 import { Menu, UserRound, X } from 'lucide-react';
 import { ThemeSwitch } from '@/components/theme/theme-switch';
@@ -25,7 +25,7 @@ const MENU = [...NAV, { href: '/contact', label: 'Contact' }, { href: '/account'
  * the top of the screen. Below laptop width the page links move into a dropdown.
  */
 export function SiteHeader() {
-  const pathname = usePathname();
+  const pathname = useSitePath();
   const [open, setOpen] = useState(false);
   const home = pathname === '/';
   const active = (href: string) => (href === '/' ? home : pathname.startsWith(href));
