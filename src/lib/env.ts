@@ -4,7 +4,7 @@ import { z } from 'zod';
 /**
  * Server-side settings (Vercel → Project → Settings → Environment Variables).
  * Secret, never prefixed NEXT_PUBLIC_ (they never reach the browser):
- *   PYS_API_URL              PYS API base, e.g. https://place-your-service-api.onrender.com
+ *   PYS_API_URL              PYS API base, e.g. https://place-your-service-api-sg.onrender.com
  *   PYS_INTEGRATION_KEY_ID   ESS key id issued by PYS (same one the old ESS server uses)
  *   PYS_INTEGRATION_SECRET   its secret
  *   SITE_URL                 public address of this website (canonical links, sitemap)
@@ -18,7 +18,7 @@ const schema = z.object({
   PYS_API_URL: z
     .string()
     .url()
-    .default('https://place-your-service-api.onrender.com')
+    .default('https://place-your-service-api-sg.onrender.com')
     .transform((v) => v.replace(/\/+$/, '').replace(/\/api\/v1$/i, '')),
   PYS_INTEGRATION_KEY_ID: z.string().trim().optional(),
   PYS_INTEGRATION_SECRET: z.string().optional(),

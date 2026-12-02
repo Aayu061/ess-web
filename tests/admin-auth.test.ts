@@ -136,7 +136,7 @@ describe('devLoginAllowed', () => {
   });
 
   it('is never on against a real PYS', () => {
-    expect(devLoginAllowed({ NODE_ENV: 'development', PYS_API_URL: 'https://place-your-service-api.onrender.com' })).toBe(false);
+    expect(devLoginAllowed({ NODE_ENV: 'development', PYS_API_URL: 'https://place-your-service-api-sg.onrender.com' })).toBe(false);
     expect(devLoginAllowed({ NODE_ENV: 'development', PYS_API_URL: 'http://localhost.evil.example' })).toBe(false);
     expect(devLoginAllowed({ NODE_ENV: 'development', PYS_API_URL: 'not a url' })).toBe(false);
   });
