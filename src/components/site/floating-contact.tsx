@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useSitePath } from '@/lib/site-path';
 import { useEffect, useState } from 'react';
 import { Phone } from 'lucide-react';
 import { buttonStyles } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { WhatsAppIcon } from './whatsapp-icon';
  * the WhatsApp/Call pair waits for that too, so it never covers the hero's problem dock.
  */
 export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: string | null }) {
-  const pathname = usePathname();
+  const pathname = useSitePath();
   // Only the home page has the hero's own Book button; elsewhere the pill shows at once.
   const [heroBook, setHeroBook] = useState<{ path: string; visible: boolean } | null>(null);
   const tel = phone.replace(/[^+\d]/g, '');

@@ -55,7 +55,7 @@ const STAFF = { roles: ['ESS_STAFF'], isPysAdmin: false, name: 'Test Staff', ema
 
 const HERO = { headline: 'What does your AC need?', subline: 'Servicing, repairs, AMC plans and new ACs across Mumbai.' };
 
-const offer = (extra: Record<string, unknown> = {}) => ({ title: 'Jet wash week', text: 'Book a jet wash this week.', href: '/services/svc-jet-wash', linkLabel: 'See jet wash', endsOn: '2026-11-30', ...extra });
+const offer = (extra: Record<string, unknown> = {}) => ({ title: 'Jet wash week', text: 'Book a jet wash this week.', href: '/services/svc-jet-wash', linkLabel: 'See jet wash', endsOn: '2099-12-31', ...extra });
 
 const block = (key: string, draft: unknown, extra: Partial<AdminContentBlock> = {}): AdminContentBlock => ({
   key,
