@@ -331,6 +331,19 @@ p {
   }
 }
 
+/* AC marketplace "coming soon" (S14 Task 6): the four AC-type tiles drift a few pixels, slowly and out of step.
+   Only for visitors who have not asked for reduced motion. */
+@keyframes soon-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .soon-tile {
+    animation: soon-float 6s ease-in-out infinite;
+  }
+}
+
 /* Day/night switch: the new mode spreads out in a circle from the switch (View Transitions). */
 @keyframes theme-reveal {
   from {

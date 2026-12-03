@@ -1,6 +1,6 @@
 import { PageNotes, Star } from '@/components/site/footnote';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Check, Phone } from 'lucide-react';
 import { PageBanner } from '@/components/site/page-banner';
 import { Container } from '@/components/site/container';
@@ -15,6 +15,7 @@ import { starOf, tonnageOf } from '@/lib/shop';
 import { JsonLd } from '@/components/site/json-ld';
 import { serverEnv } from '@/lib/env';
 import { productLd } from '@/lib/seo';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -28,6 +29,8 @@ const decode = (id: string) => {
 };
 
 export async function generateStaticParams() {
+  // Closed shop: no product page is built (next.config.ts also redirects /shop/:id to /shop).
+  if (!SHOP_OPEN) return [{ id: 'sample' }];
   try {
     const params = (await getProducts()).map((p) => ({ id: p.id }));
     if (params.length) return params;
@@ -39,6 +42,7 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (!SHOP_OPEN) return { title: 'AC Marketplace: coming soon', robots: { index: false } };
   const p = await getProduct(decode((await params).id));
   if (!p) return { title: 'AC not found' };
   const price = p.price !== null ? `, ${formatInr(p.price)} incl. GST` : '';
@@ -57,6 +61,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export const instant = false;
 
 export default async function ProductPage({ params }: Props) {
+  // Second line of defence behind the next.config.ts redirect: a closed shop never reads or shows a product.
+  if (!SHOP_OPEN) redirect('/shop');
   const id = decode((await params).id);
   const [p, products, basics] = await Promise.all([
     getProduct(id),

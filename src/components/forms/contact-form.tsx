@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { ConsentFields, type ConsentValue } from './consent-fields';
 import { useRequestSubmit } from './use-request-submit';
+import { NEW_AC_SUBJECT, NEW_AC_TOPIC } from '@/lib/shop-mode';
 
 export interface PersonValue {
   name: string;
@@ -36,11 +37,28 @@ export function PersonFields({ value, onChange, errors }: { value: PersonValue; 
 export const EMPTY_PERSON: PersonValue = { name: '', phone: '', email: '' };
 export const EMPTY_CONSENT: ConsentValue = { privacy: false, marketing: false, hp: '' };
 
-/** "Send us a message" on /contact; lands in the PYS approval inbox as a CONTACT request. */
+/** First line of the message for /contact?topic=new-ac ("Ask us about a new AC"); the visitor can edit it. */
+export const NEW_AC_PREFILL = `${NEW_AC_SUBJECT}
+
+`;
+
+// The address's ?topic, read in the browser only (the server page is cached without the query, so it renders the
+// plain form and the browser fills in the subject after hydration). It never changes while the form is open.
+const noSubscribe = () => () => {};
+const isNewAcTopic = () => new URLSearchParams(window.location.search).get('topic') === NEW_AC_TOPIC;
+const onServer = () => false;
+
+/**
+ * "Send us a message" on /contact; lands in the PYS approval inbox as a CONTACT request. Opened from "Ask us about a
+ * new AC" (?topic=new-ac), the message starts with "New AC Enquiry": the same message field, nothing new collected.
+ */
 export function ContactForm() {
   const submit = useRequestSubmit();
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
-  const [message, setMessage] = useState('');
+  const newAc = useSyncExternalStore(noSubscribe, isNewAcTopic, onServer);
+  // null until the visitor types: until then the message is the prefill (or empty).
+  const [typed, setMessage] = useState<string | null>(null);
+  const message = typed ?? (newAc ? NEW_AC_PREFILL : '');
   const [consent, setConsent] = useState<ConsentValue>(EMPTY_CONSENT);
 
   function onSubmit(e: FormEvent) {

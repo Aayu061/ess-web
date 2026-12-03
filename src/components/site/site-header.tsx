@@ -8,15 +8,22 @@ import { ThemeSwitch } from '@/components/theme/theme-switch';
 import { BasketPill, EnquiryPill } from '@/components/basket/basket-pill';
 import { buttonStyles } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { SHOP_NAV_LABEL, SHOP_OPEN } from '@/lib/shop-mode';
 import { Logo } from './logo';
 
-const NAV = [
+const NAV: ReadonlyArray<{ href: string; label: string; soon?: boolean }> = [
   { href: '/', label: 'Home' },
   { href: '/services', label: 'Services' },
   { href: '/amc', label: 'AMC plans' },
-  { href: '/shop', label: 'Shop ACs' },
+  // While the AC shop is closed (src/lib/shop-mode.ts): "AC Marketplace" with a small "Soon" label.
+  { href: '/shop', label: SHOP_NAV_LABEL, soon: !SHOP_OPEN },
   { href: '/track', label: 'Track' },
 ];
+
+/** The small "Soon" label next to a menu link (part of the link's name for screen readers). */
+function Soon() {
+  return <span className="ml-1 rounded-full bg-cool/15 px-1.5 py-0.5 text-[11px] leading-none font-bold tracking-wide text-cool uppercase">Soon</span>;
+}
 /** The phone menu also lists Contact (on desktop it sits in the footer) and the customer account. */
 const MENU = [...NAV, { href: '/contact', label: 'Contact' }, { href: '/account', label: 'My account' }];
 
@@ -56,6 +63,7 @@ export function SiteHeader() {
                   )}
                 >
                   {item.label}
+                  {item.soon && <> <Soon /></>}
                 </Link>
               </li>
             ))}
@@ -63,7 +71,8 @@ export function SiteHeader() {
         </nav>
         <div className="flex items-center gap-2">
           <BasketPill />
-          <EnquiryPill />
+          {/* The AC enquiry list only exists while the shop is open. */}
+          {SHOP_OPEN && <EnquiryPill />}
           <ThemeSwitch />
           {/* Customer sign-in (S11). Until PYS switches accounts on, /account says "coming soon". */}
           <Link
@@ -109,6 +118,7 @@ export function SiteHeader() {
                   )}
                 >
                   {item.label}
+                  {item.soon && <> <Soon /></>}
                 </Link>
               </li>
             ))}
