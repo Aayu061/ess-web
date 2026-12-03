@@ -25,3 +25,20 @@ export const SHOP_CLOSED_REDIRECTS = [
 /** Contact form prefill for "Ask us about a new AC" (/contact?topic=new-ac). */
 export const NEW_AC_TOPIC = 'new-ac';
 export const NEW_AC_SUBJECT = 'New AC Enquiry';
+
+/**
+ * While the AC shop is closed (SHOP_OPEN above), /shop is only ever served at its clean address. The old
+ * product and enquiry addresses redirect here with their query (next.config.ts), e.g. /enquiry?product=<id>; without
+ * this, Next would keep that query in the cached /shop page and show it to the next visitor. Next's own _rsc
+ * parameter (in-app navigation) is kept. Used by src/proxy.ts. Returns
+ * null when there is nothing to clean.
+ */
+export function closedShopRedirect(url: URL): URL | null {
+  if (SHOP_OPEN || url.pathname !== '/shop') return null;
+  const visitorKeys = [...url.searchParams.keys()].filter((k) => k !== '_rsc');
+  if (visitorKeys.length === 0) return null;
+  const clean = new URL('/shop', url);
+  const rsc = url.searchParams.get('_rsc');
+  if (rsc !== null) clean.searchParams.set('_rsc', rsc);
+  return clean;
+}

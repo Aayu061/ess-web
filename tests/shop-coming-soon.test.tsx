@@ -48,6 +48,24 @@ describe('the switch', () => {
   });
 });
 
+describe('clean /shop address (proxy)', () => {
+  it('drops a visitor query such as ?product=<id> so it never ends up in the cached page', async () => {
+    const { closedShopRedirect } = await import('@/lib/shop-mode');
+    const to = (u: string) => closedShopRedirect(new URL(u))?.toString() ?? null;
+    expect(to('https://ess.example/shop?product=TLRbwbHUxbXgBIJ9eCZM')).toBe('https://ess.example/shop');
+    expect(to('https://ess.example/shop?type=split&star=5')).toBe('https://ess.example/shop');
+    // In-app navigation keeps Next's own _rsc parameter.
+    expect(to('https://ess.example/shop?product=abc&_rsc=x1')).toBe('https://ess.example/shop?_rsc=x1');
+  });
+
+  it('leaves the clean address, Next-only requests and other pages alone', async () => {
+    const { closedShopRedirect } = await import('@/lib/shop-mode');
+    for (const u of ['https://ess.example/shop', 'https://ess.example/shop?_rsc=x1', 'https://ess.example/services?x=1', 'https://ess.example/shopping?product=1']) {
+      expect(closedShopRedirect(new URL(u))).toBeNull();
+    }
+  });
+});
+
 describe('ShopComingSoon', () => {
   it('shows the approved wording, the ways to ask, and the dealer interest link', async () => {
     const { ShopComingSoon } = await import('@/components/shop/coming-soon');

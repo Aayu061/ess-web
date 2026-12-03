@@ -5,6 +5,7 @@ import { ADMIN_PATH_HEADER, SIGN_OUT_PATH, adminGate, adminPathOf, isAdminPath }
 import { DEV_TOKEN_COOKIE, devLoginEnabled, isDevToken } from '@/lib/admin/dev-login';
 import { supabaseCookieOptions } from '@/lib/admin/supabase-cookies';
 import { supabaseConfig } from '@/lib/env';
+import { closedShopRedirect } from '@/lib/shop-mode';
 
 /**
  * Real 404 for mistyped service and AC addresses (/services/x, /shop/x). With Cache Components a
@@ -107,6 +108,14 @@ async function adminProxy(request: NextRequest): Promise<NextResponse> {
 export async function proxy(request: NextRequest) {
   if (isAdminPath(request.nextUrl.pathname)) return adminProxy(request);
 
+  if (request.nextUrl.pathname === '/shop') {
+    const clean = closedShopRedirect(request.nextUrl);
+    if (!clean) return NextResponse.next();
+    const res = NextResponse.redirect(clean, 307);
+    res.headers.set('Cache-Control', 'no-store');
+    return res;
+  }
+
   const pages = await knownPages(request.nextUrl.origin);
   if (pages && isUnknownDetail(request.nextUrl.pathname, pages)) {
     // No route matches this path, so Next.js answers with the site's not-found page and a 404.
@@ -116,5 +125,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/services/:code', '/shop/:id', '/admin/:path*'],
+  matcher: ['/services/:code', '/shop', '/shop/:id', '/admin/:path*'],
 };
