@@ -75,7 +75,9 @@ export function ShopComingSoon({ identity }: { identity: Pick<BusinessIdentity, 
           <p className="mt-4 max-w-[52ch] text-[clamp(16px,1.3vw,19px)] text-muted">
             Compare split, window, cassette and floor-standing ACs from checked sellers, all in one place. We&apos;re getting it ready now.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3 max-[760px]:flex-col">
+          {/* data-page-cta (here and on the two boxes below): the floating contact buttons stay out of the way while
+              the page's own buttons are on screen (floating-contact.tsx). */}
+          <div data-page-cta className="mt-6 flex flex-wrap gap-3 max-[760px]:flex-col">
             <Link href={NEW_AC_CONTACT_HREF} className={buttonStyles({ size: 'lg' })}>
               Ask us about a new AC
             </Link>
@@ -119,7 +121,7 @@ export function ShopComingSoon({ identity }: { identity: Pick<BusinessIdentity, 
       </section>
 
       {/* Buying today: ESS still sells and fits ACs. */}
-      <section aria-labelledby="now-heading" className="reveal glass-strong flex flex-wrap items-center justify-between gap-6 rounded-[30px] p-6 text-ink sm:p-8">
+      <section data-page-cta aria-labelledby="now-heading" className="reveal glass-strong flex flex-wrap items-center justify-between gap-6 rounded-[30px] p-6 text-ink sm:p-8">
         <div className="max-w-[54ch]">
           <h2 id="now-heading" className="text-[clamp(24px,2.6vw,34px)]">
             Need an AC now?
@@ -152,7 +154,7 @@ export function ShopComingSoon({ identity }: { identity: Pick<BusinessIdentity, 
       </section>
 
       {/* Dealers: the existing interest form on /sell (no seller accounts in this release). */}
-      <section aria-labelledby="sell-heading" className="reveal glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-ink">
+      <section data-page-cta aria-labelledby="sell-heading" className="reveal glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-ink">
         <div className="flex items-start gap-3">
           <Store aria-hidden="true" size={22} className="mt-1 shrink-0 text-cool" />
           <div>
