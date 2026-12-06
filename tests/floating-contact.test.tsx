@@ -124,6 +124,44 @@ describe('FloatingContact', () => {
     expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
   });
 
+  it('on phones, steps aside while the "What\'s coming" cards ([data-float-aside]) are on screen; desktop unchanged', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<div data-page-cta id="hero-row"></div><section data-float-aside id="cards"></section>';
+    await renderContact();
+    const hero = document.getElementById('hero-row');
+    const cards = document.getElementById('cards');
+    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
+    const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
+    // Hero row scrolled past (over the AC-type tiles), cards not yet on screen: the floating buttons show.
+    fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -300 } }, { target: cards, isIntersecting: false, boundingClientRect: { top: 900 } }]);
+    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    // Cards on screen: the phone Book pill and the WhatsApp/Call pair step aside below 768 px only.
+    fire([{ target: cards, isIntersecting: true, boundingClientRect: { top: 200 } }]);
+    expect(screen.queryByTestId('floating-book')).toBeNull();
+    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(stack.className).toContain('md:flex');
+    // Cards scrolled away: they come back.
+    fire([{ target: cards, isIntersecting: false, boundingClientRect: { top: -500 } }]);
+    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it('the page\'s own buttons still win over a [data-float-aside] section (hidden up to 1360 px, not just phones)', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<div data-page-cta id="hero-row"></div><section data-float-aside id="cards"></section>';
+    await renderContact();
+    const hero = document.getElementById('hero-row');
+    const cards = document.getElementById('cards');
+    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
+    act(() => (ioCallback as unknown as (e: unknown[]) => void)?.([
+      { target: hero, isIntersecting: true, boundingClientRect: { top: 400 } },
+      { target: cards, isIntersecting: true, boundingClientRect: { top: 700 } },
+    ]));
+    expect(stack.className).toContain('min-[1360px]:flex');
+    expect(stack.className).not.toContain('md:flex');
+  });
+
   it('other pages keep their behaviour near the footer (no footer rule)', async () => {
     pathname = '/services';
     document.body.innerHTML = '<footer><a href="/legal/terms">Terms</a></footer>';

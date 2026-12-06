@@ -102,8 +102,9 @@ export function ShopComingSoon({ identity }: { identity: Pick<BusinessIdentity, 
         </ul>
       </section>
 
-      {/* What's coming. */}
-      <section aria-labelledby="coming-heading" className="reveal">
+      {/* What's coming. data-float-aside: on phones the floating contact buttons step aside while these cards are on
+          screen, so they never pass over the card headings or text (floating-contact.tsx). */}
+      <section data-float-aside aria-labelledby="coming-heading" className="reveal">
         <h2 id="coming-heading" className="sr-only">
           What&apos;s coming
         </h2>
