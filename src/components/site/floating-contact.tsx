@@ -35,7 +35,11 @@ export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: 
     if (targets.length === 0) return;
     // The page's own button groups. The first one counts as "showing" until it has scrolled past (above the screen):
     // a short phone shows the heading before the buttons. Any later group counts while it is on screen, so the
-    // floating buttons never sit on top of the page's own Call / WhatsApp / message buttons.
+    // floating buttons never sit on top of the page's own Call / WhatsApp / message buttons. On these pages the site
+    // footer counts too: while it is on screen the floating buttons step aside, so its links (Privacy notice, Terms…)
+    // are never under them; the footer has the phone number and email itself.
+    const footer = PAGES_WITH_OWN_CTA.includes(pathname) ? document.querySelector('footer') : null;
+    if (footer) targets.push(footer);
     const showing = new Map<Element, boolean>();
     const io = new IntersectionObserver((entries) => {
       for (const entry of entries) {

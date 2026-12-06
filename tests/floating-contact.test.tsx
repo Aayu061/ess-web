@@ -109,6 +109,28 @@ describe('FloatingContact', () => {
     expect(screen.getByTestId('floating-book')).toBeTruthy();
   });
 
+  it('steps aside while the site footer is on screen, so its links are never under the floating buttons', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<div data-page-cta id="hero-row"></div><footer><a href="/legal/terms">Terms</a></footer>';
+    await renderContact();
+    const hero = document.getElementById('hero-row');
+    const footer = document.querySelector('footer');
+    const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
+    fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -300 } }, { target: footer, isIntersecting: false, boundingClientRect: { top: 900 } }]);
+    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    fire([{ target: footer, isIntersecting: true, boundingClientRect: { top: 500 } }]);
+    expect(screen.queryByTestId('floating-book')).toBeNull();
+    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
+    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it('other pages keep their behaviour near the footer (no footer rule)', async () => {
+    pathname = '/services';
+    document.body.innerHTML = '<footer><a href="/legal/terms">Terms</a></footer>';
+    await renderContact();
+    expect(screen.getByTestId('floating-book')).toBeTruthy();
+  });
+
   it('shows the Book pill straight away on pages without the hero', async () => {
     pathname = '/services';
     document.body.innerHTML = '';
