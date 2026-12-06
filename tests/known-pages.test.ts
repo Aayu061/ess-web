@@ -30,7 +30,25 @@ describe('GET /api/known-pages', () => {
     getProducts.mockReset();
   });
 
-  it('lists the public service addresses and AC ids', async () => {
+  it('while the AC shop is closed: lists the public service addresses, no AC ids, and reads no product', async () => {
+    getCatalog.mockResolvedValue({
+      services: [
+        { code: 'SVC-JET-WASH', isPublic: true, isActive: true },
+        { code: 'SVC-HIDDEN', isPublic: false, isActive: true },
+      ],
+      amcPlans: [],
+    });
+    getProducts.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+    const { GET } = await import('@/app/api/known-pages/route');
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ services: ['svc-jet-wash'], products: [] });
+    expect(getProducts).not.toHaveBeenCalled();
+  });
+
+  it('with the AC shop open: lists the public service addresses and AC ids', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/shop-mode', async (orig) => ({ ...(await orig<typeof import('@/lib/shop-mode')>()), SHOP_OPEN: true }));
     getCatalog.mockResolvedValue({
       services: [
         { code: 'SVC-JET-WASH', isPublic: true, isActive: true },
@@ -43,6 +61,8 @@ describe('GET /api/known-pages', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ services: ['svc-jet-wash'], products: ['p1', 'p2'] });
+    vi.doUnmock('@/lib/shop-mode');
+    vi.resetModules();
   });
 
   it('answers 503 when PYS cannot be reached, so pages are not wrongly hidden', async () => {

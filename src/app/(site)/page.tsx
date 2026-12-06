@@ -4,6 +4,7 @@ import { Hero } from '@/components/home/hero/hero';
 import { XraySection } from '@/components/home/xray-section';
 import { AmcSection } from '@/components/home/amc-section';
 import { AcTypesSection } from '@/components/home/ac-types-section';
+import { MarketplaceTeaser } from '@/components/home/marketplace-teaser';
 import { BookSteps } from '@/components/home/book-steps';
 import { ContactArea } from '@/components/home/contact-area';
 import { WhyEss } from '@/components/home/why-ess';
@@ -14,6 +15,7 @@ import { acTypeTiles } from '@/lib/ac-kind';
 import { amcCard } from '@/lib/amc';
 import type { PickerService } from '@/lib/answer';
 import { getCatalog, getHeroCard, getProducts, getSiteBasics, FALLBACK_HERO, FALLBACK_IDENTITY } from '@/lib/data';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
 
@@ -26,7 +28,8 @@ export const metadata: Metadata = { alternates: { canonical: '/' } };
 export default async function HomePage() {
   const [catalog, products, basics, heroCard] = await Promise.all([
     getCatalog(),
-    getProducts().catch(() => []),
+    // Closed AC shop (src/lib/shop-mode.ts): no product is read for the home page.
+    SHOP_OPEN ? getProducts().catch(() => []) : Promise.resolve([]),
     getSiteBasics().catch(() => ({ hero: FALLBACK_HERO, identity: FALLBACK_IDENTITY })),
     getHeroCard(),
   ]);
@@ -44,7 +47,7 @@ export default async function HomePage() {
       <XraySection services={services} />
       <WhyEss warrantyDays={identity.warrantyDays} />
       <AmcSection plans={catalog.amcPlans.map(amcCard)} />
-      <AcTypesSection tiles={acTypeTiles(products)} />
+      {SHOP_OPEN ? <AcTypesSection tiles={acTypeTiles(products)} /> : <MarketplaceTeaser />}
       <BookSteps warrantyDays={identity.warrantyDays} />
       <ContactArea identity={identity} />
       <PageNotes ids={['warranty', 'amc']} />

@@ -26,7 +26,8 @@ describe('SiteHeader page menu (phones and tablets)', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     const menu = screen.getByRole('navigation', { name: 'Pages' });
-    for (const name of ['Home', 'Services', 'AMC plans', 'Shop ACs', 'Track', 'Contact']) {
+    // The AC shop is closed (src/lib/shop-mode.ts): its link reads "AC Marketplace" with a "Soon" label.
+    for (const name of ['Home', 'Services', 'AMC plans', 'AC Marketplace Soon', 'Track', 'Contact']) {
       expect(within(menu).getByRole('link', { name })).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: 'Close menu' }).getAttribute('aria-expanded')).toBe('true');

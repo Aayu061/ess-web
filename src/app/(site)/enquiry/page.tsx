@@ -5,7 +5,9 @@ import { PageBanner } from '@/components/site/page-banner';
 import { Container } from '@/components/site/container';
 import { EnquiryFlow } from '@/components/enquiry/enquiry-flow';
 import { Skeleton } from '@/components/ui/skeleton';
+import { redirect } from 'next/navigation';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getProducts, getSiteBasics } from '@/lib/data';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = {
   title: 'Your AC enquiry',
@@ -15,6 +17,8 @@ export const metadata: Metadata = {
 };
 
 export default async function EnquiryPage() {
+  // Closed shop: the AC enquiry list has nothing to list (next.config.ts redirects first; this is the second line).
+  if (!SHOP_OPEN) redirect('/shop');
   const [products, basics] = await Promise.all([
     getProducts()
       .then((list) => ({ list, known: true }))
