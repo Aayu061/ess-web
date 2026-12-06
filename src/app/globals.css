@@ -138,6 +138,14 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The header stays at the top while scrolling (92–96 px tall). When the browser scrolls something into view by itself
+ * (keyboard Tab / Shift+Tab, #anchor links) it stops below the header instead of hiding the item underneath it.
+ */
+html {
+  scroll-padding-top: 7rem;
+}
+
 :focus-visible {
   outline: 3px solid var(--cool);
   outline-offset: 2px;
