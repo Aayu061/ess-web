@@ -8,7 +8,7 @@
 //               PYS_INTEGRATION_SECRET=local-dev-secret-not-for-production
 // Admin area (/ess/admin/*): /admin/login "Sign in as test admin / staff" sends the token
 // dev-admin-token (ESS Admin) or dev-staff-token (ESS Staff); sample requests, AC enquiries,
-// products, website text, services shown, pincodes and users are kept in memory and start again
+// products, sellers, website text, services shown, pincodes and users are kept in memory and start again
 // each time this runs (hiding a product in the admin area also takes it out of the shop here,
 // publishing website text changes what the public pages show, hiding or moving a service changes
 // /services, and a pincode prefix added or removed changes the pincode check).
@@ -928,6 +928,205 @@ function usersRoute(path, method, rawBody, actor) {
   return { status: 201, data: { users: listUsers(), temporaryPassword } };
 }
 
+// ---------------------------------------------------------------- sellers (in memory)
+// ESS (first party, ACTIVE) and one PENDING_REVIEW seller. A small stand-in for sellers.service:
+// roles (staff edit while PENDING_REVIEW; verification and status are admin only), the status
+// transitions, what is missing before ACTIVE (422, one issue per name), DUPLICATE_GSTIN unless
+// confirmDuplicateGstin, and the first-party ESS seller's status never changing (409).
+const SELLER_TRANSITIONS = { PENDING_REVIEW: ['ACTIVE', 'REJECTED'], ACTIVE: ['SUSPENDED'], SUSPENDED: ['ACTIVE'], REJECTED: ['PENDING_REVIEW'] };
+const SELLER_LABELS = {
+  legalName: 'Legal name is required',
+  address: 'Address is required',
+  phone: 'Phone is required',
+  email: 'Email is required',
+  gstin: 'A valid GSTIN (format and state code) is required',
+  grievanceOfficerName: 'Grievance officer name is required',
+  grievanceContact: 'Grievance officer phone or email is required',
+  returnPolicy: 'Return policy is required',
+  agreementAcceptedOn: 'Agreement date is required (and cannot be in the future)',
+  verification: 'Record the verification before activating',
+};
+const SELLER_TEXT = ['legalName', 'tradeName', 'gstin', 'address', 'phone', 'email', 'grievanceOfficerName', 'grievanceOfficerEmail', 'grievanceOfficerPhone', 'returnPolicy', 'agreementAcceptedOn'];
+const sellerRows = [
+  {
+    id: 'e5500000-0000-4000-8000-000000000001',
+    code: 'ESS',
+    legalName: 'Extreme Sales Service',
+    tradeName: null,
+    gstin: '27AAPFU0939F1ZV',
+    address: 'Pune, Maharashtra',
+    phone: '+91 98765 43210',
+    email: 'hello@ess.example',
+    grievanceOfficerName: 'ESS Support',
+    grievanceOfficerEmail: 'grievance@ess.example',
+    grievanceOfficerPhone: null,
+    returnPolicy: '7 days, unused, in original packing.',
+    agreementAcceptedOn: '2026-11-01',
+    isFirstParty: true,
+    status: 'ACTIVE',
+    statusReason: null,
+    verification: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    reverifyDueOn: null,
+  },
+  {
+    id: '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11',
+    code: 'ACME',
+    legalName: 'Acme Traders Private Limited',
+    tradeName: 'Acme Traders',
+    gstin: '27AAPFU0939F2ZU',
+    address: '12 Market Road, Pune',
+    phone: null,
+    email: 'hello@acme.example',
+    grievanceOfficerName: null,
+    grievanceOfficerEmail: null,
+    grievanceOfficerPhone: null,
+    returnPolicy: null,
+    agreementAcceptedOn: null,
+    isFirstParty: false,
+    status: 'PENDING_REVIEW',
+    statusReason: null,
+    verification: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    reverifyDueOn: null,
+  },
+];
+const todayIso = () => new Date().toISOString().slice(0, 10);
+function sellerMissing(r) {
+  const m = [];
+  for (const f of ['legalName', 'address', 'phone', 'email', 'gstin', 'grievanceOfficerName', 'returnPolicy', 'agreementAcceptedOn']) if (!r[f]) m.push(f);
+  if (!r.grievanceOfficerEmail && !r.grievanceOfficerPhone) m.push('grievanceContact');
+  if (!r.verification) m.push('verification');
+  return m;
+}
+function sellerView(r) {
+  return {
+    id: r.id,
+    code: r.code,
+    name: r.tradeName || r.legalName,
+    tradeName: r.tradeName,
+    legalName: r.legalName,
+    gstin: r.gstin,
+    address: r.address,
+    phone: r.phone,
+    email: r.email,
+    grievanceOfficer: { name: r.grievanceOfficerName, email: r.grievanceOfficerEmail, phone: r.grievanceOfficerPhone },
+    returnPolicy: r.returnPolicy,
+    isFirstParty: r.isFirstParty,
+    status: r.status,
+    statusReason: r.statusReason,
+    verifiedAt: r.verifiedAt,
+    verifiedBy: r.verifiedBy,
+    verification: r.verification,
+    reverifyDueOn: r.reverifyDueOn,
+    reverifyOverdue: Boolean(r.reverifyDueOn && r.reverifyDueOn < todayIso()),
+    agreementAcceptedOn: r.agreementAcceptedOn,
+    missingForActivation: sellerMissing(r),
+    createdFromIntakeId: null,
+    productCounts: { live: r.isFirstParty ? productList.filter((p) => p.isPublished !== false).length : 0, pending: 0 },
+  };
+}
+const issues = (list) => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: list.map(([field, message, code = 'custom']) => ({ field, message, code })) });
+
+function sellersRoute(path, method, rawBody, actor) {
+  const m = /^\/sellers(?:\/([^/]+)(?:\/(verification|status))?)?$/.exec(path);
+  if (!m) return null;
+  const [, rawId, sub] = m;
+  const admin = actor.roles.includes('ESS_ADMIN');
+  const staff = admin || actor.roles.includes('ESS_STAFF');
+  if (!staff) return { status: 403, code: 'FORBIDDEN', message: 'No access.' };
+  if (!rawId) {
+    if (method === 'GET') return { data: { sellers: sellerRows.map(sellerView) } };
+    if (method !== 'POST') return null;
+  }
+  let id = null;
+  let row = null;
+  if (rawId) {
+    id = decodeURIComponent(rawId);
+    if (!UUID_RE.test(id)) return issues([['id', 'Invalid UUID', 'invalid_format']]);
+    row = sellerRows.find((r) => r.id === id);
+    if (!row) return { status: 404, code: 'NOT_FOUND', message: 'Seller not found' };
+    if (method === 'GET' && !sub) return { data: sellerView(row) };
+  }
+  let body = {};
+  if (method !== 'GET') {
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch {
+      return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+    }
+  }
+  const clean = (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v);
+
+  if (sub === 'verification' && method === 'POST') {
+    if (!admin) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can record a verification.' };
+    const bad = [];
+    if (body.portalStatus !== 'ACTIVE') bad.push(['portalStatus', 'The GSTIN must show Active on the GST portal']);
+    if (typeof body.legalNameSeen !== 'string' || body.legalNameSeen.trim().length < 2) bad.push(['legalNameSeen', 'Enter the legal name seen on the GST portal']);
+    if (typeof body.phoneConfirmedVia !== 'string' || body.phoneConfirmedVia.trim().length < 2) bad.push(['phoneConfirmedVia', 'Say how the phone number was confirmed']);
+    if (bad.length) return issues(bad);
+    const checkedOn = body.checkedOn || todayIso();
+    row.verification = { checkedOn, portalStatus: 'ACTIVE', legalNameSeen: body.legalNameSeen.trim(), phoneConfirmedVia: body.phoneConfirmedVia.trim(), note: clean(body.note) ?? null };
+    row.verifiedAt = new Date().toISOString();
+    row.verifiedBy = actor.name;
+    row.reverifyDueOn = new Date(Date.parse(`${checkedOn}T00:00:00Z`) + 365 * 86400000).toISOString().slice(0, 10);
+    return { data: sellerView(row) };
+  }
+
+  if (sub === 'status' && method === 'POST') {
+    if (!admin) return { status: 403, code: 'FORBIDDEN', message: "Only an ESS Admin can change a seller's status." };
+    if (row.isFirstParty) return { status: 409, code: 'CONFLICT', message: 'ESS is the first-party seller; its status cannot be changed.' };
+    if (!SELLER_TRANSITIONS[row.status]?.includes(body.to)) return { status: 409, code: 'CONFLICT', message: `A seller cannot go from ${row.status} to ${body.to}.` };
+    const reason = clean(body.reason) ?? null;
+    if ((body.to === 'REJECTED' || body.to === 'SUSPENDED') && !reason) return issues([['reason', 'A reason is required to reject or suspend a seller']]);
+    if (body.to === 'ACTIVE') {
+      const missing = sellerMissing(row);
+      if (missing.length) return issues(missing.map((f) => [f, SELLER_LABELS[f]]));
+    }
+    row.status = body.to;
+    row.statusReason = reason;
+    return { data: sellerView(row) };
+  }
+
+  if ((!row && method === 'POST') || (row && !sub && method === 'PATCH')) {
+    if (row && row.status !== 'PENDING_REVIEW' && !admin) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can edit a seller that is not pending review.' };
+    const extra = Object.keys(body).filter((k) => ![...SELLER_TEXT, 'confirmDuplicateGstin', ...(row ? [] : ['sellerCode'])].includes(k));
+    if (extra.length) return issues([['', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys']]);
+    const bad = [];
+    const code = !row ? String(body.sellerCode ?? '').trim().toUpperCase() : null;
+    if (!row && !/^[A-Z0-9][A-Z0-9-]{1,30}$/.test(code)) bad.push(['sellerCode', '2 to 31 capital letters, digits or dashes']);
+    if (!row || body.legalName !== undefined) if (typeof body.legalName !== 'string' || body.legalName.trim().length < 2) bad.push(['legalName', 'Too small: expected string to have >=2 characters']);
+    if (body.gstin !== undefined && clean(body.gstin) !== null && !/^[0-9]{2}[A-Z0-9]{13}$/.test(String(body.gstin).trim().toUpperCase())) bad.push(['gstin', 'Enter a valid 15-character GSTIN with a real state code']);
+    if (body.agreementAcceptedOn && String(body.agreementAcceptedOn) > todayIso()) bad.push(['agreementAcceptedOn', 'The agreement date cannot be in the future']);
+    if (bad.length) return issues(bad);
+    if (!row && sellerRows.some((r) => r.code === code)) return { status: 409, code: 'DUPLICATE_SELLER_CODE', message: 'A seller with this code already exists' };
+    const gstin = body.gstin === undefined ? undefined : clean(body.gstin)?.toUpperCase() ?? null;
+    if (gstin && gstin !== row?.gstin && body.confirmDuplicateGstin !== true) {
+      const others = sellerRows.filter((r) => r.gstin === gstin && r.id !== row?.id);
+      if (others.length) return { status: 409, code: 'DUPLICATE_GSTIN', message: 'Another seller already has this GSTIN. Confirm to save it anyway.', details: { sellerCodes: others.map((r) => r.code) } };
+    }
+    const target = row ?? { id: randomUUID(), code, isFirstParty: false, status: 'PENDING_REVIEW', statusReason: null, verification: null, verifiedAt: null, verifiedBy: null, reverifyDueOn: null };
+    for (const f of SELLER_TEXT) {
+      if (body[f] === undefined) continue;
+      const v = f === 'gstin' ? gstin : clean(body[f]);
+      if (row && !row.isFirstParty && ['legalName', 'gstin', 'address'].includes(f) && (row[f] ?? null) !== (v ?? null) && row.verification) {
+        row.verification = null;
+        row.verifiedAt = null;
+        row.verifiedBy = null;
+        row.reverifyDueOn = row.status === 'ACTIVE' ? todayIso() : null;
+      }
+      target[f] = v ?? null;
+    }
+    target.tradeName ??= null;
+    for (const f of SELLER_TEXT) target[f] ??= null;
+    if (!row) sellerRows.push(target);
+    return { status: row ? 200 : 201, data: sellerView(target) };
+  }
+  return null;
+}
+
 /** Like PYS requireEssRole: the person's token decides who is acting. */
 function adminRoute(req, res, path, url, body) {
   res.setHeader('Cache-Control', 'no-store');
@@ -954,6 +1153,8 @@ function adminRoute(req, res, path, url, body) {
   if (areaChange) return areaChange.data ? ok(res, areaChange.data) : fail(res, areaChange.status, areaChange.code, areaChange.message, areaChange.details);
   const userChange = usersRoute(path, req.method, body, actor);
   if (userChange) return userChange.data ? ok(res, userChange.data, userChange.status) : fail(res, userChange.status, userChange.code, userChange.message, userChange.details);
+  const sellerChange = sellersRoute(path, req.method, body, actor);
+  if (sellerChange) return sellerChange.data ? ok(res, sellerChange.data, sellerChange.status) : fail(res, sellerChange.status, sellerChange.code, sellerChange.message, sellerChange.details);
   const productChange = productWrite(path, req.method, body);
   if (productChange) {
     return productChange.data
