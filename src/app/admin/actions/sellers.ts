@@ -104,12 +104,13 @@ export async function createSellerAction(input: unknown, confirmDuplicateGstin?:
   redirect(`${sellerHref(created.id)}?added=1`);
 }
 
-/** "Save changes". PYS ignores what did not change, so the whole form is sent. */
+/** "Save changes". The form sends only the fields that changed; each one is checked again here. */
 export async function updateSellerAction(id: unknown, input: unknown, confirmDuplicateGstin?: boolean): Promise<SellerActionState> {
   const path = sellerPath(id);
   if (!path) return { notFound: true, error: SELLER_MESSAGES.gone };
   const checked = toSellerBody(input, 'update');
   if (!checked.ok) return { fields: checked.fields };
+  if (Object.keys(checked.body).length === 0) return { error: SELLER_MESSAGES.nothingToSave };
   const body = confirmDuplicateGstin === true ? { ...checked.body, confirmDuplicateGstin: true } : checked.body;
 
   try {
@@ -141,7 +142,7 @@ export async function recordVerificationAction(id: unknown, input: unknown): Pro
 export async function changeSellerStatusAction(id: unknown, action: unknown, reason?: unknown): Promise<SellerActionState> {
   const path = sellerPath(id);
   if (!path) return { notFound: true, error: SELLER_MESSAGES.gone };
-  if (typeof action !== 'string' || !(action in ACTION_TARGET)) return { error: SELLER_MESSAGES.notSaved };
+  if (typeof action !== 'string' || !Object.hasOwn(ACTION_TARGET, action)) return { error: SELLER_MESSAGES.notSaved };
   const act = action as StatusAction;
   const clean = typeof reason === 'string' ? reason.trim() : '';
   if (needsReason(act) && clean === '') return { fields: { reason: SELLER_MESSAGES.reason } };

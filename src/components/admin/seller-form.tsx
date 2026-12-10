@@ -9,6 +9,7 @@ import { handleAdminAccess } from '@/lib/admin/access-redirect';
 import {
   EMPTY_SELLER_FORM,
   SELLER_MESSAGES,
+  changedSellerFields,
   sellerToForm,
   toSellerBody,
   type AdminSeller,
@@ -40,7 +41,11 @@ export function SellerForm(props: Props) {
   const inFlight = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const set = (name: SellerField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [name]: e.target.value }));
+  const set = (name: SellerField) => (e: { target: { value: string } }) => {
+    // The "save anyway" question was about the GSTIN as it was; a new GSTIN needs a new answer.
+    if (name === 'gstin') setDuplicate(null);
+    setValues((v) => ({ ...v, [name]: e.target.value }));
+  };
   const focusFirstInvalid = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 
   function send(confirmDuplicateGstin: boolean) {
@@ -52,7 +57,7 @@ export function SellerForm(props: Props) {
     startTransition(async () => {
       let state: SellerActionState;
       try {
-        state = seller ? await updateSellerAction(seller.id, values, confirmDuplicateGstin) : await createSellerAction(values, confirmDuplicateGstin);
+        state = seller ? await updateSellerAction(seller.id, changedSellerFields(seller, values), confirmDuplicateGstin) : await createSellerAction(values, confirmDuplicateGstin);
       } catch {
         // A successful "add" ends in a redirect, which Next handles; anything else is a failed call.
         state = { error: SELLER_MESSAGES.unreachable };
@@ -84,7 +89,15 @@ export function SellerForm(props: Props) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending || inFlight.current) return;
-    const check = toSellerBody(values, edit ? 'update' : 'create');
+    const sending = seller ? changedSellerFields(seller, values) : values;
+    if (seller && Object.keys(sending).length === 0) {
+      setFields({});
+      setProblems([]);
+      setDuplicate(null);
+      setNote({ tone: 'done', text: SELLER_MESSAGES.nothingToSave });
+      return;
+    }
+    const check = toSellerBody(sending, edit ? 'update' : 'create');
     if (!check.ok) {
       setFields(check.fields);
       setNote({ tone: 'problem', text: SELLER_MESSAGES.checkFields });

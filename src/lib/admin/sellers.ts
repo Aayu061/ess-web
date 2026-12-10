@@ -50,16 +50,18 @@ export const sellerStatusLabel = (status: SellerStatus): string => SELLER_STATUS
  * What this person may do to this seller, in the order the screen shows them. Mirrors PYS:
  * PATCH is ESS Staff while PENDING_REVIEW, otherwise ESS Admin; verification and status changes
  * are ESS Admin only; the first-party seller's status never changes. Re-recording a verification
- * is offered on an Active or Suspended seller only when its re-check is overdue.
+ * is offered on an Active or Suspended seller only when its re-check is overdue or its verification is gone.
  */
-export function sellerActions(seller: Pick<AdminSeller, 'status' | 'isFirstParty' | 'reverifyOverdue'>, roles: readonly string[]): SellerAction[] {
+export function sellerActions(seller: Pick<AdminSeller, 'status' | 'isFirstParty' | 'reverifyOverdue' | 'verification'>, roles: readonly string[]): SellerAction[] {
   const admin = roles.includes('ESS_ADMIN');
   const staff = admin || roles.includes('ESS_STAFF');
   const out: SellerAction[] = [];
   const { status } = seller;
   if (admin || (staff && status === 'PENDING_REVIEW')) out.push('edit');
   if (!admin) return out;
-  if (status === 'PENDING_REVIEW' || (seller.reverifyOverdue && (status === 'ACTIVE' || status === 'SUSPENDED'))) out.push('verify');
+  // A cleared verification (identity edit) must be re-recorded now, whatever the re-check date says.
+  const needsRecheck = !seller.isFirstParty && (seller.reverifyOverdue || seller.verification == null);
+  if (status === 'PENDING_REVIEW' || ((status === 'ACTIVE' || status === 'SUSPENDED') && needsRecheck)) out.push('verify');
   if (seller.isFirstParty) return out;
   if (status === 'PENDING_REVIEW') out.push('activate', 'reject');
   if (status === 'ACTIVE') out.push('suspend');
@@ -79,7 +81,7 @@ export const ACTION_TARGET: Record<'activate' | 'reject' | 'suspend' | 'reactiva
 
 export type StatusAction = keyof typeof ACTION_TARGET;
 
-export const isStatusAction = (a: SellerAction): a is StatusAction => a in ACTION_TARGET;
+export const isStatusAction = (a: SellerAction): a is StatusAction => Object.hasOwn(ACTION_TARGET, a);
 
 /** PYS needs a reason to reject or suspend. */
 export const needsReason = (a: StatusAction) => a === 'reject' || a === 'suspend';
@@ -110,6 +112,7 @@ export const SELLER_MESSAGES = {
   reason: 'A reason is needed to reject or suspend a seller.',
   notSaved: 'PYS could not save this. Please check it and try again.',
   changed: 'This seller changed, reload and try again.',
+  nothingToSave: 'Nothing to save.',
   gone: 'This seller is no longer in PYS. Go back to the list.',
   firstParty: 'ESS is the first-party seller. Its status cannot be changed.',
   notAllowed: 'PYS did not allow this change for this seller.',
@@ -158,13 +161,28 @@ export function sellerToForm(s: AdminSeller): SellerFormValues {
   };
 }
 
+/** Compare like PYS does: surrounding spaces are ignored, and a GSTIN is case-insensitive. */
+const norm = (f: SellerField, v: string) => (f === 'gstin' ? v.trim().toUpperCase() : v.trim());
+
+/** Only the form values that differ from the loaded seller (what an edit sends, so a colleague's other edits are never undone). */
+export function changedSellerFields(seller: AdminSeller, values: SellerFormValues): Partial<SellerFormValues> {
+  const loaded = sellerToForm(seller);
+  const out: Partial<SellerFormValues> = {};
+  for (const f of SELLER_FIELDS) {
+    if (f === 'sellerCode') continue;
+    if (norm(f, values[f] ?? '') !== norm(f, loaded[f])) out[f] = values[f];
+  }
+  return out;
+}
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
  * Checks the form (in the browser and again in the server action) and gives PYS's body. Only the
  * seller code and legal name are checked here; PYS checks the rest and its messages come back by
- * field. Adding: blank boxes are left out. Editing: blank boxes are sent as null (cleared) and the
- * seller code is never sent (PYS's patch schema refuses it).
+ * field. Adding: blank boxes are left out. Editing: only the fields given are checked and sent (the form
+ * gives just the changed ones); a blank one is sent as null (cleared); the seller code is never sent
+ * (PYS's patch schema refuses it).
  */
 export function toSellerBody(raw: unknown, mode: 'create' | 'update'): { ok: true; body: Record<string, unknown> } | { ok: false; fields: SellerFieldErrors } {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -172,13 +190,16 @@ export function toSellerBody(raw: unknown, mode: 'create' | 'update'): { ok: tru
   const code = str(r.sellerCode).trim().toUpperCase();
   const legalName = str(r.legalName).trim();
   if (mode === 'create' && !/^[A-Z0-9][A-Z0-9-]{1,30}$/.test(code)) fields.sellerCode = SELLER_MESSAGES.sellerCode;
-  if (legalName.length < 2 || legalName.length > 200) fields.legalName = SELLER_MESSAGES.legalName;
+  const sendsName = mode === 'create' || Object.hasOwn(r, 'legalName');
+  if (sendsName && (legalName.length < 2 || legalName.length > 200)) fields.legalName = SELLER_MESSAGES.legalName;
   if (Object.keys(fields).length > 0) return { ok: false, fields };
 
-  const body: Record<string, unknown> = { legalName };
+  const body: Record<string, unknown> = {};
+  if (sendsName) body.legalName = legalName;
   if (mode === 'create') body.sellerCode = code;
   for (const f of SELLER_FIELDS) {
     if (f === 'sellerCode' || f === 'legalName') continue;
+    if (mode === 'update' && !Object.hasOwn(r, f)) continue;
     const v = str(r[f]).trim();
     if (v !== '') body[f] = v;
     else if (mode === 'update') body[f] = null;

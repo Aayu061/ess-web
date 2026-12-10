@@ -45,8 +45,8 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-ess-admin
 import { ADMIN_NAV, visibleNav } from '@/lib/admin/nav';
 import { AdminValidationError } from '@/lib/admin/pys-admin';
 import { PysError } from '@/lib/pys/client';
-import { sellerActions, sellerStatusLabel, type AdminSeller } from '@/lib/admin/sellers';
-import { createSellerAction } from '@/app/admin/actions/sellers';
+import { isStatusAction, sellerActions, sellerStatusLabel, type AdminSeller } from '@/lib/admin/sellers';
+import { changeSellerStatusAction, createSellerAction } from '@/app/admin/actions/sellers';
 import { SellerForm } from '@/components/admin/seller-form';
 import { SellerStatusActions, SellerVerificationForm } from '@/components/admin/seller-verification-form';
 import { SellerDetailScreen, SellersScreen } from '@/components/admin/sellers-view';
@@ -112,7 +112,7 @@ describe('sellerActions (F2-14)', () => {
     expect(sellerActions(seller(), ADMIN)).toEqual(['edit', 'verify', 'activate', 'reject']);
   });
   it('admin on an active seller can edit and suspend', () => {
-    expect(sellerActions(seller({ status: 'ACTIVE' }), ADMIN)).toEqual(['edit', 'suspend']);
+    expect(sellerActions(seller({ status: 'ACTIVE', verification: { checkedOn: '2026-12-01' } }), ADMIN)).toEqual(['edit', 'suspend']);
   });
   it('the first-party ESS seller never gets suspend or reject, for anyone', () => {
     for (const roles of [STAFF, ADMIN]) {
@@ -128,11 +128,21 @@ describe('sellerActions (F2-14)', () => {
     for (const status of ['ACTIVE', 'SUSPENDED', 'REJECTED'] as const) expect(sellerActions(seller({ status }), STAFF)).toEqual([]);
   });
   it('admin can reactivate a suspended seller and retry a rejected one', () => {
-    expect(sellerActions(seller({ status: 'SUSPENDED' }), ADMIN)).toEqual(['edit', 'reactivate']);
+    expect(sellerActions(seller({ status: 'SUSPENDED', verification: { checkedOn: '2026-12-01' } }), ADMIN)).toEqual(['edit', 'reactivate']);
     expect(sellerActions(seller({ status: 'REJECTED' }), ADMIN)).toEqual(['edit', 'retry']);
   });
   it('an overdue re-check lets admin record a verification on an active seller', () => {
     expect(sellerActions(seller({ status: 'ACTIVE', reverifyOverdue: true }), ADMIN)).toEqual(['edit', 'verify', 'suspend']);
+  });
+  it('a cleared verification (identity edit) lets admin verify at once, so a suspended seller can be reactivated', () => {
+    expect(sellerActions(seller({ status: 'SUSPENDED', verification: null }), ADMIN)).toEqual(['edit', 'verify', 'reactivate']);
+    expect(sellerActions(seller({ status: 'ACTIVE', verification: null }), ADMIN)).toEqual(['edit', 'verify', 'suspend']);
+  });
+  it('staff never get verify, and the first-party seller gets only edit', () => {
+    for (const status of ['PENDING_REVIEW', 'ACTIVE', 'SUSPENDED'] as const) {
+      expect(sellerActions(seller({ status, verification: null, reverifyOverdue: true }), STAFF)).not.toContain('verify');
+    }
+    expect(sellerActions({ ...ESS, verification: null, reverifyOverdue: true }, ADMIN)).toEqual(['edit']);
   });
   it('a person with neither role gets nothing', () => {
     expect(sellerActions(seller(), [])).toEqual([]);
@@ -334,9 +344,63 @@ describe('SellerForm', () => {
     await waitFor(() => expect(adminRequest).toHaveBeenCalled());
     const [method, path, body] = adminRequest.mock.calls[0]!;
     expect([method, path]).toEqual(['PATCH', `/sellers/${SELLER_ID}`]);
-    expect(body).toMatchObject({ phone: '+91 90000 00000', legalName: 'Acme Traders Private Limited' });
+    expect(body).toEqual({ phone: '+91 90000 00000' });
     expect(body).not.toHaveProperty('sellerCode');
     expect(body).not.toHaveProperty('status');
+  });
+});
+
+describe('SellerForm edit sends only what changed (FM1, F-DUP)', () => {
+  it('an unchanged form sends nothing and says so', async () => {
+    render(<SellerForm mode="edit" seller={seller()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Nothing to save.')).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('changing one field sends only that field', async () => {
+    render(<SellerForm mode="edit" seller={seller()} />);
+    type('Address', '99 New Road, Pune');
+    adminRequest.mockResolvedValueOnce(seller({ address: '99 New Road, Pune' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(1));
+    expect(adminRequest.mock.calls[0]![2]).toEqual({ address: '99 New Road, Pune' });
+  });
+
+  it('editing the GSTIN while the duplicate question is open closes it, so no stale confirmation is sent', async () => {
+    render(<SellerForm mode="edit" seller={seller()} />);
+    type('GSTIN', '27AAPFU0939F1ZW');
+    adminRequest.mockRejectedValueOnce(new PysError(409, 'DUPLICATE_GSTIN', 'dup', { sellerCodes: ['OTHER'] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('button', { name: 'Save anyway' })).toBeTruthy();
+    type('GSTIN', '27AAPFU0939F1ZX');
+    expect(screen.queryByRole('button', { name: 'Save anyway' })).toBeNull();
+    expect(adminRequest).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('changeSellerStatusAction (FM2)', () => {
+  it('refuses prototype keys such as toString without calling PYS', async () => {
+    for (const action of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(await changeSellerStatusAction(SELLER_ID, action)).toMatchObject({ error: expect.any(String) });
+    }
+    expect(adminRequest).not.toHaveBeenCalled();
+    expect(isStatusAction('toString' as never)).toBe(false);
+    expect(isStatusAction('suspend')).toBe(true);
+  });
+});
+
+describe('verification summary (FM3)', () => {
+  const params = Promise.resolve({ id: SELLER_ID });
+  it('names who recorded the verification when PYS gives a name, and shows nothing otherwise', async () => {
+    adminRequest.mockResolvedValueOnce(seller({ status: 'ACTIVE', verification: { checkedOn: '2026-12-01', recordedBy: 'profile-id-123', recordedByName: 'Asha Admin' } }));
+    const { unmount } = render((await SellerDetailScreen({ params })) as ReactElement);
+    expect(screen.getByText(/by Asha Admin/)).toBeTruthy();
+    unmount();
+    adminRequest.mockResolvedValueOnce(seller({ status: 'ACTIVE', verification: { checkedOn: '2026-12-01', recordedBy: 'profile-id-123', recordedByName: 42 } }));
+    render((await SellerDetailScreen({ params })) as ReactElement);
+    expect(screen.queryByText(/profile-id-123/)).toBeNull();
+    expect(screen.queryByText(/ by /)).toBeNull();
   });
 });
 

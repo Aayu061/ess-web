@@ -98,6 +98,7 @@ function verificationSummary(v: unknown): string | null {
     typeof r.legalNameSeen === 'string' ? `Legal name seen: ${r.legalNameSeen}` : null,
     typeof r.phoneConfirmedVia === 'string' ? `Phone confirmed: ${r.phoneConfirmedVia}` : null,
     typeof r.note === 'string' && r.note ? `Note: ${r.note}` : null,
+    typeof r.recordedByName === 'string' && r.recordedByName.trim() ? `by ${r.recordedByName.trim()}` : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
