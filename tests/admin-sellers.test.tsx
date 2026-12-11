@@ -322,8 +322,9 @@ describe('SellerForm', () => {
 
     adminRequest.mockReset();
     adminRequest.mockResolvedValueOnce(seller());
-    // The panel appears while the first save's transition is still pending; a click on a disabled button does nothing.
-    const saveAnyway = screen.getByRole('button', { name: 'Save anyway' });
+    // The panel appears while the first save's transition is still pending: the button then reads "Saving…" and is
+    // disabled, so wait for its "Save anyway" name, and for it to be enabled, before clicking.
+    const saveAnyway = await screen.findByRole('button', { name: 'Save anyway' });
     await waitFor(() => expect((saveAnyway as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(saveAnyway);
     await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(1));
