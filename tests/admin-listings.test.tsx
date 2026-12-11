@@ -286,7 +286,8 @@ describe('ListingHistory (F3-23)', () => {
     reviewedByName: 'Test Admin',
     reviewedAt: '2026-12-09T11:00:00Z',
     reviewReason: 'Price is above the MRP',
-    before: { price: 45990 },
+    // The real API sends before = null for REJECTED and WITHDRAWN revisions (only APPROVED and open changes have one).
+    before: null,
     payload: { price: 70000 },
   });
 
@@ -303,6 +304,23 @@ describe('ListingHistory (F3-23)', () => {
     expect(items[1].textContent).toContain('Rejected');
     expect(items[1].textContent).toContain('Price is above the MRP');
     expect(items[1].textContent).toContain('₹70,000');
+    // A finished change with no recorded old value is not a new listing.
+    expect(items[1].textContent).toContain('Not recorded');
+    expect(items[1].textContent).not.toContain('New listing');
+  });
+
+  it('a withdrawn change (before null) says "Not recorded"; a new listing still says "New listing"', () => {
+    const { rerender } = render(<ListingHistory revisions={[revision({ status: 'WITHDRAWN', before: null, payload: { price: 1000 } })]} />);
+    expect(screen.getByRole('table', { name: 'Fields' }).textContent).toContain('Not recorded');
+    rerender(<ListingHistory revisions={[revision({ kind: 'NEW', status: 'WITHDRAWN', before: null, live: null, payload: { price: 1000 } })]} />);
+    expect(screen.getByRole('table', { name: 'Fields' }).textContent).toContain('New listing');
+  });
+
+  it('the review page of a rejected change says "Not recorded" too', () => {
+    render(<ListingReview revision={revision({ status: 'REJECTED', before: null, reviewReason: 'No', payload: { price: 70000 } })} roles={['ESS_ADMIN']} />);
+    const table = screen.getByRole('table', { name: 'What changes' });
+    expect(table.textContent).toContain('Not recorded');
+    expect(table.textContent).not.toContain('New listing');
   });
 
   it('says so when there is no history, and shows listing text as text', () => {
@@ -371,7 +389,8 @@ describe('screens', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save and send for review' })).toBeTruthy();
     expect(screen.queryByLabelText(/^Units in stock/)).toBeNull();
-    await screen.findByRole('radio', { name: 'Drawn AC (no photo)' }).catch(() => undefined);
+    // The form is the draft form, not the review: it has the photo picker's drawn-AC choice.
+    expect(await screen.findByRole('radio', { name: 'Drawn AC (no photo)' })).toBeTruthy();
   });
 
   it('Product history page: asks PYS for the product\'s history', async () => {

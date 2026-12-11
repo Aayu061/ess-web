@@ -35,9 +35,10 @@ export function ListingStatusBadge({ status }: { status: RevisionStatus }) {
 /**
  * The changed fields, each with its current and proposed value. Every value is a React text node
  * (line breaks kept by CSS), so script or HTML typed into a listing is shown as typed (Review Focus 5).
- * `before` null is a new listing: there is no current value.
+ * `before` null: a new listing has no current value ("New listing"); a finished change (rejected or
+ * withdrawn) was not given one by PYS ("Not recorded"); callers pass `noBefore`.
  */
-export function ChangeTable({ fields, before, after, label = 'What changes' }: { fields: readonly string[]; before: Record<string, unknown> | null; after: ListingPayload; label?: string }) {
+export function ChangeTable({ fields, before, after, label = 'What changes', noBefore = 'New listing' }: { fields: readonly string[]; before: Record<string, unknown> | null; after: ListingPayload; label?: string; noBefore?: string }) {
   const a = after as Record<string, unknown>;
   const cell = 'px-3 py-2 align-top break-words whitespace-pre-line';
   return (
@@ -62,7 +63,7 @@ export function ChangeTable({ fields, before, after, label = 'What changes' }: {
               <th scope="row" className={cn(cell, 'font-semibold')}>
                 {fieldLabel(key)}
               </th>
-              <td className={cn(cell, 'text-muted')}>{before ? formatValue(key, before[key]) : 'New listing'}</td>
+              <td className={cn(cell, 'text-muted')}>{before ? formatValue(key, before[key]) : noBefore}</td>
               <td className={cell}>{formatValue(key, a[key])}</td>
             </tr>
           ))}
@@ -135,7 +136,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
       </div>
 
       <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
-        {fields.length > 0 ? <ChangeTable fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} /> : <p className="p-3 text-muted">Nothing is different from the live listing.</p>}
+        {fields.length > 0 ? <ChangeTable fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} /> : <p className="p-3 text-muted">Nothing is different from the live listing.</p>}
       </section>
 
       {actions.length > 0 && (

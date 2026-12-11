@@ -66,6 +66,7 @@ export function PhotoPicker({
   uploaded = [],
   onUploaded,
   failed = false,
+  siteFiles = true,
   value,
   onChange,
   error,
@@ -76,13 +77,15 @@ export function PhotoPicker({
   /** Given: the picker offers "Upload a photo"; called with the new photo's address. */
   onUploaded?: (url: string) => void;
   failed?: boolean;
+  /** False: only uploaded photos are offered (listings: PYS accepts nothing else for review). */
+  siteFiles?: boolean;
   value: string;
   onChange: (file: string) => void;
   error?: string;
 }) {
   const id = useId();
   const [uploadState, setUploadState] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
-  const files = [...uploaded, ...(photos ?? [])];
+  const files = [...uploaded, ...(siteFiles ? (photos ?? []) : [])];
   // A photo chosen earlier that is not in the folder now stays a choice, so it is not dropped unseen.
   const missing = value && !files.includes(value) ? value : null;
   const hintId = `${id}-hint`;
@@ -94,7 +97,7 @@ export function PhotoPicker({
         Photo
       </p>
       <p id={hintId} className="text-sm text-muted">
-        {onUploaded ? 'Photos stored with the website and photos you uploaded. Upload a JPEG, PNG or WebP photo up to 5 MB.' : 'Photos stored with the website. New photos are added to the website by a code change.'}
+        {!siteFiles ? 'Upload a JPEG, PNG or WebP photo up to 5 MB, or choose one uploaded earlier. Only uploaded photos can be approved.' : onUploaded ? 'Photos stored with the website and photos you uploaded. Upload a JPEG, PNG or WebP photo up to 5 MB.' : 'Photos stored with the website. New photos are added to the website by a code change.'}
       </p>
       <div
         role="radiogroup"

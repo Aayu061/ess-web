@@ -37,7 +37,7 @@ export function ListingHistory({ revisions }: { revisions: readonly RevisionView
               {decided && rev.reviewedAt ? ` · ${rev.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${rev.reviewedByName ?? 'unknown'} on ${when(rev.reviewedAt)}` : ''}
             </p>
             {rev.reviewReason && <p className="break-words">Reason: {rev.reviewReason}</p>}
-            {fields.length > 0 && <ChangeTable label="Fields" fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} />}
+            {fields.length > 0 && <ChangeTable label="Fields" fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />}
           </li>
         );
       })}

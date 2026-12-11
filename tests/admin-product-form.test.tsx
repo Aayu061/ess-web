@@ -104,7 +104,9 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
 });
 
 const PHOTOS = ['daikin-ftkm71u.jpg', 'voltas-185v.jpg'];
-const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ photos: PHOTOS }), { status: 200 }));
+const UPLOADED = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-10/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.jpg';
+const UPLOADED_NAME = 'Uploaded photo (2026-12-10)';
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ photos: PHOTOS, uploaded: [UPLOADED] }), { status: 200 }));
 
 const SELLERS: SellerOption[] = [
   { id: '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11', name: 'Acme Traders', code: 'ACME', status: 'PENDING_REVIEW' },
@@ -185,16 +187,26 @@ describe('ProductForm (new listing)', () => {
 
   it('loads the photo list from /api/admin/photos for the picker', async () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
-    expect(await screen.findByRole('radio', { name: 'voltas-185v.jpg' })).toBeTruthy();
+    expect(await screen.findByRole('radio', { name: UPLOADED_NAME })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/photos', expect.objectContaining({ cache: 'no-store' }));
     expect(screen.getByRole('radio', { name: 'Drawn AC (no photo)' })).toBeTruthy();
+  });
+
+  it('offers only uploaded photos (PYS bucket) and the drawn AC, never the site-folder photos', async () => {
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
+    const group = screen.getByRole('radiogroup', { name: 'Photo' });
+    const names = within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value);
+    expect(names).toEqual(['', UPLOADED]);
+    expect(screen.queryByRole('radio', { name: 'voltas-185v.jpg' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'daikin-ftkm71u.jpg' })).toBeNull();
   });
 
   it("shows the owner's rule about claims next to the description and key features", async () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
     const note = screen.getAllByRole('note').find((n) => /arrival times/.test(n.textContent ?? ''))!;
     for (const word of [/arrival times/, /genuine/, /OEM/, /certified/, /verified/, /reviews/]) expect(note.textContent).toMatch(word);
-    await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('updates the preview card as you type', async () => {
@@ -205,7 +217,7 @@ describe('ProductForm (new listing)', () => {
     type(/^Price/, '32,990');
     expect(within(preview).getByRole('article', { name: 'Voltas 1.5 Ton 3 Star Window AC' })).toBeTruthy();
     expect(preview.textContent).toContain('₹32,990');
-    await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('needs a seller before anything is sent', async () => {
@@ -272,7 +284,7 @@ describe('ProductForm (change a live product)', () => {
     expect(field(/^Name/).value).toBe('Daikin 1.5 Ton 5 Star Inverter Split AC');
     expect(field(/^Price/).value).toBe('45990');
     expect(screen.queryByLabelText(/^Seller/)).toBeNull();
-    expect(((await screen.findByRole('radio', { name: 'daikin-ftkm71u.jpg' })) as HTMLInputElement).checked).toBe(true);
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('saves a draft change for this product, sending the live details to compare with', async () => {
@@ -533,7 +545,7 @@ describe('ProductEditScreen', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Daikin 1.5 Ton 5 Star Inverter Split AC');
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getByRole('article', { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC' })).toBeTruthy();
-    await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('shows the admin "not found" for an unknown id', async () => {

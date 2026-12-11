@@ -366,8 +366,7 @@ export function ProductForm(props: Props) {
         </Section>
 
         <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
-          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
-          <p className="mt-3 text-sm text-muted">To send a listing for review, upload its photo here; photos from the site folder cannot be approved.</p>
+          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} siteFiles={false} value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
         </div>
 
         <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
