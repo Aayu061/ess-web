@@ -6,6 +6,7 @@ import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatInr } from '@/lib/format';
 import { DEFAULT_FILTERS, filterProducts, parseShopFilters, shopFacets, shopQuery, type ShopFilters } from '@/lib/shop';
+import { sellerOptions } from '@/lib/shop/seller-filter';
 import type { Product } from '@/lib/pys/types';
 import { ProductCard } from './product-card';
 
@@ -78,7 +79,8 @@ export function ShopBrowser({ products }: { products: Product[] }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const facets = useMemo(() => shopFacets(products), [products]);
-  const filters = parseShopFilters(new URLSearchParams(params.toString()), facets.brands);
+  const sellers = useMemo(() => sellerOptions(products), [products]);
+  const filters = parseShopFilters(new URLSearchParams(params.toString()), facets.brands, sellers);
   const shown = filterProducts(products, filters);
   const [sheet, setSheet] = useState(false);
 
@@ -102,6 +104,7 @@ export function ShopBrowser({ products }: { products: Product[] }) {
   if (filters.type) pills.push({ label: TYPES.find((t) => t.value === filters.type)!.label, clear: () => set('type', null) });
   if (filters.ton) pills.push({ label: TONS.find((t) => t.value === filters.ton)!.label, clear: () => set('ton', null) });
   if (filters.brand) pills.push({ label: filters.brand, clear: () => set('brand', null) });
+  if (filters.seller) pills.push({ label: `Seller: ${sellers.find((o) => o.code === filters.seller)!.name}`, clear: () => set('seller', null) });
   if (filters.star) pills.push({ label: `${filters.star} star`, clear: () => set('star', null) });
   if (filters.max) pills.push({ label: `Up to ${formatInr(filters.max)}`, clear: () => set('max', null) });
 
@@ -181,10 +184,30 @@ export function ShopBrowser({ products }: { products: Product[] }) {
           <p className="tabular font-semibold" aria-live="polite">
             {shown.length} {shown.length === 1 ? 'AC' : 'ACs'}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSheet(true)} aria-expanded={sheet} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold lg:hidden">
               <SlidersHorizontal aria-hidden="true" size={18} /> Filters{pills.length > 0 ? ` (${pills.length})` : ''}
             </button>
+            {sellers.length > 1 && (
+              <>
+                <label htmlFor="shop-seller" className="text-sm text-muted max-sm:sr-only">
+                  Seller
+                </label>
+                <select
+                  id="shop-seller"
+                  value={filters.seller ?? ''}
+                  onChange={(e) => set('seller', e.target.value || null)}
+                  className="min-h-11 w-full min-w-0 max-w-full rounded-full border border-line bg-surface/70 px-3 text-sm font-semibold text-ink sm:w-auto sm:max-w-[16rem]"
+                >
+                  <option value="">All sellers</option>
+                  {sellers.map((o) => (
+                    <option key={o.code} value={o.code}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
             <label htmlFor="shop-sort" className="text-sm text-muted max-sm:sr-only">
               Sort
             </label>
