@@ -67,7 +67,11 @@ function failure(err: unknown, what: string, saved?: RevisionView): ListingActio
     const { fields, other } = pysListingFields(err.fields);
     const reason = err.fields.reason ? { reason: err.fields.reason } : {};
     const all = { ...fields, ...reason };
-    if (Object.keys(all).length === 0 && other.length === 0) return { error: LISTING_MESSAGES.notSaved, ...keep };
+    if (Object.keys(all).length === 0 && other.length === 0) {
+      // No field list (e.g. approve refused the content): PYS's own sentence says why.
+      const said = err.cause instanceof PysError ? err.cause.message.trim() : '';
+      return { error: said || LISTING_MESSAGES.notSaved, ...keep };
+    }
     return { ...(Object.keys(all).length > 0 ? { fields: all } : {}), ...(other.length > 0 ? { problems: other } : {}), ...keep };
   }
   if (err instanceof PysError) {
@@ -174,7 +178,7 @@ export async function saveDraftAction(
   }
 }
 
-async function post(id: unknown, verb: 'submit' | 'withdraw' | 'approve' | 'reject', body?: unknown, live = false): Promise<ListingActionState> {
+async function post(id: unknown, verb: 'withdraw' | 'approve' | 'reject', body?: unknown, live = false): Promise<ListingActionState> {
   const path = revisionPath(id);
   if (!path) return goneState();
   try {
@@ -187,11 +191,6 @@ async function post(id: unknown, verb: 'submit' | 'withdraw' | 'approve' | 'reje
 }
 
 const stamp = (v: unknown): v is string => typeof v === 'string' && v !== '';
-
-/** "Send for review" (a draft). PYS names what is still missing as 422 fields. */
-export async function submitListingAction(id: unknown): Promise<ListingActionState> {
-  return post(id, 'submit');
-}
 
 export async function withdrawListingAction(id: unknown): Promise<ListingActionState> {
   return post(id, 'withdraw');

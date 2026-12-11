@@ -232,7 +232,9 @@ export function toListingPayload(fd: FormData): { ok: true; payload: ListingPayl
     tonnage: i.tonnage,
     starRating: i.starRating,
     mrp: i.mrp,
-    // PYS takes no empty price: "Price on request" is its own flag.
+    // PYS takes no empty price: "Price on request" is its own flag, sent with price 0 so the stored price
+    // is cleared too (the shop treats 0 as "no price").
+    price: i.price ?? 0,
     isCustomQuote: i.price === null,
     description: i.description,
     coolingCapacity: i.coolingCapacity,
@@ -245,7 +247,6 @@ export function toListingPayload(fd: FormData): { ok: true; payload: ListingPayl
     warranty: i.warranty,
     countryOfOrigin: i.countryOfOrigin,
   };
-  if (i.price !== null) payload.price = i.price;
   return { ok: true, payload };
 }
 

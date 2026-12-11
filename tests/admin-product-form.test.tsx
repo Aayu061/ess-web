@@ -445,6 +445,20 @@ describe('ProductsTable', () => {
     product({ id: 'b', name: 'Voltas Window', isPublished: false, price: null, pendingRevision: { id: 'rev-1', status: 'SUBMITTED' } }),
   ];
 
+  it('a price-on-request product (flag set, or stored price 0) shows "Price on request", never ₹0', () => {
+    render(
+      <ProductsTable
+        products={[product({ id: 'q', name: 'Flagged', price: 0, isCustomQuote: true }), product({ id: 'z', name: 'Zero', price: 0 }), product({ id: 'f', name: 'Flag only', price: 45990, isCustomQuote: true })]}
+        roles={['ESS_STAFF']}
+      />,
+    );
+    const rows = screen.getAllByRole('row').slice(1);
+    for (const row of rows) {
+      expect(within(row).getByText('Price on request')).toBeTruthy();
+      expect(row.textContent).not.toContain('₹');
+    }
+  });
+
   it('marks hidden products with a "Hidden" badge, a pending change, and links to the product, its change and its history', () => {
     render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
     const rows = screen.getAllByRole('row').slice(1);

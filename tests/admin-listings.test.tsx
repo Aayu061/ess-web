@@ -56,7 +56,7 @@ import {
   type RevisionStatus,
   type RevisionView,
 } from '@/lib/admin/listings';
-import { approveListingAction, createChangeDraftAction, createListingAction, rejectListingAction, saveDraftAction, setStockAction, submitListingAction } from '@/app/admin/actions/listings';
+import { approveListingAction, createChangeDraftAction, createListingAction, rejectListingAction, saveDraftAction, setStockAction } from '@/app/admin/actions/listings';
 import { ListingReview, ListingStatusBadge } from '@/components/admin/listing-review';
 import { ListingHistory } from '@/components/admin/listing-history';
 import { ListingDetailScreen, ListingsScreen, ProductHistoryScreen } from '@/components/admin/listings-view';
@@ -190,6 +190,24 @@ describe('ListingReview (F3-18)', () => {
     expect(rows[1].textContent).toContain('Quiet inverter split AC, new model.');
     // The brand is in the payload but did not change: not listed.
     expect(within(table).queryByText('Brand')).toBeNull();
+  });
+
+  it('shows a changed photo as pictures, old beside new, each with its address as text beneath', () => {
+    const photo = (n: string) => `https://abcdefghij0123456789.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-10/0a1b2c3d-0000-4000-8000-00000000000${n}.jpg`;
+    render(<ListingReview revision={revision({ payload: { imageUrl: photo('2') }, before: { imageUrl: photo('1') } })} roles={['ESS_ADMIN']} />);
+    const row = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole('row')[1];
+    const images = within(row).getAllByRole('img') as HTMLImageElement[];
+    expect(images.map((i) => i.getAttribute('src'))).toEqual([photo('1'), photo('2')]);
+    for (const i of images) expect(i.getAttribute('alt')).toBeTruthy();
+    expect(row.textContent).toContain(photo('1'));
+    expect(row.textContent).toContain(photo('2'));
+  });
+
+  it('a photo address that is not one of ours is shown as text only (no picture is loaded from it)', () => {
+    render(<ListingReview revision={revision({ payload: { imageUrl: 'https://example.com/x.jpg' }, before: { imageUrl: null } })} roles={['ESS_ADMIN']} />);
+    const row = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole('row')[1];
+    expect(within(row).queryAllByRole('img')).toHaveLength(0);
+    expect(row.textContent).toContain('https://example.com/x.jpg');
   });
 
   it('keeps Reject disabled until a reason is typed', () => {
@@ -450,6 +468,14 @@ describe('listing actions', () => {
     expect(adminRequest.mock.calls[0][2]).toEqual({ payload: { price: 44990, mrp: 58400, isCustomQuote: false }, expectedUpdatedAt: UPDATED_AT });
   });
 
+  it('clearing the price of a live product sends price 0 with the price-on-request flag (the shop then shows no price)', async () => {
+    adminRequest.mockResolvedValueOnce(revision({ status: 'DRAFT', updatedAt: 'NEW-STAMP' }));
+    const start = draftFormValues({ kind: 'CHANGE', payload: {}, live });
+    const result = await saveDraftAction(REV_ID, UPDATED_AT, 'CHANGE', fd({ ...formOf(start), price: '' }), start);
+    expect(result).toMatchObject({ ok: true });
+    expect(adminRequest.mock.calls[0][2]).toEqual({ payload: { price: 0, mrp: 58400, isCustomQuote: true }, expectedUpdatedAt: UPDATED_AT });
+  });
+
   it('when sending fails (422 issues) the draft is still saved and each issue lands on its field', async () => {
     adminRequest
       .mockResolvedValueOnce(revision({ status: 'DRAFT', kind: 'NEW', before: null }))
@@ -466,11 +492,15 @@ describe('listing actions', () => {
     expect(await saveDraftAction(REV_ID, '', 'NEW', fd(FULL), null)).toMatchObject({ conflict: true });
   });
 
-  it('submit: 422 issues come back by field; a bad id never reaches PYS', async () => {
-    adminRequest.mockRejectedValueOnce(new AdminValidationError({ warranty: 'Enter the warranty', price: 'Enter a price above 0, or mark the listing as price on request' }));
-    expect(await submitListingAction(REV_ID)).toMatchObject({ fields: { warranty: 'Enter the warranty', price: expect.stringContaining('price above 0') } });
-    expect(await submitListingAction('nope')).toMatchObject({ notFound: true });
-    expect(adminRequest).toHaveBeenCalledTimes(1);
+  it('a 422 with no field list shows PYS\'s own sentence on approve and reject, not the generic message', async () => {
+    const sentence = 'price must be above 0, or mark the listing as price on request';
+    const refuse = () => new AdminValidationError({}, { cause: new PysError(422, 'VALIDATION_ERROR', sentence) });
+    adminRequest.mockRejectedValueOnce(refuse());
+    expect(await approveListingAction(REV_ID, UPDATED_AT)).toMatchObject({ error: sentence });
+    adminRequest.mockRejectedValueOnce(refuse());
+    expect(await rejectListingAction(REV_ID, 'Not clear', UPDATED_AT)).toMatchObject({ error: sentence });
+    adminRequest.mockRejectedValueOnce(new AdminValidationError({}));
+    expect(await approveListingAction(REV_ID, UPDATED_AT)).toMatchObject({ error: expect.stringContaining('could not save') });
   });
 
   it('approve and reject refuse to run without the loaded updatedAt, and reject needs a reason', async () => {
@@ -499,13 +529,12 @@ describe('listing actions', () => {
 });
 
 describe('draft helpers', () => {
-  it('turns the form into the 21-field payload: no price means "price on request"', () => {
+  it('turns the form into the 21-field payload: no price means price 0 and "price on request"', () => {
     const f = new FormData();
     f.set('name', 'Voltas Window AC');
     f.set('category', 'residential');
     const r = toListingPayload(f);
-    expect(r.ok && r.payload).toMatchObject({ name: 'Voltas Window AC', isCustomQuote: true });
-    expect(r.ok && Object.hasOwn(r.payload, 'price')).toBe(false);
+    expect(r.ok && r.payload).toMatchObject({ name: 'Voltas Window AC', isCustomQuote: true, price: 0 });
   });
 
   it('diffPayload keeps price, MRP and the quote flag together', () => {

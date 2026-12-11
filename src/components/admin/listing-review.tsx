@@ -27,9 +27,25 @@ import {
 } from '@/lib/admin/listings';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
+import { photoChoiceOf, photoSrc } from '@/lib/product-photo';
 
 export function ListingStatusBadge({ status }: { status: RevisionStatus }) {
   return <span className={cn('inline-flex rounded-full px-3 py-0.5 text-sm font-semibold whitespace-nowrap', STATUS_TONE[status])}>{statusLabel(status)}</span>;
+}
+
+/** A photo field's value: the picture (when it is one of ours) with its address as text beneath. */
+function PhotoValue({ value, which }: { value: unknown; which: 'Current' | 'Proposed' }) {
+  if (typeof value !== 'string' || value === '') return <>{formatValue('imageUrl', value)}</>;
+  const choice = photoChoiceOf(value);
+  return (
+    <div className="space-y-1">
+      {choice && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photoSrc(choice)} alt={`${which} product photo`} loading="lazy" className="h-28 w-40 rounded-xl border border-line bg-surface object-contain" />
+      )}
+      <p className="text-sm break-all text-muted">{value}</p>
+    </div>
+  );
 }
 
 /**
@@ -63,8 +79,10 @@ export function ChangeTable({ fields, before, after, label = 'What changes', noB
               <th scope="row" className={cn(cell, 'font-semibold')}>
                 {fieldLabel(key)}
               </th>
-              <td className={cn(cell, 'text-muted')}>{before ? formatValue(key, before[key]) : noBefore}</td>
-              <td className={cell}>{formatValue(key, a[key])}</td>
+              <td className={cn(cell, 'text-muted')}>
+                {!before ? noBefore : key === 'imageUrl' ? <PhotoValue value={before[key]} which="Current" /> : formatValue(key, before[key])}
+              </td>
+              <td className={cell}>{key === 'imageUrl' ? <PhotoValue value={a[key]} which="Proposed" /> : formatValue(key, a[key])}</td>
             </tr>
           ))}
         </tbody>

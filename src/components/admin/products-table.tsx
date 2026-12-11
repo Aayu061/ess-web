@@ -122,7 +122,7 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
       </td>
       <td className="align-middle whitespace-nowrap max-md:mt-2 max-md:block md:px-4 md:py-3">
         <CellLabel>Price</CellLabel>
-        {p.price !== null ? <span className="tabular-nums">{formatInr(p.price)}</span> : <span>Price on request</span>}
+        {p.price !== null && p.price > 0 && !p.isCustomQuote ? <span className="tabular-nums">{formatInr(p.price)}</span> : <span>Price on request</span>}
       </td>
       <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
         <CellLabel>On the website</CellLabel>

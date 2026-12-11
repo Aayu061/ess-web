@@ -144,7 +144,7 @@ const toPublicProduct = (p) => ({
   modelNumber: p.modelNumber,
   tonnage: p.tonnage,
   starRating: p.starRating,
-  price: p.price,
+  price: p.price > 0 ? p.price : null, // like PYS: 0 means price on request
   mrp: p.mrp,
   inStock: p.inStock,
   isCustomQuote: p.isCustomQuote,
