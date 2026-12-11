@@ -26,6 +26,7 @@ import {
   type ProductFormValues,
 } from '@/lib/admin/product-form';
 import type { AdminProduct } from '@/lib/admin/types';
+import { isUploadedPhoto } from '@/lib/product-photo';
 import { PendingButton } from './pending-button';
 import { PhotoPicker, usePhotoList } from './photo-picker';
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
@@ -194,6 +195,15 @@ export function ProductForm(props: Props) {
       setMessage(PRODUCT_MESSAGES.checkFields);
       setNotice(null);
       focusFirst(result.fields);
+      return;
+    }
+    // A draft may lack a photo, but PYS only lets an uploaded photo go for review: say so before asking.
+    if (thenSubmit && !isUploadedPhoto(values.photo)) {
+      const fields = { photo: LISTING_MESSAGES.photoForReview };
+      setChecked(fields);
+      setMessage(LISTING_MESSAGES.checkFields);
+      setNotice(null);
+      focusFirst(fields);
       return;
     }
     setChecked(null);
@@ -366,7 +376,7 @@ export function ProductForm(props: Props) {
         </Section>
 
         <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
-          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} siteFiles={false} value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
+          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} siteFiles={false} emptyLabel="No photo yet" value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
         </div>
 
         <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">

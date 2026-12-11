@@ -115,6 +115,7 @@ export const LISTING_MESSAGES = {
   checkFields: 'Please check the highlighted details.',
   notSent: 'This listing is not ready to send for review.',
   nothingToSave: 'Nothing to save. Change something first.',
+  photoForReview: 'Upload a photo before sending for review',
   chooseSeller: 'Choose the seller this product belongs to.',
   reason: 'A reason is needed to reject a listing.',
   reasonTooLong: 'Keep the reason to 500 characters or fewer.',

@@ -189,7 +189,7 @@ describe('ProductForm (new listing)', () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
     expect(await screen.findByRole('radio', { name: UPLOADED_NAME })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/photos', expect.objectContaining({ cache: 'no-store' }));
-    expect(screen.getByRole('radio', { name: 'Drawn AC (no photo)' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'No photo yet' })).toBeTruthy();
   });
 
   it('offers only uploaded photos (PYS bucket) and the drawn AC, never the site-folder photos', async () => {
@@ -198,6 +198,7 @@ describe('ProductForm (new listing)', () => {
     const group = screen.getByRole('radiogroup', { name: 'Photo' });
     const names = within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value);
     expect(names).toEqual(['', UPLOADED]);
+    expect(screen.getByRole('radio', { name: 'No photo yet' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'voltas-185v.jpg' })).toBeNull();
     expect(screen.queryByRole('radio', { name: 'daikin-ftkm71u.jpg' })).toBeNull();
   });
@@ -285,6 +286,9 @@ describe('ProductForm (change a live product)', () => {
     expect(field(/^Price/).value).toBe('45990');
     expect(screen.queryByLabelText(/^Seller/)).toBeNull();
     await screen.findByRole('radio', { name: UPLOADED_NAME });
+    // The live product's photo is preselected.
+    const live = screen.getByRole('radio', { name: /daikin-ftkm71u\.jpg/ }) as HTMLInputElement;
+    expect(live.checked).toBe(true);
   });
 
   it('saves a draft change for this product, sending the live details to compare with', async () => {
@@ -327,7 +331,7 @@ describe('ProductForm (open draft)', () => {
   });
 
   it('saves with the updatedAt it loaded, and "Save and send for review" asks to send after saving', async () => {
-    render(<ProductForm mode="draft" revision={draft()} />);
+    render(<ProductForm mode="draft" revision={draft({ payload: { price: 44990, imageUrl: UPLOADED } })} />);
     type(/^Price/, '43,990');
     fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
     await waitFor(() => expect(saveDraftAction).toHaveBeenCalledTimes(1));
@@ -352,12 +356,41 @@ describe('ProductForm (open draft)', () => {
 
   it('keeps what PYS saved when sending is refused, and shows the missing details on their fields', async () => {
     saveDraftAction.mockResolvedValueOnce({ fields: { brand: 'Enter the brand' }, revision: { updatedAt: 'NEXT' } });
-    render(<ProductForm mode="draft" revision={draft()} />);
+    render(<ProductForm mode="draft" revision={draft({ payload: { price: 44990, imageUrl: UPLOADED } })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
     expect(await screen.findByText('Enter the brand')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(saveDraftAction).toHaveBeenCalledTimes(2));
     expect(saveDraftAction.mock.calls[1][1]).toBe('NEXT');
+  });
+
+  describe('sending for review needs an uploaded photo', () => {
+    const asked = () => saveDraftAction.mock.calls.length;
+
+    it('refuses "No photo yet" before any call, with the message on the photo field; saving a draft stays allowed', async () => {
+      render(<ProductForm mode="draft" revision={draft({ live: { ...draft().live, imageUrl: null } as never })} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+      expect(await screen.findByText('Upload a photo before sending for review')).toBeTruthy();
+      expect(asked()).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+      await waitFor(() => expect(asked()).toBe(1));
+      expect(saveDraftAction.mock.calls[0][5]).toBe(false);
+    });
+
+    it('refuses a legacy site-folder photo kept in a change draft', async () => {
+      render(<ProductForm mode="draft" revision={draft({ live: { ...draft().live, imageUrl: product().imageUrl } as never })} />);
+      expect((screen.getByRole('radio', { name: /daikin-ftkm71u\.jpg/ }) as HTMLInputElement).checked).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+      expect(await screen.findByText('Upload a photo before sending for review')).toBeTruthy();
+      expect(asked()).toBe(0);
+    });
+
+    it('sends when the photo is an uploaded one', async () => {
+      render(<ProductForm mode="draft" revision={draft({ payload: { price: 44990, imageUrl: UPLOADED } })} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+      await waitFor(() => expect(asked()).toBe(1));
+      expect(saveDraftAction.mock.calls[0][5]).toBe(true);
+    });
   });
 
   it('withdraws the draft', async () => {

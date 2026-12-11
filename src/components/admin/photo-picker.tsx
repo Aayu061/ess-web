@@ -67,6 +67,7 @@ export function PhotoPicker({
   onUploaded,
   failed = false,
   siteFiles = true,
+  emptyLabel = 'Drawn AC (no photo)',
   value,
   onChange,
   error,
@@ -79,6 +80,8 @@ export function PhotoPicker({
   failed?: boolean;
   /** False: only uploaded photos are offered (listings: PYS accepts nothing else for review). */
   siteFiles?: boolean;
+  /** The words for the empty choice. */
+  emptyLabel?: string;
   value: string;
   onChange: (file: string) => void;
   error?: string;
@@ -112,7 +115,7 @@ export function PhotoPicker({
           </span>
           <span className="flex min-h-11 items-center gap-2">
             <input type="radio" name="photo" value="" checked={value === ''} onChange={() => onChange('')} className="size-5 shrink-0 accent-[var(--cool)]" />
-            <span className="font-semibold">Drawn AC (no photo)</span>
+            <span className="font-semibold">{emptyLabel}</span>
           </span>
         </label>
         {missing && (
