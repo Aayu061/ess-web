@@ -1,17 +1,24 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 import { unstable_rethrow, useRouter } from 'next/navigation';
-import { createProduct, updateProduct, type ProductActionState } from '@/app/admin/actions/products';
+import {
+  createChangeDraftAction,
+  createListingAction,
+  saveDraftAction,
+  withdrawListingAction,
+  type ListingActionState,
+} from '@/app/admin/actions/listings';
 import { ProductCard } from '@/components/shop/product-card';
+import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { LISTING_MESSAGES, draftFormValues, listingFormValues, type RevisionView, type SellerOption } from '@/lib/admin/listings';
 import {
   CATEGORY_OPTIONS,
   EMPTY_PRODUCT_FORM,
   MAX_FEATURES,
   PRODUCT_MESSAGES,
   TEXT_LIMITS,
-  formValuesOf,
   previewProduct,
   toProductInput,
   type ProductField,
@@ -24,21 +31,21 @@ import { PhotoPicker, usePhotoList } from './photo-picker';
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
 import { Alert } from './alert';
 
-type Props = { mode: 'create'; product?: undefined; added?: undefined } | { mode: 'edit'; product: AdminProduct; added?: boolean };
+type Props =
+  | { mode: 'create'; sellers: readonly SellerOption[]; product?: undefined; revision?: undefined; added?: undefined }
+  | { mode: 'change'; product: AdminProduct; sellers?: undefined; revision?: undefined; added?: undefined }
+  | { mode: 'draft'; revision: RevisionView; added?: boolean; sellers?: undefined; product?: undefined };
 
 /** Fields in the order they appear, so the first one with a problem gets the focus. */
 const FIELD_ORDER: readonly ProductField[] = [
   'name',
   'brand',
   'modelNumber',
-  'id',
   'category',
   'tonnage',
   'starRating',
   'price',
   'mrp',
-  'stock',
-  'displayOrder',
   'description',
   'keyFeatures',
   'warranty',
@@ -49,7 +56,6 @@ const FIELD_ORDER: readonly ProductField[] = [
   'dimensions',
   'countryOfOrigin',
   'photo',
-  'shown',
 ];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -64,71 +70,97 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** What the form starts from, and what a change draft is compared with (the live product). */
+function startOf(props: Props): { start: ProductFormValues; base: ProductFormValues | null; source: unknown } {
+  if (props.mode === 'create') return { start: EMPTY_PRODUCT_FORM, base: null, source: null };
+  if (props.mode === 'change') {
+    const live = listingFormValues(props.product as unknown as Record<string, unknown>);
+    return { start: live, base: live, source: props.product };
+  }
+  const rev = props.revision;
+  return { start: draftFormValues(rev), base: rev.kind === 'CHANGE' && rev.live ? listingFormValues(rev.live as Record<string, unknown>) : null, source: rev };
+}
+
 /**
- * Add or edit one AC. Everything typed is checked the way PYS checks it (toProductInput) before it
- * is sent, and again by the server action. The card on the right (below on phones) is the shop's
- * own product card, showing what is typed right now.
+ * A listing's details, saved as a DRAFT: nothing goes live until an ESS Admin approves it. New
+ * listing (with a seller picker), a change to a live product (the draft keeps only what differs from
+ * the live details), or an open draft (save, or save and send for review). Everything typed is
+ * checked the way PYS checks it before it is sent, and again by the server action. Stock, take-down
+ * and display order are not here: they change at once, from the product list. The card on the right
+ * (below on phones) is the shop's own product card, showing what is typed right now.
  */
-export function ProductForm({ mode, product, added }: Props) {
+export function ProductForm(props: Props) {
+  const { mode } = props;
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const shownHintId = `${useId()}-shown-hint`;
+  const initial = startOf(props);
   // `loaded`: the details the form started from (PYS's, or what was last saved from here).
-  const [loaded, setLoaded] = useState<ProductFormValues>(() => (product ? formValuesOf(product) : EMPTY_PRODUCT_FORM));
+  const [loaded, setLoaded] = useState<ProductFormValues>(initial.start);
   const [values, setValues] = useState<ProductFormValues>(loaded);
   const [checked, setChecked] = useState<ProductFieldErrors | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(added ? PRODUCT_MESSAGES.added : null);
+  const [reloadable, setReloadable] = useState(false);
+  const [notice, setNotice] = useState<string | null>(props.mode === 'draft' && props.added ? LISTING_MESSAGES.saved : null);
+  const [sellerId, setSellerId] = useState('');
+  const [sellerError, setSellerError] = useState<string | null>(null);
+  // The value PYS wants back when a draft is saved; moves on after each save.
+  const stampRef = useRef(props.mode === 'draft' ? props.revision.updatedAt : '');
 
   // Follows fresh details from the server (after a save, or when Next shows this kept page again
-  // after the product was changed elsewhere, e.g. hidden from the list). Changes typed and not
-  // saved are replaced too, and the person is told, so a later save cannot undo the other change.
-  const incoming = product ? JSON.stringify(product) : '';
+  // after the listing changed elsewhere). Changes typed and not saved are replaced too, and the
+  // person is told, so a later save cannot undo the other change.
+  const incoming = JSON.stringify(initial.source);
   const [seen, setSeen] = useState(incoming);
-  if (product && seen !== incoming) {
+  if (seen !== incoming) {
     setSeen(incoming);
-    const fresh = formValuesOf(product);
     const typed = JSON.stringify(values) !== JSON.stringify(loaded);
-    setLoaded(fresh);
-    setValues(fresh);
+    setLoaded(initial.start);
+    setValues(initial.start);
     setChecked(null);
+    if (props.mode === 'draft') stampRef.current = props.revision.updatedAt;
     if (typed) {
       setMessage(null);
       setNotice(PRODUCT_MESSAGES.changedElsewhere);
     }
   }
   const { photos, uploaded, failed, addUploaded } = usePhotoList();
-  // A second submit while one is on its way is ignored: the button is disabled once React has
+  // A second submit while one is on its way is ignored: the buttons are disabled once React has
   // re-rendered, and this ref covers a click that lands before that.
   const inFlight = useRef(false);
 
-  type Sent = { fd: FormData; from: ProductFormValues; sent: ProductFormValues };
-  const [state, dispatch, pending] = useActionState(async (prev: ProductActionState, { fd, from, sent }: Sent): Promise<ProductActionState> => {
-    let result: ProductActionState;
+  type Sent = { fd: FormData; sent: ProductFormValues; thenSubmit: boolean };
+  const [state, dispatch, pending] = useActionState(async (_prev: ListingActionState, { fd, sent, thenSubmit }: Sent): Promise<ListingActionState> => {
+    let result: ListingActionState;
     try {
-      result = mode === 'create' ? await createProduct(prev, fd) : await updateProduct(product.id, prev, fd, from);
+      if (props.mode === 'create') result = await createListingAction(sellerId, fd);
+      else if (props.mode === 'change') result = await createChangeDraftAction(props.product.id, fd, initial.base);
+      else result = await saveDraftAction(props.revision.id, stampRef.current, props.revision.kind, fd, initial.base, thenSubmit);
     } catch (err) {
-      // "Add product" ends with a redirect to the new product: let Next carry it out.
+      // Saving a new draft ends with a redirect to it: let Next carry it out.
       unstable_rethrow(err);
-      result = { error: PRODUCT_MESSAGES.unreachable };
+      result = { error: LISTING_MESSAGES.unreachable };
     } finally {
       inFlight.current = false;
     }
+    if (result.revision) stampRef.current = result.revision.updatedAt;
     if (result.authError) {
-      setMessage(PRODUCT_MESSAGES.signIn);
-      const next = `${window.location.pathname}${window.location.search}`;
-      sendToSignInAgain(router, next);
+      setMessage(LISTING_MESSAGES.signIn);
+      sendToSignInAgain(router, `${window.location.pathname}${window.location.search}`);
     } else if (result.forbidden) {
-      setMessage(PRODUCT_MESSAGES.forbidden);
+      setMessage(LISTING_MESSAGES.forbidden);
       sendToNoAccess(router);
     } else if (result.ok) {
       setMessage(null);
-      setNotice(PRODUCT_MESSAGES.saved);
+      setReloadable(false);
+      setNotice(thenSubmit ? LISTING_MESSAGES.submitted : LISTING_MESSAGES.saved);
       // PYS now has what was sent: the fresh details that follow are not "changed elsewhere".
       setLoaded(sent);
       router.refresh();
     } else {
-      setMessage(result.error ?? (result.fields ? PRODUCT_MESSAGES.checkFields : null));
+      // A draft that was saved but refused for review is saved all the same.
+      if (result.revision) setLoaded(sent);
+      setMessage(result.error ?? result.problems?.join(' ') ?? (result.fields ? LISTING_MESSAGES.checkFields : null));
+      setReloadable(Boolean(result.conflict || result.notFound));
       if (result.notFound) router.refresh();
     }
     return result;
@@ -147,11 +179,16 @@ export function ProductForm({ mode, product, added }: Props) {
     if (el instanceof HTMLElement) el.focus();
   }
 
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (pending || inFlight.current) return;
-    const fd = new FormData(e.currentTarget);
-    const result = toProductInput(fd, mode === 'create' ? 'create' : 'update');
+  function send(thenSubmit: boolean) {
+    if (pending || inFlight.current || !formRef.current) return;
+    const fd = new FormData(formRef.current);
+    if (mode === 'create' && !sellerId) {
+      setSellerError(LISTING_MESSAGES.chooseSeller);
+      setMessage(LISTING_MESSAGES.checkFields);
+      return;
+    }
+    setSellerError(null);
+    const result = toProductInput(fd, 'update');
     if (!result.ok) {
       setChecked(result.fields);
       setMessage(PRODUCT_MESSAGES.checkFields);
@@ -161,10 +198,31 @@ export function ProductForm({ mode, product, added }: Props) {
     }
     setChecked(null);
     setMessage(null);
+    setReloadable(false);
     setNotice(null);
     inFlight.current = true;
-    const payload = { fd, from: loaded, sent: values };
-    startTransition(() => dispatch(payload));
+    startTransition(() => dispatch({ fd, sent: values, thenSubmit }));
+  }
+
+  const [withdrawing, setWithdrawing] = useState(false);
+  async function withdraw() {
+    if (props.mode !== 'draft' || withdrawing || pending) return;
+    setWithdrawing(true);
+    setMessage(null);
+    let result: ListingActionState;
+    try {
+      result = await withdrawListingAction(props.revision.id);
+    } catch {
+      result = { error: LISTING_MESSAGES.unreachable };
+    }
+    setWithdrawing(false);
+    if (result.authError) sendToSignInAgain(router, `${window.location.pathname}${window.location.search}`);
+    else if (result.forbidden) sendToNoAccess(router);
+    else if (result.ok) router.refresh();
+    else {
+      setMessage(result.error ?? LISTING_MESSAGES.notSaved);
+      setReloadable(Boolean(result.conflict || result.notFound));
+    }
   }
 
   const set = (key: ProductField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
@@ -197,25 +255,43 @@ export function ProductForm({ mode, product, added }: Props) {
   const categories = CATEGORY_OPTIONS.some((c) => c.value === values.category)
     ? CATEGORY_OPTIONS
     : [...CATEGORY_OPTIONS, { value: values.category, label: values.category }];
+  const busy = pending || withdrawing;
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
-      <form ref={formRef} method="post" onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-5">
+      <form ref={formRef} method="post" onSubmit={(e) => { e.preventDefault(); send(false); }} noValidate className="flex min-w-0 flex-col gap-5">
         {notice && (
           <p role="status" className="rounded-2xl bg-cool/12 px-4 py-3 font-semibold text-cool">
             {notice}
           </p>
+        )}
+        <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink">
+          Your changes are saved as a draft. Nothing goes on the website until an ESS Admin approves it.
+        </p>
+
+        {mode === 'create' && (
+          <Section title="Seller">
+            <div className="sm:col-span-2">
+              <Field label="Seller" hint="Whose product this is. Only active sellers and sellers waiting for review are listed." error={sellerError ?? undefined} required>
+                {({ id, describedBy, invalid }) => (
+                  <Select id={id} name="sellerId" value={sellerId} onChange={(e) => setSellerId(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
+                    <option value="">Choose a seller…</option>
+                    {props.sellers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code}{s.status === 'PENDING_REVIEW' ? ', waiting for review' : ''})
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+          </Section>
         )}
 
         <Section title="The AC">
           <div className="sm:col-span-2">{text('name', 'Name', { required: true, maxLength: 200, hint: 'As customers see it, e.g. Daikin 1.5 Ton 5 Star Inverter Split AC.' })}</div>
           {text('brand', 'Brand', { maxLength: TEXT_LIMITS.brand })}
           {text('modelNumber', 'Model number', { maxLength: TEXT_LIMITS.modelNumber })}
-          {mode === 'create' &&
-            text('id', 'Product ID', {
-              maxLength: 81,
-              hint: 'Used in the shop address. Leave it empty and PYS makes one from the name. Lowercase letters, numbers and dashes.',
-            })}
           <Field label="Category" error={errors.category}>
             {({ id, describedBy, invalid }) => (
               <Select id={id} name="category" value={values.category} onChange={set('category')} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
@@ -231,15 +307,13 @@ export function ProductForm({ mode, product, added }: Props) {
           {text('starRating', 'Star rating', { maxLength: TEXT_LIMITS.starRating, hint: 'e.g. 3 Star' })}
         </Section>
 
-        <Section title="Price and stock">
+        <Section title="Price">
           {text('price', 'Price (incl. GST)', {
             inputMode: 'decimal',
             tabular: true,
             hint: 'For one AC, GST included, e.g. 45,990. Leave empty for "Price on request".',
           })}
           {text('mrp', 'MRP', { inputMode: 'decimal', tabular: true, hint: 'Optional. The price cannot be more than the MRP.' })}
-          {text('stock', 'Units in stock', { inputMode: 'numeric', tabular: true, hint: '0 shows "Out of stock" in the shop.' })}
-          {text('displayOrder', 'Order in the shop', { inputMode: 'numeric', tabular: true, hint: 'Lower numbers come first. Usually 100.' })}
         </Section>
 
         <Section title="Description">
@@ -293,33 +367,42 @@ export function ProductForm({ mode, product, added }: Props) {
 
         <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
           <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
+          <p className="mt-3 text-sm text-muted">To send a listing for review, upload its photo here; photos from the site folder cannot be approved.</p>
         </div>
 
         <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-          <div className="flex flex-col gap-1">
-            <label className="flex min-h-11 items-center gap-3 font-semibold">
-              <input
-                type="checkbox"
-                name="shown"
-                checked={values.shown}
-                onChange={(e) => setValues((v) => ({ ...v, shown: e.target.checked }))}
-                aria-describedby={shownHintId}
-                className="size-6 shrink-0 accent-[var(--cool)]"
-              />
-              Show on the website
-            </label>
-            <p id={shownHintId} className="pl-9 text-sm text-muted">
-              A hidden AC stays in this list but is not in the shop.
-            </p>
-          </div>
           {message && (
-            <Alert>
-              {message}
-            </Alert>
+            <div className="flex flex-wrap items-center gap-3">
+              <Alert>{message}</Alert>
+              {reloadable && (
+                <Button type="button" variant="glass" size="sm" onClick={() => router.refresh()}>
+                  Reload
+                </Button>
+              )}
+            </div>
           )}
-          <PendingButton pending={pending} pendingLabel="Saving…" className="self-start">
-            {mode === 'create' ? 'Add product' : 'Save changes'}
-          </PendingButton>
+          {state.problems && state.problems.length > 1 && (
+            <ul className="list-disc pl-6 text-sm font-semibold text-heat-text">
+              {state.problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing}>
+              Save draft
+            </PendingButton>
+            {mode === 'draft' && (
+              <>
+                <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
+                  Save and send for review
+                </Button>
+                <Button type="button" variant="glass" disabled={busy} onClick={withdraw}>
+                  Withdraw
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </form>
 
@@ -328,7 +411,7 @@ export function ProductForm({ mode, product, added }: Props) {
         <p className="text-sm text-muted">How this AC looks in the shop.</p>
         {/* The shop's own card, as it is; not clickable here. */}
         <div inert>
-          <ProductCard product={previewProduct(values, product)} />
+          <ProductCard product={previewProduct(values, props.mode === 'change' ? props.product : null)} />
         </div>
       </section>
     </div>

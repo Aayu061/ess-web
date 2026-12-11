@@ -7,13 +7,23 @@ import { renderToString } from 'react-dom/server';
 // ---- Fakes: the server actions, the router, PYS answers by path, redirect()/notFound() throwing like Next ----
 
 type State = Record<string, unknown>;
-const createProduct = vi.fn<(prev: State, fd: FormData) => Promise<State>>(async () => ({}));
-const updateProduct = vi.fn<(id: string, prev: State, fd: FormData, loaded?: unknown) => Promise<State>>(async () => ({ ok: true }));
-const setShown = vi.fn<(id: string, shown: boolean) => Promise<State>>(async () => ({ ok: true }));
-vi.mock('@/app/admin/actions/products', () => ({
-  createProduct: (...args: [State, FormData]) => createProduct(...args),
-  updateProduct: (...args: [string, State, FormData, unknown?]) => updateProduct(...args),
-  setShown: (...args: [string, boolean]) => setShown(...args),
+const createListingAction = vi.fn<(sellerId: unknown, fd: FormData) => Promise<State>>(async () => ({}));
+const createChangeDraftAction = vi.fn<(productId: unknown, fd: FormData, loaded: unknown) => Promise<State>>(async () => ({}));
+const saveDraftAction = vi.fn<(...args: unknown[]) => Promise<State>>(async () => ({ ok: true }));
+const withdrawListingAction = vi.fn<(id: unknown) => Promise<State>>(async () => ({ ok: true }));
+const setStockAction = vi.fn<(id: unknown, stock: unknown) => Promise<State>>(async () => ({ ok: true }));
+const takeDownAction = vi.fn<(id: unknown) => Promise<State>>(async () => ({ ok: true }));
+const putBackAction = vi.fn<(id: unknown) => Promise<State>>(async () => ({ ok: true }));
+const setDisplayOrderAction = vi.fn<(id: unknown, n: unknown) => Promise<State>>(async () => ({ ok: true }));
+vi.mock('@/app/admin/actions/listings', () => ({
+  createListingAction: (...a: [unknown, FormData]) => createListingAction(...a),
+  createChangeDraftAction: (...a: [unknown, FormData, unknown]) => createChangeDraftAction(...a),
+  saveDraftAction: (...a: unknown[]) => saveDraftAction(...a),
+  withdrawListingAction: (...a: [unknown]) => withdrawListingAction(...a),
+  setStockAction: (...a: [unknown, unknown]) => setStockAction(...a),
+  takeDownAction: (...a: [unknown]) => takeDownAction(...a),
+  putBackAction: (...a: [unknown]) => putBackAction(...a),
+  setDisplayOrderAction: (...a: [unknown, unknown]) => setDisplayOrderAction(...a),
 }));
 
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
@@ -47,17 +57,19 @@ const adminRequest = vi.fn(async (_method: string, path: string) => {
 vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
   adminRequest: (method: string, path: string) => adminRequest(method, path),
+  getMe: async () => adminRequest('GET', '/me'),
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-ess-admin-path': '/admin/products' }) }));
 
 import { PysError } from '@/lib/pys/client';
 import { PHOTO_ORIGIN } from '@/lib/product-photo';
-import { PRODUCT_MESSAGES, type ProductFormValues } from '@/lib/admin/product-form';
+import { PRODUCT_MESSAGES } from '@/lib/admin/product-form';
+import type { RevisionView, SellerOption } from '@/lib/admin/listings';
 import type { AdminProduct } from '@/lib/admin/types';
 import { PhotoPicker } from '@/components/admin/photo-picker';
 import { ProductForm } from '@/components/admin/product-form';
 import { ProductsTable } from '@/components/admin/products-table';
-import { ProductEditScreen, ProductsScreen } from '@/components/admin/products-view';
+import { ProductEditScreen, ProductNewScreen, ProductsScreen } from '@/components/admin/products-view';
 
 const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
   id: 'daikin-ftkm50-1a2b3c',
@@ -94,16 +106,23 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
 const PHOTOS = ['daikin-ftkm71u.jpg', 'voltas-185v.jpg'];
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ photos: PHOTOS }), { status: 200 }));
 
+const SELLERS: SellerOption[] = [
+  { id: '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11', name: 'Acme Traders', code: 'ACME', status: 'PENDING_REVIEW' },
+  { id: 'e5500000-0000-4000-8000-000000000001', name: 'Extreme Sales Service', code: 'ESS', status: 'ACTIVE' },
+];
+const ESS_SELLER_ID = SELLERS[1].id;
+
 beforeEach(() => {
-  createProduct.mockReset();
-  createProduct.mockImplementation(async () => ({}));
-  updateProduct.mockReset();
-  updateProduct.mockImplementation(async () => ({ ok: true }));
-  setShown.mockReset();
-  setShown.mockImplementation(async () => ({ ok: true }));
+  for (const f of [createListingAction, createChangeDraftAction, saveDraftAction, withdrawListingAction, setStockAction, takeDownAction, putBackAction, setDisplayOrderAction]) {
+    f.mockReset();
+    f.mockImplementation(async () => ({ ok: true }));
+  }
+  createListingAction.mockImplementation(async () => ({}));
+  createChangeDraftAction.mockImplementation(async () => ({}));
   router.replace.mockClear();
   router.refresh.mockClear();
   answers.clear();
+  answers.set('/me', { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Test Admin', email: 'a@example.com' });
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -147,34 +166,39 @@ describe('PhotoPicker', () => {
   });
 });
 
-describe('ProductForm (add)', () => {
+const chooseSeller = (id = ESS_SELLER_ID) => fireEvent.change(screen.getByLabelText(/^Seller/), { target: { value: id } });
+
+describe('ProductForm (new listing)', () => {
   it('before the page is ready, pressing the button cannot put the details in the address (no GET form)', () => {
-    const forms = renderToString(<ProductForm mode="create" />).match(/<form[^>]*>/g) ?? [];
+    const forms = renderToString(<ProductForm mode="create" sellers={SELLERS} />).match(/<form[^>]*>/g) ?? [];
     expect(forms.length).toBeGreaterThan(0);
     for (const tag of forms) expect(tag).toMatch(/method="post"|action="javascript:/i);
   });
 
+  it('offers the given sellers in a picker, and no stock, shop order, product id or "show" box', () => {
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    const picker = screen.getByLabelText(/^Seller/) as HTMLSelectElement;
+    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual(['Choose a seller…', 'Acme Traders (ACME, waiting for review)', 'Extreme Sales Service (ESS)']);
+    for (const label of [/^Units in stock/, /^Order in the shop/, /^Product ID/, 'Show on the website']) expect(screen.queryByLabelText(label)).toBeNull();
+    expect(screen.getByText(/saved as a draft/i)).toBeTruthy();
+  });
+
   it('loads the photo list from /api/admin/photos for the picker', async () => {
-    render(<ProductForm mode="create" />);
+    render(<ProductForm mode="create" sellers={SELLERS} />);
     expect(await screen.findByRole('radio', { name: 'voltas-185v.jpg' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/photos', expect.objectContaining({ cache: 'no-store' }));
     expect(screen.getByRole('radio', { name: 'Drawn AC (no photo)' })).toBeTruthy();
   });
 
-  it('shows the owner\'s rule about claims next to the description and key features', async () => {
-    render(<ProductForm mode="create" />);
-    const note = screen.getByRole('note');
-    expect(note.textContent).toMatch(/arrival times/);
-    expect(note.textContent).toMatch(/genuine/);
-    expect(note.textContent).toMatch(/OEM/);
-    expect(note.textContent).toMatch(/certified/);
-    expect(note.textContent).toMatch(/verified/);
-    expect(note.textContent).toMatch(/reviews/);
+  it("shows the owner's rule about claims next to the description and key features", async () => {
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    const note = screen.getAllByRole('note').find((n) => /arrival times/.test(n.textContent ?? ''))!;
+    for (const word of [/arrival times/, /genuine/, /OEM/, /certified/, /verified/, /reviews/]) expect(note.textContent).toMatch(word);
     await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
   });
 
   it('updates the preview card as you type', async () => {
-    render(<ProductForm mode="create" />);
+    render(<ProductForm mode="create" sellers={SELLERS} />);
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getByRole('article', { name: 'New AC' })).toBeTruthy();
     type(/^Name/, 'Voltas 1.5 Ton 3 Star Window AC');
@@ -184,104 +208,167 @@ describe('ProductForm (add)', () => {
     await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
   });
 
+  it('needs a seller before anything is sent', async () => {
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    type(/^Name/, 'Voltas 1.5 Ton Window AC');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Choose the seller this product belongs to.')).toBeTruthy();
+    expect(createListingAction).not.toHaveBeenCalled();
+  });
+
   it("says \"Price can't be more than the MRP.\" and sends nothing", async () => {
-    render(<ProductForm mode="create" />);
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    chooseSeller();
     type(/^Name/, 'Voltas 1.5 Ton Window AC');
     type(/^Price/, '60,000');
     type(/^MRP/, '50,000');
-    fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText("Price can't be more than the MRP.")).toBeTruthy();
     expect(field(/^Price/).getAttribute('aria-invalid')).toBe('true');
-    expect(createProduct).not.toHaveBeenCalled();
+    expect(createListingAction).not.toHaveBeenCalled();
   });
 
-  it('adds the product once, even on a double click', async () => {
+  it('saves the draft once for the chosen seller, even on a double click, and keeps what was typed when PYS refuses', async () => {
     let finish: (s: State) => void = () => {};
-    createProduct.mockImplementation(() => new Promise((r) => (finish = r)));
-    render(<ProductForm mode="create" />);
+    createListingAction.mockImplementation(() => new Promise((r) => (finish = r)));
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    chooseSeller();
     type(/^Name/, 'Voltas 1.5 Ton Window AC');
-    const button = screen.getByRole('button', { name: 'Add product' });
+    const button = screen.getByRole('button', { name: 'Save draft' });
     const formEl = button.closest('form')!;
     await act(async () => {
       fireEvent.click(button);
       fireEvent.click(button);
       fireEvent.submit(formEl);
     });
-    expect(createProduct).toHaveBeenCalledTimes(1);
-    expect((createProduct.mock.calls[0][1] as FormData).get('name')).toBe('Voltas 1.5 Ton Window AC');
-    await act(async () => finish({ fields: { id: 'This product ID is already used. Choose another, or leave it empty.' } }));
-    expect(await screen.findByText('This product ID is already used. Choose another, or leave it empty.')).toBeTruthy();
-    // What was typed stays in the form.
+    expect(createListingAction).toHaveBeenCalledTimes(1);
+    expect(createListingAction.mock.calls[0][0]).toBe(ESS_SELLER_ID);
+    expect((createListingAction.mock.calls[0][1] as FormData).get('name')).toBe('Voltas 1.5 Ton Window AC');
+    await act(async () => finish({ fields: { brand: 'Enter the brand' } }));
+    expect(await screen.findByText('Enter the brand')).toBeTruthy();
     expect(field(/^Name/).value).toBe('Voltas 1.5 Ton Window AC');
   });
 
   it('sends the person to sign in again when the session has ended', async () => {
-    createProduct.mockResolvedValueOnce({ authError: true });
-    render(<ProductForm mode="create" />);
+    createListingAction.mockResolvedValueOnce({ authError: true });
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    chooseSeller();
     type(/^Name/, 'Voltas 1.5 Ton Window AC');
-    fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('Please sign in again.')).toBeTruthy();
     expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/admin\/login\?expired=1&next=/));
   });
 });
 
-describe('ProductForm (edit)', () => {
+describe('ProductForm (change a live product)', () => {
   it('before the page is ready, pressing the button cannot put the details in the address (no GET form)', () => {
-    const forms = renderToString(<ProductForm mode="edit" product={product()} />).match(/<form[^>]*>/g) ?? [];
+    const forms = renderToString(<ProductForm mode="change" product={product()} />).match(/<form[^>]*>/g) ?? [];
     expect(forms.length).toBeGreaterThan(0);
     for (const tag of forms) expect(tag).toMatch(/method="post"|action="javascript:/i);
   });
 
-  it('starts with the product\'s details and its photo chosen', async () => {
-    render(<ProductForm mode="edit" product={product()} />);
+  it("starts with the product's details and its photo chosen, with no seller picker", async () => {
+    render(<ProductForm mode="change" product={product()} />);
     expect(field(/^Name/).value).toBe('Daikin 1.5 Ton 5 Star Inverter Split AC');
     expect(field(/^Price/).value).toBe('45990');
-    expect((screen.getByLabelText('Show on the website') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText(/^Seller/)).toBeNull();
     expect(((await screen.findByRole('radio', { name: 'daikin-ftkm71u.jpg' })) as HTMLInputElement).checked).toBe(true);
-    // The id cannot be changed once the product exists.
-    expect(screen.queryByLabelText(/^Product ID/)).toBeNull();
   });
 
-  it('saves the changes for this product and says so', async () => {
-    render(<ProductForm mode="edit" product={product()} />);
+  it('saves a draft change for this product, sending the live details to compare with', async () => {
+    render(<ProductForm mode="change" product={product()} />);
     type(/^Price/, '44,990');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Changes saved.')).toBeTruthy();
-    expect(updateProduct).toHaveBeenCalledTimes(1);
-    expect(updateProduct.mock.calls[0][0]).toBe('daikin-ftkm50-1a2b3c');
-    expect((updateProduct.mock.calls[0][2] as FormData).get('price')).toBe('44,990');
-    expect(router.refresh).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createChangeDraftAction).toHaveBeenCalledTimes(1));
+    const [id, fd, loaded] = createChangeDraftAction.mock.calls[0];
+    expect(id).toBe('daikin-ftkm50-1a2b3c');
+    expect((fd as FormData).get('price')).toBe('44,990');
+    expect(loaded).toMatchObject({ price: '45990', name: 'Daikin 1.5 Ton 5 Star Inverter Split AC' });
   });
 
   it('shows the PYS field messages on the fields', async () => {
-    updateProduct.mockResolvedValueOnce({ fields: { price: "Price can't be more than the MRP." } });
-    render(<ProductForm mode="edit" product={product()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    createChangeDraftAction.mockResolvedValueOnce({ fields: { price: "Price can't be more than the MRP." } });
+    render(<ProductForm mode="change" product={product()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText("Price can't be more than the MRP.")).toBeTruthy();
-  });
-
-  it('says "Product added." after adding', async () => {
-    render(<ProductForm mode="edit" product={product()} added />);
-    expect(screen.getByText('Product added.')).toBeTruthy();
-    await screen.findByRole('radio', { name: 'voltas-185v.jpg' });
   });
 });
 
-describe('ProductForm (edit) when the product changes while the page is kept', () => {
+describe('ProductForm (open draft)', () => {
+  const draft = (over: Partial<RevisionView> = {}): RevisionView =>
+    ({
+      id: 'd1',
+      productId: 'daikin-ftkm50-1a2b3c',
+      kind: 'CHANGE',
+      status: 'DRAFT',
+      payload: { price: 44990 },
+      before: { price: 45990 },
+      live: { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC', category: 'residential', price: 45990, mrp: 58400, stock: 4, isPublished: true },
+      updatedAt: '2026-12-10T10:15:30.123456+00:00',
+      ...over,
+    }) as RevisionView;
+
+  it("starts with the live details with the draft's changes on top", () => {
+    render(<ProductForm mode="draft" revision={draft()} />);
+    expect(field(/^Name/).value).toBe('Daikin 1.5 Ton 5 Star Inverter Split AC');
+    expect(field(/^Price/).value).toBe('44990');
+  });
+
+  it('saves with the updatedAt it loaded, and "Save and send for review" asks to send after saving', async () => {
+    render(<ProductForm mode="draft" revision={draft()} />);
+    type(/^Price/, '43,990');
+    fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+    await waitFor(() => expect(saveDraftAction).toHaveBeenCalledTimes(1));
+    const args = saveDraftAction.mock.calls[0];
+    expect(args.slice(0, 3)).toEqual(['d1', '2026-12-10T10:15:30.123456+00:00', 'CHANGE']);
+    expect((args[3] as FormData).get('price')).toBe('43,990');
+    expect(args[4]).toMatchObject({ price: '45990' });
+    expect(args[5]).toBe(true);
+    expect(await screen.findByText('Sent for review.')).toBeTruthy();
+  });
+
+  it('"Save draft" only saves; a stale draft (409) shows PYS\'s sentence with Reload', async () => {
+    saveDraftAction.mockResolvedValueOnce({ conflict: true, error: 'This listing changed. Reload it and try again.' });
+    render(<ProductForm mode="draft" revision={draft()} />);
+    type(/^Price/, '43,990');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('This listing changed. Reload it and try again.')).toBeTruthy();
+    expect(saveDraftAction.mock.calls[0][5]).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('keeps what PYS saved when sending is refused, and shows the missing details on their fields', async () => {
+    saveDraftAction.mockResolvedValueOnce({ fields: { brand: 'Enter the brand' }, revision: { updatedAt: 'NEXT' } });
+    render(<ProductForm mode="draft" revision={draft()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+    expect(await screen.findByText('Enter the brand')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(saveDraftAction).toHaveBeenCalledTimes(2));
+    expect(saveDraftAction.mock.calls[1][1]).toBe('NEXT');
+  });
+
+  it('withdraws the draft', async () => {
+    render(<ProductForm mode="draft" revision={draft()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(withdrawListingAction).toHaveBeenCalledWith('d1'));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  });
+});
+
+describe('ProductForm (change) when the product changes while the page is kept', () => {
   // Next (Cache Components) keeps a page the person leaves in a hidden <Activity> and shows it
   // again with fresh server data: the form must follow that data, not the copy it started with.
   const page = (mode: 'visible' | 'hidden', p: AdminProduct) => (
     <Activity mode={mode}>
-      <ProductForm mode="edit" product={p} />
+      <ProductForm mode="change" product={p} />
     </Activity>
   );
 
-  it('shows the latest details when the product was hidden in the list meanwhile', async () => {
+  it('shows the latest details when the product changed meanwhile', async () => {
     const { rerender } = render(page('visible', product()));
-    expect((screen.getByLabelText('Show on the website') as HTMLInputElement).checked).toBe(true);
     await act(async () => rerender(page('hidden', product())));
-    await act(async () => rerender(page('visible', product({ isPublished: false, price: 43990 }))));
-    expect((screen.getByLabelText('Show on the website') as HTMLInputElement).checked).toBe(false);
+    await act(async () => rerender(page('visible', product({ price: 43990 }))));
     expect(field(/^Price/).value).toBe('43990');
     expect(screen.queryByText(PRODUCT_MESSAGES.changedElsewhere)).toBeNull();
   });
@@ -290,92 +377,106 @@ describe('ProductForm (edit) when the product changes while the page is kept', (
     const { rerender } = render(page('visible', product()));
     type(/^Price/, '44,990');
     await act(async () => rerender(page('hidden', product())));
-    await act(async () => rerender(page('visible', product({ isPublished: false }))));
+    await act(async () => rerender(page('visible', product({ brand: 'Daikin India' }))));
     expect(field(/^Price/).value).toBe('45990');
-    expect((screen.getByLabelText('Show on the website') as HTMLInputElement).checked).toBe(false);
+    expect(field(/^Brand/).value).toBe('Daikin India');
     expect(screen.getByText(PRODUCT_MESSAGES.changedElsewhere)).toBeTruthy();
   });
 
-  it('sends the details it started from, so only what was changed reaches PYS', async () => {
+  it('compares with the details it started from, so a draft only holds what was changed', async () => {
     const { rerender } = render(page('visible', product()));
     await act(async () => rerender(page('hidden', product())));
-    await act(async () => rerender(page('visible', product({ isPublished: false }))));
+    await act(async () => rerender(page('visible', product({ brand: 'Daikin India' }))));
     type(/^Price/, '44,990');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Changes saved.')).toBeTruthy();
-    const loaded = updateProduct.mock.calls[0][3] as ProductFormValues;
-    expect(loaded).toMatchObject({ shown: false, price: '45990' });
-    expect((updateProduct.mock.calls[0][2] as FormData).get('shown')).toBeNull();
-  });
-
-  it('keeps "Changes saved." when the fresh details arrive after saving', async () => {
-    const { rerender } = render(page('visible', product()));
-    type(/^Price/, '44,990');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Changes saved.')).toBeTruthy();
-    await act(async () => rerender(page('visible', product({ price: 44990, updatedAt: '2026-11-21T10:00:00Z' }))));
-    expect(field(/^Price/).value).toBe('44990');
-    expect(screen.getByText('Changes saved.')).toBeTruthy();
-    expect(screen.queryByText(PRODUCT_MESSAGES.changedElsewhere)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createChangeDraftAction).toHaveBeenCalledTimes(1));
+    expect(createChangeDraftAction.mock.calls[0][2]).toMatchObject({ brand: 'Daikin India', price: '45990' });
   });
 });
 
 describe('ProductsTable', () => {
-  const list = [product({ id: 'a', name: 'Daikin Split' }), product({ id: 'b', name: 'Voltas Window', isPublished: false, price: null })];
+  const list = [
+    product({ id: 'a', name: 'Daikin Split' }),
+    product({ id: 'b', name: 'Voltas Window', isPublished: false, price: null, pendingRevision: { id: 'rev-1', status: 'SUBMITTED' } }),
+  ];
 
-  it('marks hidden products with a "Hidden" badge, and links to each product', () => {
-    render(<ProductsTable products={list} />);
+  it('marks hidden products with a "Hidden" badge, a pending change, and links to the product, its change and its history', () => {
+    render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).queryByText('Hidden')).toBeNull();
+    expect(within(rows[0]).queryByText('Change pending')).toBeNull();
     expect(within(rows[0]).getByText('Shown')).toBeTruthy();
     expect(within(rows[1]).getByText('Hidden')).toBeTruthy();
     expect(within(rows[1]).getByText('Price on request')).toBeTruthy();
+    expect(within(rows[1]).getByRole('link', { name: 'Change pending' }).getAttribute('href')).toBe('/admin/listings/rev-1');
     expect(within(rows[0]).getByRole('link', { name: 'Daikin Split' }).getAttribute('href')).toBe('/admin/products/a');
     expect(within(rows[0]).getByRole('link', { name: 'Edit Daikin Split' }).getAttribute('href')).toBe('/admin/products/a');
+    expect(within(rows[0]).getByRole('link', { name: 'History of Daikin Split' }).getAttribute('href')).toBe('/admin/products/a/history');
   });
 
-  it('shows a hidden product with one call to setShown, even on a double click', async () => {
+  it('puts a hidden product back with one call, even on a double click', async () => {
     let finish: (s: State) => void = () => {};
-    setShown.mockImplementation(() => new Promise((r) => (finish = r)));
-    render(<ProductsTable products={list} />);
-    const show = screen.getByRole('button', { name: 'Show Voltas Window' });
+    putBackAction.mockImplementation(() => new Promise((r) => (finish = r)));
+    render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
+    const putBack = screen.getByRole('button', { name: 'Put back Voltas Window' });
     await act(async () => {
-      fireEvent.click(show);
-      fireEvent.click(show);
+      fireEvent.click(putBack);
+      fireEvent.click(putBack);
     });
-    expect(setShown).toHaveBeenCalledTimes(1);
-    expect(setShown).toHaveBeenCalledWith('b', true);
+    expect(putBackAction).toHaveBeenCalledTimes(1);
+    expect(putBackAction).toHaveBeenCalledWith('b');
     await act(async () => finish({ ok: true }));
     expect(router.refresh).toHaveBeenCalled();
-    expect(await screen.findByText('Voltas Window is shown on the website.')).toBeTruthy();
+    expect(await screen.findByText('Voltas Window is back on the website.')).toBeTruthy();
   });
 
   it('keeps the notice above the list (and moves focus to it) when a filter makes the row leave', async () => {
-    const { rerender } = render(<ProductsTable products={[list[1]]} filtered empty={<p>No products match</p>} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show Voltas Window' }));
-    const notice = await screen.findByText('Voltas Window is shown on the website.');
-    // The refreshed "hidden" list no longer has it.
-    rerender(<ProductsTable products={[]} filtered empty={<p>No products match</p>} />);
+    const { rerender } = render(<ProductsTable products={[list[1]]} roles={['ESS_STAFF']} filtered empty={<p>No products match</p>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Put back Voltas Window' }));
+    const notice = await screen.findByText('Voltas Window is back on the website.');
+    rerender(<ProductsTable products={[]} roles={['ESS_STAFF']} filtered empty={<p>No products match</p>} />);
     expect(screen.getByText('No products match')).toBeTruthy();
-    expect(screen.getByText('Voltas Window is shown on the website.')).toBe(notice);
+    expect(screen.getByText('Voltas Window is back on the website.')).toBe(notice);
     await waitFor(() => expect(document.activeElement).toBe(notice));
   });
 
-  it('hides a shown product', async () => {
-    render(<ProductsTable products={list} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Daikin Split' }));
-    await waitFor(() => expect(setShown).toHaveBeenCalledWith('a', false));
+  it('takes a shown product down', async () => {
+    render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take down Daikin Split' }));
+    await waitFor(() => expect(takeDownAction).toHaveBeenCalledWith('a'));
+  });
+
+  it('sets the stock at once, refusing what is not a whole number', async () => {
+    render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
+    const box = screen.getByLabelText('Stock of Daikin Split') as HTMLInputElement;
+    expect(box.value).toBe('4');
+    fireEvent.change(box, { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set stock of Daikin Split' }));
+    expect(await screen.findByText('Enter a whole number from 0 to 1,00,000.')).toBeTruthy();
+    expect(setStockAction).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set stock of Daikin Split' }));
+    await waitFor(() => expect(setStockAction).toHaveBeenCalledWith('a', 12));
+  });
+
+  it('the shop order is for an ESS Admin only', async () => {
+    const { unmount } = render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
+    expect(screen.queryByLabelText('Shop order of Daikin Split')).toBeNull();
+    unmount();
+    render(<ProductsTable products={list} roles={['ESS_ADMIN']} />);
+    fireEvent.change(screen.getByLabelText('Shop order of Daikin Split'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set shop order of Daikin Split' }));
+    await waitFor(() => expect(setDisplayOrderAction).toHaveBeenCalledWith('a', 7));
   });
 
   it('goes to sign in again, or to no access, when PYS says so', async () => {
-    setShown.mockResolvedValueOnce({ authError: true });
-    render(<ProductsTable products={list} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Daikin Split' }));
+    takeDownAction.mockResolvedValueOnce({ authError: true });
+    render(<ProductsTable products={list} roles={['ESS_STAFF']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take down Daikin Split' }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/admin\/login\?expired=1/)));
-    setShown.mockResolvedValueOnce({ forbidden: true });
-    // The first press has finished once its button is back.
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide Daikin Split' }));
+    takeDownAction.mockResolvedValueOnce({ forbidden: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Take down Daikin Split' }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/admin/no-access'));
   });
 });
@@ -428,9 +529,7 @@ describe('ProductsScreen', () => {
 describe('ProductEditScreen', () => {
   it('shows the form and the live preview card for the product', async () => {
     answers.set('/products', { products: [product()] });
-    render(
-      (await ProductEditScreen({ params: Promise.resolve({ id: 'daikin-ftkm50-1a2b3c' }), searchParams: Promise.resolve({}) })) as ReactElement,
-    );
+    render((await ProductEditScreen({ params: Promise.resolve({ id: 'daikin-ftkm50-1a2b3c' }) })) as ReactElement);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Daikin 1.5 Ton 5 Star Inverter Split AC');
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getByRole('article', { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC' })).toBeTruthy();
@@ -439,6 +538,25 @@ describe('ProductEditScreen', () => {
 
   it('shows the admin "not found" for an unknown id', async () => {
     answers.set('/products', { products: [product()] });
-    await expect(ProductEditScreen({ params: Promise.resolve({ id: 'no-such-ac' }), searchParams: Promise.resolve({}) })).rejects.toBeInstanceOf(NotFound);
+    await expect(ProductEditScreen({ params: Promise.resolve({ id: 'no-such-ac' }) })).rejects.toBeInstanceOf(NotFound);
+  });
+
+  it('offers the open change instead of a form when the product already has one waiting', async () => {
+    answers.set('/products', { products: [product({ pendingRevision: { id: 'rev-9', status: 'DRAFT' } })] });
+    render((await ProductEditScreen({ params: Promise.resolve({ id: 'daikin-ftkm50-1a2b3c' }) })) as ReactElement);
+    expect(screen.getByRole('link', { name: 'Open the change' }).getAttribute('href')).toBe('/admin/listings/rev-9');
+    expect(screen.queryByLabelText(/^Name/)).toBeNull();
+  });
+});
+
+describe('ProductNewScreen', () => {
+  it('lists only ACTIVE and PENDING_REVIEW sellers in the picker', async () => {
+    const mk = (id: string, name: string, status: string) => ({ id, code: name.toUpperCase(), name, status });
+    answers.set('/sellers', {
+      sellers: [mk('1', 'Alpha', 'ACTIVE'), mk('2', 'Beta', 'PENDING_REVIEW'), mk('3', 'Gamma', 'SUSPENDED'), mk('4', 'Delta', 'REJECTED')],
+    });
+    render((await ProductNewScreen()) as ReactElement);
+    const picker = screen.getByLabelText(/^Seller/) as HTMLSelectElement;
+    expect(Array.from(picker.options).map((o) => o.value)).toEqual(['', '1', '2']);
   });
 });

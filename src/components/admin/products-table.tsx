@@ -3,11 +3,13 @@
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { setShown, type ProductActionState } from '@/app/admin/actions/products';
-import { PRODUCT_MESSAGES, editHref } from '@/lib/admin/product-form';
+import { putBackAction, setDisplayOrderAction, setStockAction, takeDownAction, type ListingActionState } from '@/app/admin/actions/listings';
+import { LISTING_MESSAGES, historyHref, listingHref } from '@/lib/admin/listings';
+import { editHref } from '@/lib/admin/product-form';
 import type { AdminProduct } from '@/lib/admin/types';
 import { cn } from '@/lib/cn';
 import { formatInr } from '@/lib/format';
+import { Input } from '@/components/ui/field';
 import { PendingButton } from './pending-button';
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
 
@@ -31,55 +33,84 @@ function CellLabel({ children }: { children: string }) {
   return <span className="mr-2 text-sm text-muted md:hidden">{children}</span>;
 }
 
+/** A whole number as typed ("12"), or null. */
+const wholeNumber = (typed: string): number | null => (/^\d{1,6}$/.test(typed.trim()) && Number(typed) <= 100_000 ? Number(typed) : null);
+
 /**
- * One AC: name, price, shown or hidden, and Edit / Show / Hide. Show and Hide take effect at once
- * (no confirm: either can be undone with one more click) and call PYS once per press.
+ * One AC: name, price, shown or hidden, a pending change, and its controls. Stock, Take down /
+ * Put back and the display order (ESS Admin) take effect at once, with no approval, and call PYS
+ * once per press. Edit opens the details as a draft change that an ESS Admin approves.
  */
-function ProductRow({ product: p, onDone }: { product: AdminProduct; onDone: (text: string) => void }) {
+function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; roles: readonly string[]; onDone: (text: string) => void }) {
   const router = useRouter();
+  const admin = roles.includes('ESS_ADMIN');
+  const staff = admin || roles.includes('ESS_STAFF');
   // Follows the list after a refresh; changes straight away after a successful press.
-  const [seen, setSeen] = useState(p.isPublished);
+  const [seen, setSeen] = useState(`${p.isPublished}|${p.stock}|${p.displayOrder}`);
   const [shown, setShownNow] = useState(p.isPublished);
-  if (seen !== p.isPublished) {
-    setSeen(p.isPublished);
+  const [stock, setStock] = useState(String(p.stock));
+  const [order, setOrder] = useState(String(p.displayOrder));
+  if (seen !== `${p.isPublished}|${p.stock}|${p.displayOrder}`) {
+    setSeen(`${p.isPublished}|${p.stock}|${p.displayOrder}`);
     setShownNow(p.isPublished);
+    setStock(String(p.stock));
+    setOrder(String(p.displayOrder));
   }
   const [busy, startBusy] = useTransition();
   const inFlight = useRef(false);
   const [note, setNote] = useState<{ tone: 'done' | 'problem'; text: string } | null>(null);
 
-  function toggle() {
+  function run(call: () => Promise<ListingActionState>, done: () => string) {
     if (inFlight.current) return;
     inFlight.current = true;
-    const next = !shown;
     startBusy(async () => {
-      let state: ProductActionState;
+      let state: ListingActionState;
       try {
-        state = await setShown(p.id, next);
+        state = await call();
       } catch {
-        state = { error: PRODUCT_MESSAGES.unreachable };
+        state = { error: LISTING_MESSAGES.unreachable };
       } finally {
         inFlight.current = false;
       }
       if (state.authError) {
-        setNote({ tone: 'problem', text: PRODUCT_MESSAGES.signIn });
+        setNote({ tone: 'problem', text: LISTING_MESSAGES.signIn });
         const back = `${window.location.pathname}${window.location.search}`;
         sendToSignInAgain(router, back);
       } else if (state.forbidden) {
-        setNote({ tone: 'problem', text: PRODUCT_MESSAGES.forbidden });
+        setNote({ tone: 'problem', text: LISTING_MESSAGES.forbidden });
         sendToNoAccess(router);
       } else if (state.ok) {
-        setShownNow(next);
         setNote(null);
         // Said above the list: with a shown/hidden filter on, this row leaves the list on refresh.
-        onDone(next ? `${p.name} is shown on the website.` : `${p.name} is hidden from the website.`);
+        onDone(done());
         router.refresh();
       } else {
-        setNote({ tone: 'problem', text: state.error ?? PRODUCT_MESSAGES.unreachable });
-        if (state.notFound) router.refresh();
+        setNote({ tone: 'problem', text: state.error ?? LISTING_MESSAGES.unreachable });
+        if (state.notFound || state.conflict) router.refresh();
       }
     });
   }
+
+  const toggle = () => {
+    const next = !shown;
+    run(
+      () => (next ? putBackAction(p.id) : takeDownAction(p.id)),
+      () => {
+        setShownNow(next);
+        return next ? `${p.name} is back on the website.` : `${p.name} is taken down from the website.`;
+      },
+    );
+  };
+  const saveStock = () => {
+    const n = wholeNumber(stock);
+    if (n === null) return setNote({ tone: 'problem', text: LISTING_MESSAGES.stock });
+    run(() => setStockAction(p.id, n), () => `Stock of ${p.name} is now ${n}.`);
+  };
+  const saveOrder = () => {
+    const n = wholeNumber(order);
+    if (n === null) return setNote({ tone: 'problem', text: LISTING_MESSAGES.displayOrder });
+    run(() => setDisplayOrderAction(p.id, n), () => `${p.name} now sits at ${n} in the shop.`);
+  };
 
   return (
     <tr className="border-line max-md:mb-3 max-md:block max-md:rounded-[24px] max-md:border max-md:bg-surface/85 max-md:p-4 md:border-t">
@@ -95,28 +126,61 @@ function ProductRow({ product: p, onDone }: { product: AdminProduct; onDone: (te
       </td>
       <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
         <CellLabel>On the website</CellLabel>
-        <ShownBadge shown={shown} />
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <ShownBadge shown={shown} />
+          {p.pendingRevision && (
+            <Link
+              href={listingHref(p.pendingRevision.id)}
+              className="inline-flex items-center rounded-full border border-taxi/60 bg-taxi/25 px-3 py-0.5 text-sm font-semibold whitespace-nowrap text-ink underline-offset-4 hover:underline"
+            >
+              Change pending
+            </Link>
+          )}
+        </span>
       </td>
       <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* The accessible names start with the visible word and say which AC. */}
-          <Link href={editHref(p.id)} aria-label={`Edit ${p.name}`} className={linkStyles}>
-            Edit
-          </Link>
-          <PendingButton
-            type="button"
-            variant="glass"
-            size="sm"
-            pending={busy}
-            pendingLabel="Saving…"
-            aria-label={busy ? undefined : `${shown ? 'Hide' : 'Show'} ${p.name}`}
-            onClick={toggle}
-          >
-            {shown ? 'Hide' : 'Show'}
-          </PendingButton>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* The accessible names start with the visible word and say which AC. */}
+            <Link href={editHref(p.id)} aria-label={`Edit ${p.name}`} className={linkStyles}>
+              Edit
+            </Link>
+            <Link href={historyHref(p.id)} aria-label={`History of ${p.name}`} className={linkStyles}>
+              History
+            </Link>
+            {staff && (
+              <PendingButton
+                type="button"
+                variant="glass"
+                size="sm"
+                pending={busy}
+                pendingLabel="Saving…"
+                aria-label={busy ? undefined : `${shown ? 'Take down' : 'Put back'} ${p.name}`}
+                onClick={toggle}
+              >
+                {shown ? 'Take down' : 'Put back'}
+              </PendingButton>
+            )}
+          </div>
+          {staff && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Input aria-label={`Stock of ${p.name}`} inputMode="numeric" className="w-24 tabular-nums" value={stock} onChange={(e) => setStock(e.target.value)} />
+              <PendingButton type="button" variant="glass" size="sm" pending={busy} pendingLabel="Saving…" aria-label={busy ? undefined : `Set stock of ${p.name}`} onClick={saveStock}>
+                Set stock
+              </PendingButton>
+            </div>
+          )}
+          {admin && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Input aria-label={`Shop order of ${p.name}`} inputMode="numeric" className="w-24 tabular-nums" value={order} onChange={(e) => setOrder(e.target.value)} />
+              <PendingButton type="button" variant="glass" size="sm" pending={busy} pendingLabel="Saving…" aria-label={busy ? undefined : `Set shop order of ${p.name}`} onClick={saveOrder}>
+                Set order
+              </PendingButton>
+            </div>
+          )}
         </div>
         {note && (
-          <p role={note.tone === 'done' ? 'status' : 'alert'} className={cn('mt-2 text-sm font-semibold', note.tone === 'done' ? 'text-cool' : 'text-heat-text')}>
+          <p role="alert" className="mt-2 text-sm font-semibold text-heat-text">
             {note.text}
           </p>
         )}
@@ -133,7 +197,7 @@ function ProductRow({ product: p, onDone }: { product: AdminProduct; onDone: (te
  * when it refreshes; keyboard focus then moves to the notice. `empty` is shown when no product is
  * left, so the notice stays on screen even then.
  */
-export function ProductsTable({ products, filtered = false, empty }: { products: readonly AdminProduct[]; filtered?: boolean; empty?: ReactNode }) {
+export function ProductsTable({ products, filtered = false, empty, roles = [] }: { products: readonly AdminProduct[]; filtered?: boolean; empty?: ReactNode; roles?: readonly string[] }) {
   const [done, setDone] = useState<string | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   function onDone(text: string) {
@@ -148,13 +212,13 @@ export function ProductsTable({ products, filtered = false, empty }: { products:
       {products.length === 0 ? (
         empty
       ) : (
-        <ProductList products={products} onDone={onDone} />
+        <ProductList products={products} roles={roles} onDone={onDone} />
       )}
     </div>
   );
 }
 
-function ProductList({ products, onDone }: { products: readonly AdminProduct[]; onDone: (text: string) => void }) {
+function ProductList({ products, roles, onDone }: { products: readonly AdminProduct[]; roles: readonly string[]; onDone: (text: string) => void }) {
   return (
     <div className="glass rounded-[24px] max-md:contents">
       <table className="w-full text-left text-ink max-md:block">
@@ -170,13 +234,13 @@ function ProductList({ products, onDone }: { products: readonly AdminProduct[]; 
               On the website
             </th>
             <th scope="col" className="px-4 py-3 font-semibold">
-              Change
+              Change now
             </th>
           </tr>
         </thead>
         <tbody className="max-md:block">
           {products.map((p) => (
-            <ProductRow key={p.id} product={p} onDone={onDone} />
+            <ProductRow key={p.id} product={p} roles={roles} onDone={onDone} />
           ))}
         </tbody>
       </table>

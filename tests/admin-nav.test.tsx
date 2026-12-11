@@ -56,6 +56,7 @@ describe('ADMIN_NAV / visibleNav', () => {
       'Requests',
       'Products',
       'Sellers',
+      'Listings',
       'Website text',
       'Services shown',
       'Pincodes',
@@ -66,7 +67,7 @@ describe('ADMIN_NAV / visibleNav', () => {
   });
 
   it('hides the admin-only screens from ESS Staff', () => {
-    expect(visibleNav(['ESS_STAFF']).map((i) => i.label)).toEqual(['Overview', 'AC enquiries', 'Requests', 'Products', 'Sellers', 'Website text']);
+    expect(visibleNav(['ESS_STAFF']).map((i) => i.label)).toEqual(['Overview', 'AC enquiries', 'Requests', 'Products', 'Sellers', 'Listings', 'Website text']);
   });
 
   it('shows everything to an ESS Admin', () => {

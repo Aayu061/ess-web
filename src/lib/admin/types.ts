@@ -105,7 +105,7 @@ export interface AdminContentBlock {
 
 /**
  * One product in GET /products ({ products: [...] }, in shop order) and the answer of
- * POST /products and PATCH /products/:id, as PYS essAdminService mapAdminProduct. Prices are rupees,
+ * (PYS no longer has POST /products or PATCH /products/:id: changes go through listings.) As PYS essAdminService mapAdminProduct. Prices are rupees,
  * GST included (null = price on request). `isPublished` false = hidden from the website.
  * `imageUrl` is a full address (see lib/product-photo.ts).
  */
@@ -138,6 +138,8 @@ export interface AdminProduct {
   displayOrder: number;
   seller: SellerDisclosure | null;
   updatedAt: string | null;
+  /** The product's open change (DRAFT or SUBMITTED), if any: at most one. */
+  pendingRevision?: { id: string; status: string } | null;
 }
 
 /**
