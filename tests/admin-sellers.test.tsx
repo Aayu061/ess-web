@@ -322,7 +322,11 @@ describe('SellerForm', () => {
 
     adminRequest.mockReset();
     adminRequest.mockResolvedValueOnce(seller());
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+    // The panel appears while the first save's transition is still pending: the button then reads "Saving…" and is
+    // disabled, so wait for its "Save anyway" name, and for it to be enabled, before clicking.
+    const saveAnyway = await screen.findByRole('button', { name: 'Save anyway' });
+    await waitFor(() => expect((saveAnyway as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(saveAnyway);
     await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(1));
     expect(adminRequest.mock.calls[0]![2]).toMatchObject({ sellerCode: 'ACME', gstin: '27AAPFU0939F1ZV', confirmDuplicateGstin: true });
   });

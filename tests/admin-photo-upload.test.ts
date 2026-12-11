@@ -36,6 +36,10 @@ describe('uploaded product photos: which addresses count', () => {
     expect(isUploadedPhoto(GOOD.replace('.webp', '.svg'))).toBe(false);
     expect(isUploadedPhoto(`${GOOD}?x=1`)).toBe(false);
     expect(isUploadedPhoto(GOOD.replace('2026-11-25', '../secret'))).toBe(false);
+    expect(isUploadedPhoto(GOOD.replace('2026-11-25', '%2e%2e'))).toBe(false);
+    expect(isUploadedPhoto(GOOD.replace('.webp', '.gif'))).toBe(false);
+    expect(isUploadedPhoto(`${GOOD}#top`)).toBe(false);
+    expect(isUploadedPhoto(GOOD.replace('2026-11-25/', '2026-11-25\\'))).toBe(false);
     expect(isUploadedPhoto(null)).toBe(false);
   });
 

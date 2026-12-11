@@ -4,7 +4,10 @@ import { ExternalLink } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { loadAdmin } from '@/lib/admin/guard';
-import { adminRequest } from '@/lib/admin/pys-admin';
+import { isEssAdmin } from '@/lib/admin/nav';
+import { adminRequest, getMe } from '@/lib/admin/pys-admin';
+import { LISTING_MESSAGES, listingHref, sellerOptions } from '@/lib/admin/listings';
+import type { AdminSeller } from '@/lib/admin/sellers';
 import { SHOWN_FILTER_LABEL, editHref, filterAdminProducts, productsHref, productsQuery, type ProductsQuery, type ShownFilter } from '@/lib/admin/product-form';
 import type { AdminProduct } from '@/lib/admin/types';
 import { ProductForm } from './product-form';
@@ -63,6 +66,9 @@ export async function ProductsScreen({ searchParams }: { searchParams: Promise<S
   const query = productsQuery(await searchParams);
   const result = await loadAdmin(listProducts());
   if (!result.ok) return <PysUnreachable retryHref={productsHref(query)} />;
+  const me = await loadAdmin(getMe());
+  if (!me.ok) return <PysUnreachable retryHref={productsHref(query)} />;
+  const roles = isEssAdmin(me.data.roles) ? ['ESS_ADMIN'] : me.data.roles;
 
   const all = result.data.products;
   const shown = all.filter((p) => p.isPublished).length;
@@ -81,6 +87,7 @@ export async function ProductsScreen({ searchParams }: { searchParams: Promise<S
       {all.length > 0 ? (
         <ProductsTable
           products={list}
+          roles={roles}
           filtered={query.show !== 'all'}
           empty={
             <div className="glass rounded-[24px] p-6 text-ink">
@@ -111,12 +118,11 @@ const decode = (id: string) => {
 };
 
 /**
- * One product's page: its name, the form and the live preview card. PYS has no "one product"
+ * One product's page: its name, the change form (saved as a draft) and the live preview card. PYS has no "one product"
  * read, so the list is read and the product found in it; an unknown id shows the admin "not found".
  */
-export async function ProductEditScreen({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+export async function ProductEditScreen({ params }: { params: Promise<{ id: string }> }) {
   const id = decode((await params).id);
-  const added = (await searchParams).added === '1';
   const result = await loadAdmin(listProducts());
   if (!result.ok) return <PysUnreachable retryHref={editHref(id)} />;
   const product = result.data.products.find((p) => p.id === id);
@@ -137,8 +143,27 @@ export async function ProductEditScreen({ params, searchParams }: { params: Prom
         )}
       </div>
       <div className="mt-6">
-        <ProductForm mode="edit" product={product} added={added} />
+        {product.pendingRevision ? (
+          <div className="glass flex flex-col gap-3 rounded-[24px] p-5 text-ink">
+            <p className="font-semibold">{LISTING_MESSAGES.openDraft}</p>
+            <Link href={listingHref(product.pendingRevision.id)} className={linkStyles}>
+              Open the change
+            </Link>
+          </div>
+        ) : (
+          <ProductForm mode="change" product={product} />
+        )}
       </div>
     </>
   );
+}
+
+/**
+ * The new-listing form: the seller picker lists the sellers a draft may be made for (ACTIVE and
+ * PENDING_REVIEW; approval is the real gate). Read per request, inside <Suspense>.
+ */
+export async function ProductNewScreen() {
+  const result = await loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers'), '/admin/products/new');
+  if (!result.ok) return <PysUnreachable retryHref="/admin/products/new" />;
+  return <ProductForm mode="create" sellers={sellerOptions(result.data.sellers)} />;
 }

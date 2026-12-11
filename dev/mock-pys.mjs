@@ -8,7 +8,7 @@
 //               PYS_INTEGRATION_SECRET=local-dev-secret-not-for-production
 // Admin area (/ess/admin/*): /admin/login "Sign in as test admin / staff" sends the token
 // dev-admin-token (ESS Admin) or dev-staff-token (ESS Staff); sample requests, AC enquiries,
-// products, sellers, website text, services shown, pincodes and users are kept in memory and start again
+// products and their listing drafts, sellers, website text, services shown, pincodes and users are kept in memory and start again
 // each time this runs (hiding a product in the admin area also takes it out of the shop here,
 // publishing website text changes what the public pages show, hiding or moving a service changes
 // /services, and a pincode prefix added or removed changes the pincode check).
@@ -144,7 +144,7 @@ const toPublicProduct = (p) => ({
   modelNumber: p.modelNumber,
   tonnage: p.tonnage,
   starRating: p.starRating,
-  price: p.price,
+  price: p.price > 0 ? p.price : null, // like PYS: 0 means price on request
   mrp: p.mrp,
   inStock: p.inStock,
   isCustomQuote: p.isCustomQuote,
@@ -415,11 +415,9 @@ function enquiryWrite(path, method, rawBody) {
 }
 
 /**
- * POST /products and PATCH /products/:id, like essAdminService.createProduct / updateProduct with
- * productInputSchema / productPatchSchema (strict; 422 details as PYS's validate middleware sends
- * them). The id is made from the name when left out (slug + 6 hex); a used id is 409, an unknown
- * one 404; a patch with nothing in it is 400. Price above MRP is 422 on "price" (for a patch,
- * against the product's current price or MRP too).
+ * Field checks of a listing draft (what productPatchSchema / listingDraftSchema check: types, lengths,
+ * price above MRP is 422 on "price"; 422 details as PYS's validate middleware sends them). PYS's
+ * POST /products and PATCH /products/:id no longer exist: every change goes through listings below.
  */
 const PRODUCT_TEXT = {
   brand: 60, modelNumber: 80, tonnage: 20, starRating: 20, description: 4000, coolingCapacity: 60, powerConsumption: 60,
@@ -506,43 +504,205 @@ function checkProduct(body, { patch }) {
   return details.length ? { details } : { input: out };
 }
 
-function productWrite(path, method, rawBody) {
-  const isList = path === '/products';
-  const m = /^\/products\/([^/]+)$/.exec(path);
-  if (!((isList && method === 'POST') || (m && method === 'PATCH'))) return null;
-  let body;
-  try {
-    body = JSON.parse(rawBody || '{}');
-  } catch {
-    return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+// ---------------------------------------------------------------- listings (revisions, in memory)
+// A stand-in for listings.service + adminListings routes (S14 F3): drafts, submit, withdraw, approve,
+// reject, history, and the immediate changes (stock, take down / put back, display order). Roles: ESS
+// Staff and ESS Admin draft and send; only ESS Admin approves, rejects and sets the display order.
+// A product has at most one open (DRAFT or SUBMITTED) revision. Approve and reject need the
+// `expectedUpdatedAt` the reviewer loaded (409 "This listing changed, review it again" otherwise).
+const LISTING_FIELDS = [
+  'name', 'category', 'brand', 'modelNumber', 'tonnage', 'starRating', 'price', 'mrp', 'isCustomQuote', 'description', 'coolingCapacity',
+  'powerConsumption', 'refrigerant', 'noiseLevel', 'dimensions', 'keyFeatures', 'imageUrl', 'warranty', 'countryOfOrigin', 'spaceType', 'idealFor',
+];
+const LISTING_CATEGORIES = ['new_ac', 'residential', 'commercial', 'industrial'];
+const PHOTO_BUCKET_PATH = '/storage/v1/object/public/ess-product-photos/';
+const revisions = [];
+let revisionStamp = 0;
+// Like a database timestamp: microseconds and an offset, so the screens must send it back verbatim.
+const stampNow = () => `${new Date().toISOString().slice(0, 19)}.${String(++revisionStamp).padStart(6, '0')}+00:00`;
+const openRevision = (productId) => revisions.find((r) => r.productId === productId && (r.status === 'DRAFT' || r.status === 'SUBMITTED'));
+const personName = (id) => Object.values(ACTORS).find((a) => a.profileId === id)?.name ?? null;
+const liveOf = (p) => ({ ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, p[f] ?? null])), stock: p.stock, isPublished: p.isPublished !== false });
+const pickKeys = (live, keys) => Object.fromEntries(keys.map((k) => [k, live[k] ?? null]));
+
+function revisionView(r) {
+  const p = productById(r.productId);
+  const live = p ? liveOf(p) : null;
+  const open = r.status === 'DRAFT' || r.status === 'SUBMITTED';
+  let before = null;
+  if (r.status === 'APPROVED') before = r.before ?? null;
+  else if (open && r.kind === 'CHANGE' && live) before = pickKeys(live, Object.keys(r.payload));
+  return {
+    id: r.id, productId: r.productId, sellerId: r.sellerId, sellerName: sellerRows.find((x) => x.id === r.sellerId)?.tradeName ?? sellerRows.find((x) => x.id === r.sellerId)?.legalName ?? null,
+    kind: r.kind, status: r.status, payload: r.payload, before, live, createdBy: r.createdBy, createdByName: personName(r.createdBy),
+    submittedAt: r.submittedAt ?? null, submittedBy: r.submittedBy ?? null, reviewedAt: r.reviewedAt ?? null, reviewedBy: r.reviewedBy ?? null,
+    reviewedByName: r.reviewedBy ? personName(r.reviewedBy) : null, reviewReason: r.reviewReason ?? null, createdAt: r.createdAt, updatedAt: r.updatedAt, baseUpdatedAt: r.baseUpdatedAt ?? null,
+  };
+}
+
+/** listingDraftSchema: strict (only the 21 approval fields), price never null, text kept as typed. */
+function checkPayload(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { details: [{ field: 'payload', message: 'Invalid input: expected object', code: 'invalid_type' }] };
+  const extra = Object.keys(raw).filter((k) => !LISTING_FIELDS.includes(k));
+  if (extra.length) return { details: [{ field: 'payload', message: `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, code: 'unrecognized_keys' }] };
+  if (raw.price === null) return { details: [{ field: 'payload.price', message: 'Invalid input: expected number, received null', code: 'invalid_type' }] };
+  const checked = checkProduct(raw, { patch: true });
+  if (checked.details) return { details: checked.details.map((d) => ({ ...d, field: `payload.${d.field}`.replace(/\.$/, '') })) };
+  return { payload: checked.input };
+}
+
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+/** submitIssues: what is still missing before a draft may go for review (judged on the result for a change). */
+function submitIssues(c) {
+  const out = [];
+  for (const [f, m] of [['name', 'Enter the product name'], ['brand', 'Enter the brand'], ['modelNumber', 'Enter the model number'], ['warranty', 'Enter the warranty'], ['countryOfOrigin', 'Enter the country of origin']]) {
+    if (!isText(c[f])) out.push({ field: f, message: m });
   }
-  const checked = checkProduct(body, { patch: !isList });
-  if (checked.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: checked.details };
-  const input = checked.input;
+  if (c.isCustomQuote !== true && !(typeof c.price === 'number' && c.price > 0)) out.push({ field: 'price', message: 'Enter a price above 0, or mark the listing as price on request' });
+  if (typeof c.price === 'number' && typeof c.mrp === 'number' && c.price > c.mrp) out.push({ field: 'price', message: 'Selling price cannot be above the MRP' });
+  if (!LISTING_CATEGORIES.includes(c.category)) out.push({ field: 'category', message: 'Choose a category: new AC, residential, commercial or industrial' });
+  if (!(isText(c.imageUrl) && c.imageUrl.includes(PHOTO_BUCKET_PATH))) out.push({ field: 'imageUrl', message: 'Use a photo uploaded to the ESS product photos' });
+  return out;
+}
+
+function listingsRoute(path, method, rawBody, actor, url) {
+  const admin = actor.roles.includes('ESS_ADMIN');
+  const staff = admin || actor.roles.includes('ESS_STAFF');
+  const m = /^\/(listings|products)(?:\/([^/]+))?(?:\/([a-z-]+))?$/.exec(path);
+  if (!m) return null;
+  const [, area, rawId, sub] = m;
+  const isListings = area === 'listings';
+  const known =
+    (isListings && ((!rawId && (method === 'GET' || method === 'POST')) || (rawId && !sub && (method === 'GET' || method === 'PATCH')) || (rawId && ['submit', 'withdraw', 'approve', 'reject'].includes(sub) && method === 'POST'))) ||
+    (!isListings && rawId && ((sub === 'revisions' && method === 'POST') || (sub === 'history' && method === 'GET') || (sub === 'stock' && method === 'PUT') || (['take-down', 'put-back'].includes(sub) && method === 'POST') || (sub === 'display-order' && method === 'PUT')));
+  if (!known) return null;
+  if (!staff) return { status: 403, code: 'FORBIDDEN', message: 'No access.' };
+  const needsAdmin = (isListings && (sub === 'approve' || sub === 'reject')) || sub === 'display-order';
+  if (needsAdmin && !admin) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can do this.' };
+  const bad = (field, message, code = 'custom') => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field, message, code }] });
+  const conflict = (message) => ({ status: 409, code: 'CONFLICT', message });
+  const gone = (what) => ({ status: 404, code: 'NOT_FOUND', message: `${what} not found` });
+
+  if (isListings && !rawId && method === 'GET') {
+    const status = url.searchParams.get('status');
+    if (status && !['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'WITHDRAWN'].includes(status)) return bad('status', 'Invalid option', 'invalid_value');
+    return { data: { revisions: revisions.filter((r) => !status || r.status === status).slice().reverse().map(revisionView) } };
+  }
+  const productId = !isListings && rawId ? decodeURIComponent(rawId).trim() : null;
+  if (productId !== null) {
+    if (productId.length < 1 || productId.length > 100) return bad('id', 'Invalid id', 'too_big');
+    const p = productById(productId);
+    if (sub === 'history') return { data: { revisions: revisions.filter((r) => r.productId === productId).slice().reverse().map(revisionView) } };
+    if (!p) return gone('Product');
+    let body = {};
+    if (method !== 'POST' || sub === 'revisions') {
+      try { body = JSON.parse(rawBody || '{}'); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
+    }
+    const touch = (fields) => { Object.assign(p, fields, { updatedAt: stampNow() }); const o = openRevision(productId); if (o && o.kind === 'CHANGE') o.baseUpdatedAt = p.updatedAt; };
+    const done = () => ({ data: { productId, stock: p.stock, inStock: p.stock > 0, isPublished: p.isPublished !== false, displayOrder: p.displayOrder, updatedAt: p.updatedAt } });
+    if (sub === 'revisions') {
+      const unknown = Object.keys(body).filter((k) => k !== 'payload');
+      if (unknown.length) return bad('', `Unrecognized key(s) in object: ${unknown.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys');
+      const c = checkPayload(body.payload);
+      if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+      if (Object.keys(c.payload).length === 0) return bad('payload', 'Change at least one field', 'required');
+      if (openRevision(productId)) return conflict('This product already has an open draft');
+      const now = stampNow();
+      const r = { id: randomUUID(), productId, sellerId: p.seller?.id ?? sellerRows[0].id, kind: 'CHANGE', status: 'DRAFT', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: p.updatedAt };
+      revisions.push(r);
+      return { status: 201, data: revisionView(r) };
+    }
+    if (sub === 'stock') {
+      if (!Number.isInteger(body.stock) || body.stock < 0 || body.stock > 100_000 || Object.keys(body).length !== 1) return bad('stock', 'Stock is a whole number from 0 to 100000', 'invalid_type');
+      touch({ stock: body.stock, inStock: body.stock > 0 });
+      return done();
+    }
+    if (sub === 'display-order') {
+      if (!Number.isInteger(body.displayOrder) || body.displayOrder < 0 || body.displayOrder > 100_000 || Object.keys(body).length !== 1) return bad('displayOrder', 'Display order is a whole number from 0 to 100000', 'invalid_type');
+      touch({ displayOrder: body.displayOrder });
+      return done();
+    }
+    touch({ isPublished: sub === 'put-back' });
+    return done();
+  }
+
+  // /listings/:id ...
+  if (method === 'POST' && !rawId) {
+    let body;
+    try { body = JSON.parse(rawBody || '{}'); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
+    const unknown = Object.keys(body).filter((k) => !['sellerId', 'payload'].includes(k));
+    if (unknown.length) return bad('', `Unrecognized key(s) in object: ${unknown.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys');
+    if (typeof body.sellerId !== 'string' || !UUID_RE.test(body.sellerId)) return bad('sellerId', 'Not a valid seller id', 'invalid_format');
+    const c = checkPayload(body.payload);
+    if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+    if (!isText(c.payload.name)) return bad('payload.name', 'Enter the product name', 'required');
+    const seller = sellerRows.find((x) => x.id === body.sellerId);
+    if (!seller) return gone('Seller');
+    if (seller.status !== 'ACTIVE' && seller.status !== 'PENDING_REVIEW') return conflict('This seller is not active');
+    const now = stampNow();
+    const r = { id: randomUUID(), productId: `${slugify(c.payload.name)}-${Math.random().toString(16).slice(2, 8).padEnd(6, '0')}`, sellerId: seller.id, kind: 'NEW', status: 'DRAFT', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: null };
+    revisions.push(r);
+    return { status: 201, data: revisionView(r) };
+  }
+  const id = decodeURIComponent(rawId);
+  if (!UUID_RE.test(id)) return bad('id', 'Not a valid listing id', 'invalid_format');
+  const r = revisions.find((x) => x.id === id);
+  if (!r) return gone('Listing');
+  if (method === 'GET') return { data: revisionView(r) };
+  let body = {};
+  if (method === 'PATCH' || sub === 'approve' || sub === 'reject') {
+    try { body = JSON.parse(rawBody || '{}'); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
+  }
+  const stampOk = typeof body.expectedUpdatedAt === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(body.expectedUpdatedAt);
+  const save = (fields) => { Object.assign(r, fields, { updatedAt: stampNow() }); return { data: revisionView(r) }; };
+
+  if (method === 'PATCH') {
+    const unknown = Object.keys(body).filter((k) => !['payload', 'expectedUpdatedAt'].includes(k));
+    if (unknown.length) return bad('', `Unrecognized key(s) in object: ${unknown.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys');
+    if (!stampOk) return bad('expectedUpdatedAt', 'Use the timestamp the listing was loaded with', 'invalid_format');
+    const c = checkPayload(body.payload);
+    if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+    if (r.status !== 'DRAFT') return conflict('Only a draft can be edited. Withdraw this listing to change it.');
+    if (r.kind === 'NEW' && !isText(c.payload.name)) return bad('payload.name', 'Enter the product name', 'required');
+    if (r.kind === 'CHANGE' && Object.keys(c.payload).length === 0) return bad('payload', 'Change at least one field', 'required');
+    if (r.updatedAt !== body.expectedUpdatedAt) return conflict('This listing changed. Reload it and try again.');
+    return save({ payload: c.payload });
+  }
+  if (sub === 'submit') {
+    if (r.status !== 'DRAFT') return conflict('Only a draft can be sent for review');
+    const p = productById(r.productId);
+    const candidate = r.kind === 'CHANGE' && p ? { ...liveOf(p), ...r.payload } : r.payload;
+    const relevant = r.kind === 'CHANGE' ? new Set([...Object.keys(r.payload), ...(['price', 'mrp', 'isCustomQuote'].some((k) => k in r.payload) ? ['price', 'mrp', 'isCustomQuote'] : [])]) : null;
+    const issues = submitIssues(candidate).filter((i) => !relevant || relevant.has(i.field));
+    if (issues.length) return { status: 422, code: 'VALIDATION_ERROR', message: 'This listing is not ready to send for review', details: issues.map((i) => ({ ...i, code: 'invalid' })) };
+    return save({ status: 'SUBMITTED', submittedAt: new Date().toISOString(), submittedBy: actor.profileId });
+  }
+  if (sub === 'withdraw') {
+    if (r.status !== 'DRAFT' && r.status !== 'SUBMITTED') return conflict('This listing can no longer be withdrawn');
+    return save({ status: 'WITHDRAWN' });
+  }
+  // approve / reject (ESS Admin)
+  if (!stampOk) return bad('expectedUpdatedAt', 'Use the timestamp the listing was loaded with', 'invalid_format');
+  if (sub === 'reject' && !(typeof body.reason === 'string' && body.reason.trim() !== '' && body.reason.length <= 500)) return bad('reason', 'A reason is required', 'required');
+  if (r.status !== 'SUBMITTED') return conflict('This listing is not waiting for review');
+  if (r.updatedAt !== body.expectedUpdatedAt) return conflict('This listing changed, review it again');
   const now = new Date().toISOString();
-
-  if (isList) {
-    const id = input.id ?? `${slugify(input.name)}-${Math.random().toString(16).slice(2, 8).padEnd(6, '0')}`;
-    if (productById(id)) return { status: 409, code: 'CONFLICT', message: 'Could not add the product: it already exists' };
-    const p = toAdminProduct({ id, name: input.name, category: input.category, keyFeatures: [], seller: FIRST_PARTY_SELLER, displayOrder: 100 });
-    Object.assign(p, input, { id, stock: input.stock ?? 0, inStock: (input.stock ?? 0) > 0, updatedAt: now });
-    productList.push(p);
-    return { status: 201, data: p };
+  if (sub === 'reject') return save({ status: 'REJECTED', reviewedAt: now, reviewedBy: actor.profileId, reviewReason: body.reason.trim() });
+  const p = productById(r.productId);
+  if (r.kind === 'CHANGE') {
+    if (!p) return conflict('The live product no longer exists');
+    if (p.updatedAt !== r.baseUpdatedAt) return conflict('The live product changed since this draft was made, review it again');
+    r.before = pickKeys(liveOf(p), Object.keys(r.payload));
+    Object.assign(p, r.payload, { updatedAt: stampNow() });
+  } else {
+    if (p) return conflict('A product with this id already exists');
+    const seller = sellerRows.find((x) => x.id === r.sellerId);
+    if (!seller || seller.status !== 'ACTIVE') return conflict('This seller is not active');
+    const created = toAdminProduct({ id: r.productId, name: r.payload.name, category: r.payload.category ?? 'new_ac', keyFeatures: [], seller: FIRST_PARTY_SELLER, displayOrder: 100 });
+    Object.assign(created, r.payload, { stock: 0, inStock: false, updatedAt: stampNow() });
+    productList.push(created);
   }
-
-  const id = decodeURIComponent(m[1]).trim();
-  if (id.length < 1 || id.length > 100) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field: 'id', message: 'Invalid id', code: 'too_big' }] };
-  const p = productById(id);
-  if (!p) return { status: 404, code: 'NOT_FOUND', message: 'Product not found' };
-  const price = input.price !== undefined ? input.price : p.price;
-  const mrp = input.mrp !== undefined ? input.mrp : p.mrp;
-  if (price != null && mrp != null && price > mrp) {
-    return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field: 'price', message: 'Selling price cannot be above the MRP', code: 'custom' }] };
-  }
-  if (Object.keys(input).length === 0) return { status: 400, code: 'BAD_REQUEST', message: 'Nothing to change' };
-  Object.assign(p, input, { updatedAt: now });
-  if (input.stock !== undefined) p.inStock = input.stock > 0;
-  return { status: 200, data: p };
+  return save({ status: 'APPROVED', reviewedAt: now, reviewedBy: actor.profileId });
 }
 
 function overview() {
@@ -1142,7 +1302,13 @@ function adminRoute(req, res, path, url, body) {
     return r.details ? fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', r.details) : ok(res, r.data);
   }
   if (req.method === 'GET' && path === '/enquiries') return ok(res, { enquiries: listEnquiries() });
-  if (req.method === 'GET' && path === '/products') return ok(res, { products: sortedProducts() });
+  if (req.method === 'GET' && path === '/products') {
+    const withPending = sortedProducts().map((p) => {
+      const open = openRevision(p.id);
+      return { ...p, pendingRevision: open ? { id: open.id, status: open.status } : null };
+    });
+    return ok(res, { products: withPending });
+  }
   if (req.method === 'GET' && path === '/catalog-display') return ok(res, catalogDisplay());
   if (req.method === 'PATCH' && path === '/catalog-display') {
     const r = displayWrite(body, actor);
@@ -1155,11 +1321,11 @@ function adminRoute(req, res, path, url, body) {
   if (userChange) return userChange.data ? ok(res, userChange.data, userChange.status) : fail(res, userChange.status, userChange.code, userChange.message, userChange.details);
   const sellerChange = sellersRoute(path, req.method, body, actor);
   if (sellerChange) return sellerChange.data ? ok(res, sellerChange.data, sellerChange.status) : fail(res, sellerChange.status, sellerChange.code, sellerChange.message, sellerChange.details);
-  const productChange = productWrite(path, req.method, body);
-  if (productChange) {
-    return productChange.data
-      ? ok(res, productChange.data, productChange.status)
-      : fail(res, productChange.status, productChange.code, productChange.message, productChange.details);
+  const listingChange = listingsRoute(path, req.method, body, actor, url);
+  if (listingChange) {
+    return listingChange.data
+      ? ok(res, listingChange.data, listingChange.status)
+      : fail(res, listingChange.status, listingChange.code, listingChange.message, listingChange.details);
   }
   const contentChange = contentRoute(path, req.method, body, actor);
   if (contentChange) {

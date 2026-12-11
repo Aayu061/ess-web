@@ -1,38 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-// ---- Fakes: PYS (adminRequest), Next's cache calls and redirect() throwing like Next ----
-
-const adminRequest = vi.fn<(method: string, path: string, body?: unknown) => Promise<unknown>>();
-vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
-  adminRequest: (method: string, path: string, body?: unknown) => adminRequest(method, path, body),
-}));
-const updateTag = vi.fn();
-const revalidatePath = vi.fn();
-vi.mock('next/cache', () => ({
-  updateTag: (tag: string) => updateTag(tag),
-  revalidatePath: (p: string, type?: string) => revalidatePath(p, type),
-}));
-class Redirected extends Error {
-  constructor(public url: string) {
-    super(`redirect ${url}`);
-  }
-}
-vi.mock('next/navigation', () => ({
-  redirect: (url: string) => {
-    throw new Redirected(url);
-  },
-  unstable_rethrow: (err: unknown) => {
-    if (err instanceof Redirected) throw err;
-  },
-}));
-
-import { AdminAuthError, AdminForbiddenError, AdminValidationError } from '@/lib/admin/pys-admin';
-import { PysError } from '@/lib/pys/client';
+import { describe, expect, it } from 'vitest';
 import {
   PRODUCT_MESSAGES,
   filterAdminProducts,
-  formDataOf,
   formValuesOf,
   normaliseStar,
   normaliseTonnage,
@@ -42,7 +11,6 @@ import {
   toProductInput,
 } from '@/lib/admin/product-form';
 import { PHOTO_ORIGIN, isPhotoFile, photoFileOf, photoPathFromPys, photoUrlForPys } from '@/lib/product-photo';
-import { createProduct, setShown, updateProduct } from '@/app/admin/actions/products';
 import type { AdminProduct } from '@/lib/admin/types';
 
 function form(fields: Record<string, string>) {
@@ -83,12 +51,6 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
   seller: null,
   updatedAt: null,
   ...extra,
-});
-
-beforeEach(() => {
-  adminRequest.mockReset();
-  updateTag.mockClear();
-  revalidatePath.mockClear();
 });
 
 describe('toProductInput (mirrors PYS productInputSchema)', () => {
@@ -347,141 +309,5 @@ describe('product list filters (kept in the address: ?q=&show=)', () => {
     expect(filterAdminProducts(list, { q: '', show: 'hidden' }).map((p) => p.id)).toEqual(['b']);
     expect(filterAdminProducts(list, { q: '', show: 'shown' }).map((p) => p.id)).toEqual(['a', 'c']);
     expect(filterAdminProducts(list, { q: 'BLUE', show: 'hidden' })).toEqual([]);
-  });
-});
-
-describe('createProduct', () => {
-  it('checks the form again on the server and asks PYS nothing when it is wrong', async () => {
-    const r = await createProduct({}, form({ ...VALID, price: '60,000', mrp: '58,400' }));
-    expect(r).toEqual({ fields: { price: "Price can't be more than the MRP." } });
-    expect(adminRequest).not.toHaveBeenCalled();
-    expect(updateTag).not.toHaveBeenCalled();
-  });
-
-  it('adds the product in PYS, refreshes the shop, then opens the new product (redirect outside the try)', async () => {
-    adminRequest.mockResolvedValueOnce(product({ id: 'daikin-1-5-ton-ab12cd' }));
-    await expect(createProduct({}, form({ ...VALID, shown: 'on' }))).rejects.toMatchObject({ url: '/admin/products/daikin-1-5-ton-ab12cd?added=1' });
-    expect(adminRequest).toHaveBeenCalledTimes(1);
-    const [method, path, body] = adminRequest.mock.calls[0];
-    expect([method, path]).toEqual(['POST', '/products']);
-    expect(body).toMatchObject({ name: VALID.name, price: 45990, mrp: 58400, isPublished: true, category: 'residential' });
-    expect(updateTag).toHaveBeenCalledWith('products');
-  });
-
-  it('says so on the id field when the id is already used (PYS 409)', async () => {
-    adminRequest.mockRejectedValueOnce(new PysError(409, 'CONFLICT', 'Could not add the product: it already exists'));
-    const r = await createProduct({}, form({ ...VALID, id: 'daikin-x1' }));
-    expect(r).toEqual({ fields: { id: 'This product ID is already used. Choose another, or leave it empty.' } });
-    expect(updateTag).not.toHaveBeenCalled();
-  });
-
-  it('puts PYS field errors (422) on the matching form fields, in plain words', async () => {
-    adminRequest.mockRejectedValueOnce(
-      new AdminValidationError({ price: 'Selling price cannot be above the MRP', 'keyFeatures.2': 'Too big', imageUrl: 'Invalid URL', isPublished: 'Expected boolean' }),
-    );
-    const r = await createProduct({}, form(VALID));
-    expect(r.fields).toEqual({
-      price: "Price can't be more than the MRP.",
-      keyFeatures: PRODUCT_MESSAGES.checkThis,
-      photo: PRODUCT_MESSAGES.checkThis,
-      shown: PRODUCT_MESSAGES.checkThis,
-    });
-    adminRequest.mockRejectedValueOnce(new AdminValidationError({ '': "Unrecognized key(s) in object: 'x'" }));
-    expect(await createProduct({}, form(VALID))).toEqual({ error: PRODUCT_MESSAGES.notSaved });
-  });
-
-  it('returns { authError } / { forbidden } instead of redirecting (R7)', async () => {
-    adminRequest.mockRejectedValueOnce(new AdminAuthError());
-    expect(await createProduct({}, form(VALID))).toEqual({ authError: true });
-    adminRequest.mockRejectedValueOnce(new AdminForbiddenError());
-    expect(await createProduct({}, form(VALID))).toEqual({ forbidden: true });
-  });
-
-  it('says PYS could not be reached, logging only the status and code', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    adminRequest.mockRejectedValueOnce(new PysError(503, 'PYS_UNREACHABLE', 'secret detail'));
-    expect(await createProduct({}, form(VALID))).toEqual({ error: "We couldn't reach PYS. It may be waking up — try again in a minute." });
-    expect(JSON.stringify(log.mock.calls)).not.toContain('secret detail');
-    expect(JSON.stringify(log.mock.calls)).not.toContain('Daikin');
-    log.mockRestore();
-  });
-});
-
-describe('updateProduct', () => {
-  it('saves the changes (without the id) and refreshes the shop', async () => {
-    adminRequest.mockResolvedValueOnce(product());
-    const r = await updateProduct('daikin-ftkm50-1a2b3c', {}, form({ ...VALID, id: 'ignored', shown: 'on' }));
-    expect(r).toEqual({ ok: true });
-    const [method, path, body] = adminRequest.mock.calls[0];
-    expect([method, path]).toEqual(['PATCH', '/products/daikin-ftkm50-1a2b3c']);
-    expect(body).not.toHaveProperty('id');
-    expect(body).toMatchObject({ name: VALID.name, isPublished: true });
-    expect(updateTag).toHaveBeenCalledWith('products');
-  });
-
-  it('keeps an odd id inside its part of the PYS path, and refuses a missing one', async () => {
-    adminRequest.mockResolvedValue(product());
-    await updateProduct('a/../b?c', {}, form(VALID));
-    expect(adminRequest.mock.calls[0][1]).toBe('/products/a%2F..%2Fb%3Fc');
-    adminRequest.mockClear();
-    expect((await updateProduct('', {}, form(VALID))).error).toBe(PRODUCT_MESSAGES.gone);
-    expect((await updateProduct('x'.repeat(101), {}, form(VALID))).error).toBe(PRODUCT_MESSAGES.gone);
-    expect(adminRequest).not.toHaveBeenCalled();
-  });
-
-  it('says the product is gone when PYS does not know it (404)', async () => {
-    adminRequest.mockRejectedValueOnce(new PysError(404, 'NOT_FOUND', 'Product not found'));
-    expect(await updateProduct('nope', {}, form(VALID))).toEqual({ notFound: true, error: PRODUCT_MESSAGES.gone });
-  });
-
-  it('sends PYS only what changed from the details the form started with', async () => {
-    adminRequest.mockResolvedValue(product());
-    const loaded = formValuesOf(product({ isPublished: false, imageUrl: 'https://cdn.example.com/stock.jpg' }));
-    expect(await updateProduct('daikin-ftkm50-1a2b3c', {}, formDataOf({ ...loaded, price: '44,990' }), loaded)).toEqual({ ok: true });
-    // The price and MRP go together, so PYS still checks one against the other. "Shown" and the
-    // photo (another website's image, shown as the drawn AC here) were not touched, so they stay.
-    expect(adminRequest).toHaveBeenCalledWith('PATCH', '/products/daikin-ftkm50-1a2b3c', { price: 44990, mrp: 58400 });
-  });
-
-  it('sends nothing when nothing changed, and the whole form when the starting details are unusable', async () => {
-    adminRequest.mockResolvedValue(product());
-    const loaded = formValuesOf(product());
-    expect(await updateProduct('daikin-ftkm50-1a2b3c', {}, formDataOf(loaded), loaded)).toEqual({ ok: true });
-    expect(adminRequest).not.toHaveBeenCalled();
-    await updateProduct('daikin-ftkm50-1a2b3c', {}, form({ ...VALID, shown: 'on' }), { name: 42 });
-    expect(adminRequest.mock.calls[0][2]).toMatchObject({ name: VALID.name, price: 45990, isPublished: true });
-  });
-
-  it('refuses a price above the MRP without asking PYS', async () => {
-    const r = await updateProduct('a', {}, form({ ...VALID, price: '99,999', mrp: '50,000' }));
-    expect(r).toEqual({ fields: { price: "Price can't be more than the MRP." } });
-    expect(adminRequest).not.toHaveBeenCalled();
-  });
-});
-
-describe('setShown', () => {
-  it('shows or hides one product in PYS and refreshes the shop', async () => {
-    adminRequest.mockResolvedValue(product());
-    expect(await setShown('daikin-ftkm50-1a2b3c', false)).toEqual({ ok: true });
-    expect(adminRequest).toHaveBeenCalledWith('PATCH', '/products/daikin-ftkm50-1a2b3c', { isPublished: false });
-    await setShown('daikin-ftkm50-1a2b3c', true);
-    expect(adminRequest).toHaveBeenLastCalledWith('PATCH', '/products/daikin-ftkm50-1a2b3c', { isPublished: true });
-    expect(updateTag).toHaveBeenCalledWith('products');
-  });
-
-  it('refuses anything but true or false, and a bad id, without asking PYS', async () => {
-    expect((await setShown('a', 'yes' as unknown as boolean)).error).toBeTruthy();
-    expect((await setShown('', true)).error).toBeTruthy();
-    expect(adminRequest).not.toHaveBeenCalled();
-  });
-
-  it('passes on an ended session, no access, and a removed product', async () => {
-    adminRequest.mockRejectedValueOnce(new AdminAuthError());
-    expect(await setShown('a', true)).toEqual({ authError: true });
-    adminRequest.mockRejectedValueOnce(new AdminForbiddenError());
-    expect(await setShown('a', true)).toEqual({ forbidden: true });
-    adminRequest.mockRejectedValueOnce(new PysError(404, 'NOT_FOUND', 'Product not found'));
-    expect(await setShown('a', true)).toEqual({ notFound: true, error: PRODUCT_MESSAGES.gone });
-    expect(updateTag).not.toHaveBeenCalled();
   });
 });
