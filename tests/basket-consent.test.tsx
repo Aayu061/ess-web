@@ -98,6 +98,7 @@ describe('F5-10: the consent names each shared item', () => {
     expect(t).toContain('Cool Traders');
     for (const re of NAMED) expect(t).toMatch(re);
     expect(t).toMatch(/product and quantity/i);
+    expect(t).toMatch(/note on each AC/i);
     expect(t).toMatch(/message goes to every seller/i);
     expect(t).toMatch(/Privacy notice/);
   });
@@ -138,7 +139,7 @@ describe('product list unreadable: the consent names the sellers in general (nev
     const t = consentText();
     expect(t).toContain('Extreme Sales & Services');
     expect(t).toMatch(/the seller of each AC/i);
-    for (const re of [/my name/i, /mobile number/i, /area/i, /city/i, /PIN code/i, /my message/i, /product and quantity/i]) expect(t).toMatch(re);
+    for (const re of [/my name/i, /mobile number/i, /area/i, /city/i, /PIN code/i, /my message/i, /product and quantity/i, /note on each AC/i]) expect(t).toMatch(re);
     expect(t).toMatch(/message goes to each of those sellers/i);
     expect(t).not.toMatch(/email|street|address|landmark|tracking/i);
   });
@@ -153,7 +154,7 @@ describe('product list unreadable: the consent names the sellers in general (nev
     saveList([coolA.id]);
     unknown();
     act(() => fireEvent.click(consentBox()));
-    expect((screen.getByRole('button', { name: 'Send enquiry' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Send enquiry' }).getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('products known: the wording stays the specific one', () => {
@@ -177,23 +178,50 @@ describe('handoverIncludesEmail (the shared PYS constant, read safely)', () => {
 });
 
 describe('F5-06: no consent, no Send', () => {
-  it('Send is disabled until the box is ticked, and sends a clientRequestId when it is', async () => {
+  const fill = () => {
+    fireEvent.change(screen.getByLabelText(/^Your name/), { target: { value: 'Asha Rao' } });
+    fireEvent.change(screen.getByLabelText(/^Mobile number/), { target: { value: '98765 43210' } });
+    fireEvent.change(screen.getByLabelText(/^Area or locality/), { target: { value: 'Vashi Sector 17' } });
+  };
+
+  it('Send is marked unavailable until the box is ticked, and sends a clientRequestId when it is', async () => {
     saveList([coolA.id]);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ trackingCode: 'ESS-ENQR-0001', intakeNumber: 'WEB-7' }), { status: 200 }));
     flow({ shareEmail: false });
     const send = () => screen.getByRole('button', { name: 'Send enquiry' }) as HTMLButtonElement;
-    expect(send().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/^Your name/), { target: { value: 'Asha Rao' } });
-    fireEvent.change(screen.getByLabelText(/^Mobile number/), { target: { value: '98765 43210' } });
-    fireEvent.change(screen.getByLabelText(/^Area or locality/), { target: { value: 'Vashi Sector 17' } });
-    expect(send().disabled).toBe(true);
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    fill();
+    expect(send().getAttribute('aria-disabled')).toBe('true');
     act(() => fireEvent.click(consentBox()));
-    expect(send().disabled).toBe(false);
+    expect(send().getAttribute('aria-disabled')).not.toBe('true');
     act(() => fireEvent.click(consentBox()));
-    expect(send().disabled).toBe(true);
+    expect(send().getAttribute('aria-disabled')).toBe('true');
     act(() => fireEvent.click(consentBox()));
     await act(async () => fireEvent.click(send()));
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.clientRequestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it('Send stays focusable (not natively disabled) so keyboard and screen-reader users can reach it', () => {
+    saveList([coolA.id]);
+    flow({ shareEmail: false });
+    const send = screen.getByRole('button', { name: 'Send enquiry' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    send.focus();
+    expect(document.activeElement).toBe(send);
+  });
+
+  it('pressing Send without consent sends nothing, shows the consent error linked to the box, and moves focus to it', async () => {
+    saveList([coolA.id]);
+    flow({ shareEmail: false });
+    fill();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send enquiry' })));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Please tick this box so we can handle your request.')).toBeTruthy();
+    expect(consentBox().getAttribute('aria-describedby')).toBe('consent-error');
+    expect(consentBox().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(consentBox());
+    act(() => fireEvent.click(consentBox()));
+    expect(screen.queryByText('Please tick this box so we can handle your request.')).toBeNull();
   });
 });

@@ -35,7 +35,7 @@ export function ConsentFields({
   const general = sellersUnknown && outside.length === 0;
   const shared = (
     <>
-      my name, mobile number, area, city, PIN code{shareEmail ? ', email' : ''}, my message, and the ACs from this enquiry that the seller sells (product and quantity).
+      my name, mobile number, area, city, PIN code{shareEmail ? ', email' : ''}, my message, and the ACs from this enquiry that the seller sells (product and quantity, and any note on each AC, such as installation needed).
     </>
   );
   const named = ['Extreme Sales & Services', ...(general ? ['the seller of each AC I ask about'] : outside.map((s) => s.name))];
