@@ -89,6 +89,23 @@ describe('F4-02 seller filter', () => {
     expect(replace).toHaveBeenLastCalledWith('/shop?type=window', { scroll: false });
   });
 
+  it('the seller pill removes only the seller filter', () => {
+    search = 'seller=OUT1&type=window';
+    render(<ShopBrowser products={mixed()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove filter: Seller: Cool Traders' })[0]);
+    expect(replace).toHaveBeenLastCalledWith('/shop?type=window', { scroll: false });
+  });
+
+  it('Clear all drops the seller along with the other filters', () => {
+    search = 'seller=OUT1&type=window';
+    render(<ShopBrowser products={mixed()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear all' })[0]);
+    expect(replace).toHaveBeenCalledTimes(1);
+    const url = String(replace.mock.calls[0][0]);
+    expect(url).not.toContain('seller');
+    expect(url).not.toContain('type=');
+  });
+
   it('?seller=OUT1 restores the outside seller list after a reload', () => {
     search = 'seller=OUT1';
     render(<ShopBrowser products={mixed()} />);
@@ -157,8 +174,11 @@ describe('wording', () => {
   it('an outside seller card never says ESS warrants or installs the AC', () => {
     const { container } = render(<ProductCard product={outAc()} />);
     const text = container.textContent ?? '';
-    expect(text).not.toMatch(/ESS warranty/i);
-    expect(text).not.toMatch(/installed by ESS/i);
+    for (const re of [/\bESS\b/, /Extreme Sales/i, /warrant|install/i]) expect(text).not.toMatch(re);
+    // The check must be able to fail on drifted wording.
+    for (const bad of ['Warranty by Extreme Sales', 'ESS installation included', 'Sold by ESS']) {
+      expect([/\bESS\b/, /Extreme Sales/i, /warrant|install/i].some((re) => re.test(bad))).toBe(true);
+    }
   });
 
   it('shows listing text as text, never markup', () => {
