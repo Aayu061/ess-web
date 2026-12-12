@@ -129,6 +129,40 @@ describe('F5-10: the consent names each shared item', () => {
   });
 });
 
+describe('product list unreadable: the consent names the sellers in general (never too little)', () => {
+  const unknown = (props: { shareEmail?: boolean } = {}) => render(<EnquiryFlow products={[]} productsKnown={false} phone="+91 7977805245" {...props} />);
+
+  it('a saved AC line, products unknown: names ESS and the seller of each AC, every shared item, message to each seller', () => {
+    saveList([coolA.id]);
+    unknown({ shareEmail: false });
+    const t = consentText();
+    expect(t).toContain('Extreme Sales & Services');
+    expect(t).toMatch(/the seller of each AC/i);
+    for (const re of [/my name/i, /mobile number/i, /area/i, /city/i, /PIN code/i, /my message/i, /product and quantity/i]) expect(t).toMatch(re);
+    expect(t).toMatch(/message goes to each of those sellers/i);
+    expect(t).not.toMatch(/email|street|address|landmark|tracking/i);
+  });
+
+  it('names the email when the flag is true or unknown', () => {
+    saveList([coolA.id]);
+    unknown();
+    expect(consentText()).toMatch(/email/i);
+  });
+
+  it('Send stays enabled once consent is ticked (ESS-only enquiries are not blocked)', () => {
+    saveList([coolA.id]);
+    unknown();
+    act(() => fireEvent.click(consentBox()));
+    expect((screen.getByRole('button', { name: 'Send enquiry' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('products known: the wording stays the specific one', () => {
+    saveList([essA.id]);
+    flow();
+    expect(consentText()).not.toMatch(/the seller of each AC/i);
+  });
+});
+
 describe('handoverIncludesEmail (the shared PYS constant, read safely)', () => {
   const good = (includeEmail: unknown) => ({ version: 1, body: { includeEmail, fields: ['name'] }, publishedAt: null });
   it('false only when the block is well formed and says false', () => {

@@ -276,7 +276,7 @@ export function EnquiryFlow({
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} sellers={sellers} shareEmail={shareEmail} />
+            <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} sellers={sellers} shareEmail={shareEmail} sellersUnknown={!productsKnown && basket.lines.length > 0} />
           </div>
         </div>
         {submit.error && (
