@@ -15,7 +15,7 @@ export default function AdminProductsPage({ searchParams }: { searchParams: Sear
     <>
       <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Products</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        The ACs in the website&apos;s shop. Add a new one, change its details and photo, or hide it from the shop without deleting it.
+        The ACs in the website&apos;s shop. A new AC appears there only after an ESS Admin approves it. Add a new one, change its details and photo, or hide it from the shop without deleting it.
       </p>
       <div className="mt-6">
         <Suspense

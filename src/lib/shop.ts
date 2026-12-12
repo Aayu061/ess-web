@@ -1,24 +1,26 @@
 import { kindOf, type AcKind } from '@/lib/ac-kind';
 import type { Product } from '@/lib/pys/types';
+import { filterBySeller, parseSeller, type SellerOption } from '@/lib/shop/seller-filter';
 
 /** Shop filters, kept in the address bar so a filtered list can be shared or bookmarked. */
 export interface ShopFilters {
   type: AcKind | null;
   ton: 'upto1' | '1.5' | '2plus' | null;
   brand: string | null;
+  seller: string | null;
   star: 3 | 4 | 5 | null;
   max: number | null;
   sort: 'featured' | 'price-asc' | 'price-desc';
 }
 
-export const DEFAULT_FILTERS: ShopFilters = { type: null, ton: null, brand: null, star: null, max: null, sort: 'featured' };
+export const DEFAULT_FILTERS: ShopFilters = { type: null, ton: null, brand: null, seller: null, star: null, max: null, sort: 'featured' };
 
 const KINDS: readonly AcKind[] = ['split', 'window', 'cassette', 'tower'];
 const TONS = ['upto1', '1.5', '2plus'] as const;
 const SORTS = ['featured', 'price-asc', 'price-desc'] as const;
 export const PRICE_STEPS = [30000, 40000, 50000, 75000, 100000] as const;
 
-export function parseShopFilters(p: URLSearchParams, brands: string[]): ShopFilters {
+export function parseShopFilters(p: URLSearchParams, brands: string[], sellers: SellerOption[] = []): ShopFilters {
   const type = p.get('type');
   const ton = p.get('ton');
   const brand = p.get('brand')?.trim().toLowerCase();
@@ -29,6 +31,7 @@ export function parseShopFilters(p: URLSearchParams, brands: string[]): ShopFilt
     type: KINDS.includes(type as AcKind) ? (type as AcKind) : null,
     ton: TONS.includes(ton as (typeof TONS)[number]) ? (ton as ShopFilters['ton']) : null,
     brand: brand ? (brands.find((b) => b.toLowerCase() === brand) ?? null) : null,
+    seller: parseSeller(p.get('seller'), sellers),
     star: star === 3 || star === 4 || star === 5 ? star : null,
     max: Number.isInteger(max) && max > 0 ? max : null,
     sort: SORTS.includes(sort as ShopFilters['sort']) ? (sort as ShopFilters['sort']) : 'featured',
@@ -40,6 +43,7 @@ export function shopQuery(f: ShopFilters): string {
   if (f.type) q.set('type', f.type);
   if (f.ton) q.set('ton', f.ton);
   if (f.brand) q.set('brand', f.brand);
+  if (f.seller) q.set('seller', f.seller);
   if (f.star) q.set('star', String(f.star));
   if (f.max) q.set('max', String(f.max));
   if (f.sort !== 'featured') q.set('sort', f.sort);
@@ -65,7 +69,7 @@ function tonBucket(t: number | null): ShopFilters['ton'] {
 }
 
 export function filterProducts(products: Product[], f: ShopFilters): Product[] {
-  const out = products.filter(
+  const out = filterBySeller(products, f.seller).filter(
     (p) =>
       (!f.type || kindOf(p.name) === f.type) &&
       (!f.ton || tonBucket(tonnageOf(p)) === f.ton) &&

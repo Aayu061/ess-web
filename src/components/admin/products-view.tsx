@@ -102,7 +102,7 @@ export async function ProductsScreen({ searchParams }: { searchParams: Promise<S
       ) : (
         <div className="glass rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">No products yet</p>
-          <p className="mt-1 text-muted">ACs you add here appear in the shop.</p>
+          <p className="mt-1 text-muted">ACs you add here appear in the shop only after an ESS Admin approves them.</p>
         </div>
       )}
     </div>

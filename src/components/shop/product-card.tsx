@@ -41,7 +41,7 @@ export function ProductCard({ product: p }: { product: Product }) {
           ) : (
             <p className="text-lg font-bold">Price on request</p>
           )}
-          <p className="mt-1 text-xs text-muted">Sold by {p.seller.name}</p>
+          <p className="mt-1 break-words text-xs text-muted">Sold by {p.seller.name}</p>
           <AddToEnquiry className="mt-3" label={p.price === null ? 'Ask for a price' : 'Add to enquiry'} line={{ type: 'PRODUCT', ref: p.id, name: p.name }} />
         </div>
       </div>
