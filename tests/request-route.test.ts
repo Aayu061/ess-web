@@ -137,6 +137,53 @@ describe('POST /api/request', () => {
     expect((await res.json()).error).toBe('Your request is still being sent. Please wait a few seconds and tap Send again.');
   });
 
+  describe('clientRequestId (S14 R1)', () => {
+    const id = '3f2b8c1e-5d4a-4b7e-9a10-2c6d8e0f1a23';
+    const ok = { intakeNumber: 'WEB-1', trackingCode: 'ESS-AAAA-BBBB', status: 'PENDING_REVIEW' };
+
+    it('passes it to PYS at the top level of the body', async () => {
+      pysRequest.mockResolvedValue(ok);
+      await post({ ...valid, clientRequestId: id });
+      expect(pysRequest.mock.calls[0][2].body.clientRequestId).toBe(id);
+    });
+
+    it('without one, nothing is added (the old behaviour)', async () => {
+      pysRequest.mockResolvedValue(ok);
+      await post(valid);
+      expect(pysRequest.mock.calls[0][2].body).not.toHaveProperty('clientRequestId');
+    });
+
+    it('refuses something that is not a UUID without calling PYS', async () => {
+      const res = await post({ ...valid, clientRequestId: 'abc' });
+      expect(res.status).toBe(400);
+      expect(pysRequest).not.toHaveBeenCalled();
+    });
+
+    it('a repeat answered 200 by PYS gives the customer the same answer', async () => {
+      pysRequest.mockResolvedValue(ok);
+      const a = await (await post({ ...valid, clientRequestId: id })).json();
+      const b = await (await post({ ...valid, clientRequestId: id })).json();
+      expect(b).toEqual(a);
+    });
+
+    it('PYS 409 REQUEST_ALREADY_SENT: 409 with the PYS message, no enquiry data', async () => {
+      const msg = 'This form was already sent. Please reload the page and try again.';
+      pysRequest.mockImplementation(async () => {
+        throw new PysError(409, 'REQUEST_ALREADY_SENT', msg);
+      });
+      const res = await post({ ...valid, clientRequestId: id });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: msg });
+    });
+
+    it('PYS 409 REQUEST_IN_PROGRESS stays the 503 "still being sent"', async () => {
+      pysRequest.mockImplementation(async () => {
+        throw new PysError(409, 'REQUEST_IN_PROGRESS', 'busy');
+      });
+      expect((await post({ ...valid, clientRequestId: id })).status).toBe(503);
+    });
+  });
+
   it('shows a PYS message-length error on the message box', async () => {
     pysRequest.mockImplementation(async () => {
       throw new PysError(422, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'request.message', message: 'Too long' }]);

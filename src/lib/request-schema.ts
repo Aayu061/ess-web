@@ -44,6 +44,8 @@ const mobile = z
 
 const common = {
   ref: z.string().regex(/^[A-Za-z0-9_.:-]{8,200}$/, 'Please reload the page and try again.'),
+  // S14 R1: one id per form render; PYS answers a repeat with the first answer and refuses the same id with other details.
+  clientRequestId: z.string().uuid('Please reload the page and try again.').optional(),
   contact: z.object({
     name: z.string({ message: 'Enter your name.' }).trim().min(2, 'Enter your name.').max(120, 'Name is too long.'),
     phone: mobile,
@@ -173,6 +175,7 @@ export function toPysIntake(r: SiteRequest, clientIpHash: string | undefined, no
   const body: Record<string, unknown> = {
     kind: r.kind,
     externalReferenceId: r.ref,
+    ...(r.clientRequestId ? { clientRequestId: r.clientRequestId } : {}),
     contact: r.contact,
     consent: { privacy: true, marketing: r.consent.marketing, noticeVersion },
     meta: { clientIpHash, honeypot: r.hp, elapsedMs: r.elapsedMs },

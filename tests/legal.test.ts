@@ -4,10 +4,17 @@ import { FALLBACK_IDENTITY } from '@/lib/data';
 import { NOTICE_VERSION } from '@/lib/request-schema';
 
 describe('S12 / E1: the privacy notice shown is the version recorded with consent', () => {
-  it('built-in text: the page date, the consent stamp and the notice version are one value', () => {
+  it('built-in text: the consent stamp and the notice version are one value; the page shows a real date, never the placeholder (S14 R1)', () => {
     expect(NOTICE_VERSION).toBe(PRIVACY_NOTICE_VERSION);
-    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toBe(PRIVACY_NOTICE_VERSION);
     expect(privacyNoticeVersion(null)).toBe(PRIVACY_NOTICE_VERSION);
+    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('the privacy and terms pages carry a marked placeholder paragraph about sharing enquiries with sellers (S14 R1)', () => {
+    for (const doc of ['privacy', 'terms'] as const) {
+      const section = legalBody(doc, null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
+      expect(section?.paragraphs).toContain('PENDING-OWNER-WORDING');
+    }
   });
 
   it('published admin text: the page date and the recorded version are its "Last updated" date', () => {
@@ -18,7 +25,7 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
 
   it('published text without a date (or incomplete text): both fall back to the built-in version', () => {
     for (const block of [{ title: 'P', sections: [{ heading: 'A', paragraphs: ['b'] }] }, { title: 'P', sections: [] }, 'nonsense']) {
-      expect(legalBody('privacy', block, FALLBACK_IDENTITY).updatedOn).toBe(privacyNoticeVersion(block));
+      expect(legalBody('privacy', block, FALLBACK_IDENTITY).updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(privacyNoticeVersion(block)).toBe(PRIVACY_NOTICE_VERSION);
     }
   });

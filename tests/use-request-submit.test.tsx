@@ -61,4 +61,47 @@ describe('useRequestSubmit', () => {
     expect(result.current.fields['contact.phone']).toBe('Enter a valid 10-digit mobile number.');
     expect(result.current.fields['contact.name']).toBeTruthy();
   });
+
+  describe('clientRequestId (S14 R1: one UUID per form, rotated like the reference)', () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const sentId = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body).clientRequestId;
+
+    it('sends a UUID, keeps it with the reference on a retry, and rotates both after a success', async () => {
+      const { result } = renderHook(() => useRequestSubmit());
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'down' }), { status: 502 }));
+      await act(() => result.current.send(contactRequest));
+      fetchMock.mockResolvedValueOnce(ok());
+      await act(() => result.current.send(contactRequest));
+      expect(sentId(0)).toMatch(uuid);
+      expect(sentId(1)).toBe(sentId(0));
+      expect(sentRef(1)).toBe(sentRef(0));
+      fetchMock.mockResolvedValueOnce(ok());
+      await act(() => result.current.send(contactRequest));
+      expect(sentId(2)).toMatch(uuid);
+      expect(sentId(2)).not.toBe(sentId(0));
+      expect(sentRef(2)).not.toBe(sentRef(0));
+    });
+
+    it('after a 409 "already sent" both the id and the reference are new, and the message is shown', async () => {
+      const { result } = renderHook(() => useRequestSubmit());
+      const msg = 'This form was already sent. Please reload the page and try again.';
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: msg }), { status: 409 }));
+      await act(() => result.current.send(contactRequest));
+      expect(result.current.error).toBe(msg);
+      fetchMock.mockResolvedValueOnce(ok());
+      await act(() => result.current.send(contactRequest));
+      expect(sentId(1)).not.toBe(sentId(0));
+      expect(sentRef(1)).not.toBe(sentRef(0));
+    });
+
+    it('a 503 "still being sent" keeps both ids (the same request is retried)', async () => {
+      const { result } = renderHook(() => useRequestSubmit());
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'wait' }), { status: 503 }));
+      await act(() => result.current.send(contactRequest));
+      fetchMock.mockResolvedValueOnce(ok());
+      await act(() => result.current.send(contactRequest));
+      expect(sentId(1)).toBe(sentId(0));
+      expect(sentRef(1)).toBe(sentRef(0));
+    });
+  });
 });

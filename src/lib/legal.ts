@@ -16,6 +16,8 @@ export interface LegalBody {
 }
 
 const DEFAULT_UPDATED = '2026-11-27';
+/** The date the built-in privacy text was last approved. A real date, shown as "Last updated"; never the notice version placeholder. */
+const DEFAULT_PRIVACY_UPDATED = '2026-11-28';
 
 export { PRIVACY_NOTICE_VERSION };
 
@@ -36,7 +38,7 @@ export const LEGAL_PLACEHOLDERS = ['legalName', 'email', 'phone', 'address', 'wa
 export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
   privacy: {
     title: 'Privacy notice',
-    updatedOn: PRIVACY_NOTICE_VERSION,
+    updatedOn: DEFAULT_PRIVACY_UPDATED,
     sections: [
       {
         heading: 'Who we are',
@@ -74,6 +76,10 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
           'Our staff, and the technician who visits you. If you ask about an AC sold by another seller, that seller receives the details needed to answer you.',
           'Our service providers process data only for us and under our instructions. Supabase stores our database and files in Mumbai, India. Render runs our business system and Vercel runs this website, both in the United States; your details pass through these services when the website and our staff use them. Google sends our emails.',
         ],
+      },
+      {
+        heading: 'Sharing your enquiry with sellers (wording pending)',
+        paragraphs: ['PENDING-OWNER-WORDING'],
       },
       {
         heading: 'How long we keep it',
@@ -157,6 +163,10 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
           'Each AC is sold by the seller named on its page, with the warranty and return policy shown there. Prices and stock are confirmed when we call you.',
           'For an AC enquiry the seller sends you a price. If the seller changes that price, we email you the updated price, and only the latest price applies.',
         ],
+      },
+      {
+        heading: 'Sharing your enquiry with sellers (wording pending)',
+        paragraphs: ['PENDING-OWNER-WORDING'],
       },
       {
         heading: 'Complaints',

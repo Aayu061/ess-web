@@ -16,6 +16,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { basketTotals, priceLine } from '@/lib/basket-pricing';
 import { cn } from '@/lib/cn';
 import { formatInr, gstBreakupText } from '@/lib/format';
+import { consentSellers } from '@/lib/handover';
 import type { Product } from '@/lib/pys/types';
 
 const NO_CATALOG = { services: [], amcPlans: [] };
@@ -24,7 +25,18 @@ const NO_CATALOG = { services: [], amcPlans: [] };
  * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
  * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
  */
-export function EnquiryFlow({ products, productsKnown = true, phone }: { products: Product[]; productsKnown?: boolean; phone: string }) {
+export function EnquiryFlow({
+  products,
+  productsKnown = true,
+  phone,
+  shareEmail = true,
+}: {
+  products: Product[];
+  productsKnown?: boolean;
+  phone: string;
+  /** Whether PYS passes the customer's email to sellers; unknown means yes, so the consent names it (S14 R1). */
+  shareEmail?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
@@ -59,6 +71,8 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
   const totals = basketTotals(priced);
   const unavailable = totals.unavailable > 0;
   const f = submit.fields;
+  // The consent names the sellers of the lines still in the enquiry, so it follows every removal.
+  const sellers = useMemo(() => consentSellers(basket.lines, products), [basket.lines, products]);
 
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -262,7 +276,7 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} />
+            <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} sellers={sellers} shareEmail={shareEmail} />
           </div>
         </div>
         {submit.error && (
@@ -270,7 +284,7 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
             {submit.error}
           </p>
         )}
-        <Button size="lg" className="mt-6" onClick={() => void send()} disabled={sending || unavailable}>
+        <Button size="lg" className="mt-6" onClick={() => void send()} disabled={sending || unavailable || !consent.privacy}>
           {sending ? 'Sending… this can take up to a minute' : 'Send enquiry'}
         </Button>
         <p className="mt-4 text-sm text-muted">

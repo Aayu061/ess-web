@@ -11,10 +11,17 @@ export interface SentRequest {
 const newRef = () =>
   `web-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 
+/** A random UUID (the fallback only matters where crypto.randomUUID is missing; PYS accepts any UUID shape). */
+const newClientId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+
 /**
  * Sends a form to /api/request. The details are checked here first (friendly messages, no
  * network call), a tap while sending is ignored, and a retry after an error reuses the same
- * reference so PYS never stores the request twice.
+ * reference and request id so PYS never stores the request twice. Both start over after a send and after a
+ * "this form was already sent" answer (S14 R1).
  */
 export function useRequestSubmit() {
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
@@ -22,6 +29,7 @@ export function useRequestSubmit() {
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const ref = useRef<string | null>(null);
+  const clientRequestId = useRef<string | null>(null);
   const busy = useRef(false);
   // Started once the form is on screen (reading the clock while the page is pre-built is not allowed).
   const startedAt = useRef<number | null>(null);
@@ -35,6 +43,7 @@ export function useRequestSubmit() {
   const send = useCallback(async (build: (ref: string) => SiteRequestInput): Promise<Record<string, string>> => {
     if (busy.current) return {};
     ref.current ??= newRef();
+    clientRequestId.current ??= newClientId();
     const body = build(ref.current);
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
@@ -49,13 +58,18 @@ export function useRequestSubmit() {
     setError(null);
     setFields({});
     try {
-      const res = await fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, clientRequestId: clientRequestId.current }) });
       const json = (await res.json().catch(() => ({}))) as Partial<SentRequest> & { error?: string; fields?: Record<string, string> };
       if (res.ok && json.trackingCode) {
         setResult({ trackingCode: json.trackingCode, intakeNumber: json.intakeNumber ?? '' });
         setState('done');
         ref.current = null;
+        clientRequestId.current = null;
         return {};
+      }
+      if (res.status === 409) {
+        ref.current = null;
+        clientRequestId.current = null;
       }
       setError(json.error ?? 'We could not send your request right now. Please try again in a minute, or call us.');
       setFields(json.fields ?? {});
