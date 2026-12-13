@@ -179,9 +179,10 @@ const CLOSE_TEXT: Record<CloseResult, { button: string; question: string; yes: s
 
 /**
  * "Sold" / "Not taken", each asking first in the row itself. "Not taken" needs a reason (three choices);
- * "Sold" sends none. Either can carry a short note.
+ * "Sold" sends none. Either can carry a short note. A suspended seller's line that is not yet quoted cannot be
+ * sold (canSell false), matching the server. A close note replaces an earlier chase note (R10-8), and says so.
  */
-function CloseButtons({ lineId, onResult }: { lineId: string; onResult: Result }) {
+function CloseButtons({ lineId, onResult, canSell = true, chaseNote = false }: { lineId: string; onResult: Result; canSell?: boolean; chaseNote?: boolean }) {
   const [asking, setAsking] = useState<CloseResult | null>(null);
   const [closing, startClosing] = useTransition();
   const [reason, setReason] = useState('');
@@ -255,6 +256,7 @@ function CloseButtons({ lineId, onResult }: { lineId: string; onResult: Result }
             <Textarea id={id} rows={2} maxLength={NOTE_MAX} value={note} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setNote(e.target.value)} />
           )}
         </Field>
+        {chaseNote && <p className="text-sm text-muted">This note replaces the chase note.</p>}
         <div className="flex flex-wrap gap-3">
           <PendingButton ref={yesRef} type="button" size="sm" pending={closing} pendingLabel="Saving…" onClick={() => close(asking)}>
             {text.yes}
@@ -278,7 +280,7 @@ function CloseButtons({ lineId, onResult }: { lineId: string; onResult: Result }
 
   return (
     <div className="flex flex-wrap gap-3">
-      {(Object.keys(CLOSE_TEXT) as CloseResult[]).map((result) => (
+      {(Object.keys(CLOSE_TEXT) as CloseResult[]).filter((result) => canSell || result !== 'SOLD').map((result) => (
         <Button
           key={result}
           variant="glass"
@@ -591,7 +593,12 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
           )}
           {line.status === 'QUOTED' && <ChangePrice line={line} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />}
           {/* S08: a line can be closed while it still waits for a price, as well as after one was sent */}
-          {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons lineId={line.lineId} onResult={onResult} />}
+          {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons
+              lineId={line.lineId}
+              onResult={onResult}
+              canSell={line.status === 'QUOTED' || !line.seller || line.seller.status === 'ACTIVE'}
+              chaseNote={Boolean(line.closeNote)}
+            />}
           {isOpen(line) && <ChaseNote line={line} onResult={onResult} />}
           {!isOpen(line) && (closeReasonLabel(line.closeReason) || line.closeNote) && (
             <div className="flex flex-col gap-1">

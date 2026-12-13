@@ -728,6 +728,43 @@ describe('the close dialog', () => {
   });
 });
 
+describe('R10-5 amended: Sold for a suspended seller', () => {
+  const suspended = { id: SELLER_COOL, code: 'COOL', name: 'Cool Air Traders', isFirstParty: false, status: 'SUSPENDED' as const };
+
+  it('offers Sold and Not taken on a QUOTED line of a suspended seller', () => {
+    render(<EnquiryRow line={quoted({ seller: suspended })} />);
+    expect(screen.getByRole('button', { name: 'Sold' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
+  });
+
+  it('offers only Not taken on a QUOTE_PENDING line of a suspended seller', () => {
+    render(<EnquiryRow line={outside({ seller: suspended })} />);
+    expect(screen.queryByRole('button', { name: 'Sold' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
+  });
+
+  it('still offers Sold on a QUOTE_PENDING line of an active seller', () => {
+    render(<EnquiryRow line={outside()} />);
+    expect(screen.getByRole('button', { name: 'Sold' })).toBeTruthy();
+  });
+});
+
+describe('R10-8: the close note replaces the chase note', () => {
+  const SENTENCE = 'This note replaces the chase note.';
+
+  it('says so in the close dialog when the line has a chase note', () => {
+    render(<EnquiryRow line={quoted({ closeNote: 'Chased on Monday' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
+    expect(screen.getByText(SENTENCE)).toBeTruthy();
+  });
+
+  it('says nothing when there is no chase note', () => {
+    render(<EnquiryRow line={quoted({ closeNote: null })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+});
+
 describe('PR 7 final fixes', () => {
   const dueAll = { handoverDueAt: '2026-11-21T13:00:00+05:30', priceDueAt: '2026-11-23T13:00:00+05:30', escalateAt: '2026-11-28T13:00:00+05:30', flag: null };
 
