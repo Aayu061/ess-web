@@ -89,6 +89,12 @@ export interface AdminEnquiryLine {
   };
 }
 
+/** Fields an older PYS (before the marketplace release) does not send. */
+type NewEnquiryKeys = 'quotedVia' | 'seller' | 'sellerNotifiedAt' | 'waitingSince' | 'due' | 'closeReason' | 'closeNote';
+
+/** One line as it may arrive over the wire: possibly without the marketplace fields. */
+export type RawEnquiryLine = Omit<AdminEnquiryLine, NewEnquiryKeys> & Partial<Pick<AdminEnquiryLine, NewEnquiryKeys>>;
+
 /**
  * One website text block in GET /content ({ blocks: [...] }, by key), as PYS essAdminService
  * listContent. `publishedVersion` 0 and `publishedAt` null = never published. `adminOnly`: business

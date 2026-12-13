@@ -1,5 +1,5 @@
 import { normalizeIndianMobile } from '@/lib/request-schema';
-import type { AdminEnquiryLine, EnquiryCloseReason, EnquiryLineStatus } from './types';
+import type { AdminEnquiryLine, EnquiryCloseReason, EnquiryLineStatus, RawEnquiryLine } from './types';
 
 /**
  * The AC enquiries screen (client-safe). PYS line statuses (essAdmin.service.ts): a line waits for
@@ -55,6 +55,19 @@ export const CLOSE_REASONS: ReadonlyArray<{ value: EnquiryCloseReason; label: st
   { value: 'OTHER', label: 'Other' },
 ];
 export const closeReasonLabel = (reason: string | null): string | null => CLOSE_REASONS.find((r) => r.value === reason)?.label ?? null;
+
+/** Fills what an older PYS leaves out (no deadlines, no hand-over); an unknown seller stays unknown. */
+export function normalizeEnquiry(raw: RawEnquiryLine): AdminEnquiryLine {
+  return {
+    ...raw,
+    quotedVia: raw.quotedVia ?? null,
+    sellerNotifiedAt: raw.sellerNotifiedAt ?? null,
+    waitingSince: raw.waitingSince ?? null,
+    due: raw.due ?? { handoverDueAt: null, priceDueAt: null, escalateAt: null, flag: null },
+    closeReason: raw.closeReason ?? null,
+    closeNote: raw.closeNote ?? null,
+  };
+}
 
 /** The badge for a line past a deadline; nothing when it is on time or PYS gave no flag. */
 export function dueLabel(due: AdminEnquiryLine['due'] | null | undefined): { text: string; tone: 'overdue' | 'escalate' } | null {

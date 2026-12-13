@@ -801,3 +801,30 @@ describe('PR 7 final fixes', () => {
     expect(sendButton().getAttribute('aria-disabled')).toBeNull();
   });
 });
+
+describe('lines from an older PYS (before the marketplace fields)', () => {
+  it('the screen renders them next to normal lines: no throw, no badge, no due text, no hand-over', async () => {
+    const old = {
+      lineId: 'old-1',
+      intakeNumber: 'WEB-2026-OLD001',
+      trackingCode: 'ESS-OLD1-JK',
+      receivedAt: '2026-11-20T09:45:00Z',
+      productId: null,
+      productName: 'Old Style AC',
+      quantity: 1,
+      notes: null,
+      status: 'QUOTE_PENDING',
+      listedPrice: null,
+      quote: null,
+      customer,
+    };
+    answers.set('/enquiries', { enquiries: [old, line()] });
+    answers.set('/sellers', SELLERS);
+    render((await EnquiriesScreen({ searchParams: Promise.resolve({}) })) as ReactElement);
+    const row = screen.getByRole('article', { name: 'Old Style AC' });
+    expect(within(row).queryByText(/Overdue|Escalate|Price due by|Waiting since|Details due/)).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Copy details' })).toBeNull();
+    expect(within(row).getByRole('button', { name: /Send price/ }).getAttribute('aria-disabled')).toBeNull();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+});

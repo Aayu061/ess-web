@@ -1,10 +1,10 @@
 import { loadAdmin } from '@/lib/admin/guard';
 import { adminRequest } from '@/lib/admin/pys-admin';
-import { ENQUIRY_TABS, enquiriesHref, enquiriesPath, enquirySellerParam, enquiryTab, enquiryTabParam, tabCounts } from '@/lib/admin/enquiries';
+import { ENQUIRY_TABS, enquiriesHref, enquiriesPath, enquirySellerParam, enquiryTab, normalizeEnquiry, enquiryTabParam, tabCounts } from '@/lib/admin/enquiries';
 import type { AdminSeller } from '@/lib/admin/sellers';
 import { Field, Select } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
-import type { AdminEnquiryLine } from '@/lib/admin/types';
+import type { RawEnquiryLine } from '@/lib/admin/types';
 import { EnquiryList } from './enquiry-row';
 import { PysUnreachable } from './pys-link';
 import { StatusTabs } from './status-tabs';
@@ -44,13 +44,13 @@ export async function EnquiriesScreen({ searchParams }: { searchParams: Promise<
   const tab = enquiryTabParam(params.tab);
   const seller = enquirySellerParam(params.seller);
   const [result, sellers] = await Promise.all([
-    loadAdmin(adminRequest<{ enquiries: AdminEnquiryLine[] }>('GET', enquiriesPath(seller))),
+    loadAdmin(adminRequest<{ enquiries: RawEnquiryLine[] }>('GET', enquiriesPath(seller))),
     // Only for the filter: if the list cannot be read the lines still show, without it.
     loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers')),
   ]);
   if (!result.ok) return <PysUnreachable retryHref={enquiriesHref(tab, seller)} />;
 
-  const lines = result.data.enquiries;
+  const lines = result.data.enquiries.map(normalizeEnquiry);
   const counts = tabCounts(lines);
   const current = ENQUIRY_TABS.find((t) => t.key === tab) ?? ENQUIRY_TABS[0];
   return (
