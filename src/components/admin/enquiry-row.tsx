@@ -596,7 +596,7 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
           {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons
               lineId={line.lineId}
               onResult={onResult}
-              canSell={line.status === 'QUOTED' || !line.seller || line.seller.status === 'ACTIVE'}
+              canSell={!line.seller || line.seller.status === 'ACTIVE' || (line.seller.status === 'SUSPENDED' && line.status === 'QUOTED')}
               chaseNote={Boolean(line.closeNote)}
             />}
           {isOpen(line) && <ChaseNote line={line} onResult={onResult} />}

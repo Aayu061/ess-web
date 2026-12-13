@@ -743,6 +743,12 @@ describe('R10-5 amended: Sold for a suspended seller', () => {
     expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
   });
 
+  it('offers no Sold on a QUOTED line of a PENDING_REVIEW seller', () => {
+    render(<EnquiryRow line={quoted({ seller: { ...suspended, status: 'PENDING_REVIEW' as never } })} />);
+    expect(screen.queryByRole('button', { name: 'Sold' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
+  });
+
   it('still offers Sold on a QUOTE_PENDING line of an active seller', () => {
     render(<EnquiryRow line={outside()} />);
     expect(screen.getByRole('button', { name: 'Sold' })).toBeTruthy();
