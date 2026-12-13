@@ -180,3 +180,95 @@ export async function SellerDetailScreen({ params, searchParams }: { params: Pro
   if (!result.data) notFound();
   return <SellerDetailView seller={result.data} roles={isEssAdmin(me.data.roles) ? ['ESS_ADMIN'] : me.data.roles} added={added} />;
 }
+
+/** What PYS sends for GET /sellers/from-request/:intakeId (the request a seller is being added from). */
+interface RequestPrefill {
+  intakeId: string;
+  intakeNumber: string;
+  status: string;
+  contact: { name: string; phone: string; email: string | null };
+  message: string | null;
+}
+
+/**
+ * /admin/sellers/new, loaded per request inside <Suspense>. With a valid `?fromRequest=<uuid>` it reads the dealer
+ * request from PYS (ESS Admin only; PYS refuses anyone else), shows the request as plain text beside the form and
+ * starts the form with only the phone and email (nothing else is guessed). PYS's 404/409 sentence replaces the form.
+ * Anything that is not a uuid is ignored.
+ */
+export async function NewSellerScreen({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const raw = (await searchParams).fromRequest;
+  const intakeId = typeof raw === 'string' && UUID.test(raw) ? raw : null;
+  const heading = (
+    <>
+      <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Add a seller</h1>
+      <p className="mt-2 max-w-3xl text-muted">Only the code and legal name are needed to start. The rest must be filled in before the seller can be activated.</p>
+    </>
+  );
+  if (!intakeId) {
+    return (
+      <>
+        {heading}
+        <div className="mt-6 max-w-4xl">
+          <SellerForm mode="create" />
+        </div>
+      </>
+    );
+  }
+
+  const page = `/admin/sellers/new?fromRequest=${intakeId}`;
+  const result = await loadAdmin(
+    adminRequest<RequestPrefill>('GET', `/sellers/from-request/${intakeId}`).then(
+      (data) => ({ refused: null as string | null, data }),
+      (err: unknown) => {
+        // PYS's own fixed sentence ("A seller was already created from this request", "Request not found", …).
+        if (err instanceof PysError && (err.status === 404 || err.status === 409)) {
+          return { refused: err.message?.trim() || 'This request cannot become a seller.', data: null };
+        }
+        throw err;
+      },
+    ),
+    page,
+  );
+  if (!result.ok) return <PysUnreachable retryHref={page} />;
+  const { refused, data } = result.data;
+  if (refused !== null || data === null) {
+    return (
+      <>
+        {heading}
+        <p role="alert" className="mt-6 max-w-3xl font-semibold text-heat-text">
+          {refused}
+        </p>
+        <Link href="/admin/requests" className={linkStyles}>
+          Back to Requests
+        </Link>
+      </>
+    );
+  }
+  return (
+    <>
+      {heading}
+      <div className="mt-6 grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <section aria-label="The dealer request" className="glass rounded-[24px] p-4 text-ink sm:p-5">
+          <h2 className="text-lg font-bold">Dealer request</h2>
+          <dl className="mt-3 grid gap-3">
+            <div>
+              <dt className="text-sm text-muted">Request number</dt>
+              <dd className="font-semibold break-words tabular-nums">{data.intakeNumber}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Contact</dt>
+              <dd className="font-semibold break-words">{data.contact.name}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Their message</dt>
+              <dd className="break-words whitespace-pre-wrap">{data.message ?? 'No message.'}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-muted">Only the phone and email are filled in for you. Type the legal name, code and the rest from this message.</p>
+        </section>
+        <SellerForm mode="create" fromRequest={{ intakeId, initial: { phone: data.contact.phone, email: data.contact.email ?? '' } }} />
+      </div>
+    </>
+  );
+}

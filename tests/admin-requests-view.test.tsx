@@ -16,6 +16,7 @@ const adminRequest = vi.fn(async (_method: string, path: string) => {
 vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
   adminRequest: (method: string, path: string) => adminRequest(method, path),
+  getMe: () => adminRequest('GET', '/me'),
 }));
 
 class Redirected extends Error {
@@ -263,5 +264,39 @@ describe('Overview', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6);
     expect(screen.getByRole('link', { name: 'See all requests' }).getAttribute('href')).toBe('/admin/requests');
     expectNoContactInAddresses(container);
+  });
+});
+
+describe('Create seller link on dealer requests (F7-03)', () => {
+  const list = (items: unknown[]) => answers.set('/leads?page=1&pageSize=25', { items, total: items.length, page: 1, pageSize: 25 });
+  const ME = (roles: string[]) => answers.set('/me', { roles, isPysAdmin: false, name: 'X', email: null });
+  const links = (container: HTMLElement) => [...container.querySelectorAll('a')].filter((a) => /Create seller/.test(a.textContent ?? ''));
+
+  it('shows "Create seller" only on SELLER_INTEREST rows, only for ESS Admin', async () => {
+    list([lead(1, { kind: 'SELLER_INTEREST' }), lead(2, { kind: 'CONTACT' }), lead(3, { kind: 'PRODUCT_ENQUIRY' })]);
+    ME(['ESS_ADMIN']);
+    const { container } = await requests({});
+    const found = links(container);
+    // One row appears in the table and the card list.
+    expect(found.length).toBe(2);
+    for (const a of found) expect(a.getAttribute('href')).toBe('/admin/sellers/new?fromRequest=intake-1');
+    const table = screen.getByRole('table');
+    expect(within(within(table).getAllByRole('row')[1]).getByRole('link', { name: /Create seller/ })).toBeTruthy();
+    expect(within(within(table).getAllByRole('row')[2]).queryByRole('link', { name: /Create seller/ })).toBeNull();
+    expect(within(within(table).getAllByRole('row')[3]).queryByRole('link', { name: /Create seller/ })).toBeNull();
+  });
+
+  it('shows no link to ESS Staff', async () => {
+    list([lead(1, { kind: 'SELLER_INTEREST' })]);
+    ME(['ESS_STAFF']);
+    const { container } = await requests({});
+    expect(links(container).length).toBe(0);
+  });
+
+  it('shows no link when there is no dealer request, and does not ask who is signed in', async () => {
+    list([lead(1, { kind: 'CONTACT' })]);
+    const { container } = await requests({});
+    expect(links(container).length).toBe(0);
+    expect(adminRequest).not.toHaveBeenCalledWith('GET', '/me');
   });
 });

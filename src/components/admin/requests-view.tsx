@@ -4,7 +4,8 @@ import { clearRequestsFilters, searchRequests } from '@/app/admin/actions/reques
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { loadAdmin } from '@/lib/admin/guard';
-import { adminRequest } from '@/lib/admin/pys-admin';
+import { isEssAdmin } from '@/lib/admin/nav';
+import { adminRequest, getMe } from '@/lib/admin/pys-admin';
 import {
   KIND_LABEL,
   REQUEST_KINDS,
@@ -99,7 +100,7 @@ function Empty({ title, children }: { title: string; children?: React.ReactNode 
   );
 }
 
-function Results({ q, data }: { q: RequestsQuery; data: AdminLeadsPage }) {
+function Results({ q, data, canCreateSeller }: { q: RequestsQuery; data: AdminLeadsPage; canCreateSeller: boolean }) {
   if (data.items.length === 0) {
     if (data.total > 0) {
       return (
@@ -130,7 +131,7 @@ function Results({ q, data }: { q: RequestsQuery; data: AdminLeadsPage }) {
       <p className="mb-3 text-muted tabular-nums">
         Showing {from}–{to} of {data.total}
       </p>
-      <RequestsTable items={data.items} />
+      <RequestsTable items={data.items} canCreateSeller={canCreateSeller} />
       {pages > 1 && (
         <nav aria-label="Pages" className="mt-4 flex flex-wrap items-center gap-3 text-ink">
           {data.page > 1 && (
@@ -157,10 +158,16 @@ export async function RequestsScreen({ searchParams }: { searchParams: Promise<S
   // Status, kind and page from the address; the search only from the cookie (never the address).
   const q = requestsQuery(await searchParams, (await cookies()).get(REQUESTS_SEARCH_COOKIE)?.value);
   const result = await loadAdmin(adminRequest<AdminLeadsPage>('GET', leadsPath(q)));
+  // "Create seller" is for ESS Admin on dealer requests: ask who is signed in only when such a row is shown.
+  let canCreateSeller = false;
+  if (result.ok && result.data.items.some((it) => it.kind === 'SELLER_INTEREST')) {
+    const me = await loadAdmin(getMe());
+    canCreateSeller = me.ok && isEssAdmin(me.data.roles);
+  }
   return (
     <>
       <RequestsFilters q={q} />
-      <div className="mt-6">{result.ok ? <Results q={q} data={result.data} /> : <PysUnreachable retryHref={requestsHref(q)} />}</div>
+      <div className="mt-6">{result.ok ? <Results q={q} data={result.data} canCreateSeller={canCreateSeller} /> : <PysUnreachable retryHref={requestsHref(q)} />}</div>
     </>
   );
 }
