@@ -49,6 +49,10 @@ function sellerPath(id: unknown): string | null {
   return typeof id === 'string' && UUID.test(id.trim()) ? `/sellers/${id.trim()}` : null;
 }
 
+function requestPath(id: unknown): string | null {
+  return typeof id === 'string' && UUID.test(id.trim()) ? `/sellers/from-request/${id.trim()}` : null;
+}
+
 function refresh() {
   // A seller's name and details are shown on the shop's product pages (seller disclosure).
   updateTag('products');
@@ -63,7 +67,7 @@ function sellerCodesOf(details: unknown): string[] {
 type What = 'add' | 'update' | 'verify' | 'status';
 
 /** A PYS failure as the answer the screen shows. Logs status and code only. */
-function failure(err: unknown, what: What): SellerActionState {
+function failure(err: unknown, what: What, fromRequest = false): SellerActionState {
   unstable_rethrow(err);
   if (err instanceof AdminAuthError) return { authError: true };
   if (err instanceof AdminForbiddenError) return { forbidden: true };
@@ -74,12 +78,15 @@ function failure(err: unknown, what: What): SellerActionState {
     return { ...(hasFields ? { fields } : {}), ...(other.length > 0 ? { problems: other } : {}) };
   }
   if (err instanceof PysError) {
-    if (err.status === 404) return { notFound: true, error: SELLER_MESSAGES.gone };
+    // Adding from a dealer request: PYS's own fixed sentence ("A seller was already created from this request", …).
+    const said = fromRequest && typeof err.message === 'string' && err.message.trim() ? err.message.trim() : null;
+    if (err.status === 404) return { notFound: true, error: said ?? SELLER_MESSAGES.gone };
     if (err.status === 409) {
       if (err.code === 'DUPLICATE_GSTIN') return { duplicateGstin: { sellerCodes: sellerCodesOf(err.details) } };
       if (err.code === 'DUPLICATE_SELLER_CODE') return { fields: { sellerCode: SELLER_MESSAGES.duplicateCode } };
       if (err.code === 'RETRYABLE_CONFLICT') return { error: SELLER_MESSAGES.changed };
       if (what === 'status' && /first-party/i.test(err.message)) return { error: SELLER_MESSAGES.firstParty };
+      if (said) return { error: said };
       return { error: SELLER_MESSAGES.notAllowed };
     }
     if (err.status === 400) return { error: SELLER_MESSAGES.notSaved };
@@ -88,17 +95,23 @@ function failure(err: unknown, what: What): SellerActionState {
   return { error: SELLER_MESSAGES.unreachable };
 }
 
-/** "Add seller". On success, opens the new seller's page (with "Seller added."). */
-export async function createSellerAction(input: unknown, confirmDuplicateGstin?: boolean): Promise<SellerActionState> {
+/**
+ * "Add seller". On success, opens the new seller's page (with "Seller added."). `fromRequest` is the dealer request
+ * (SELLER_INTEREST) the page is adding it from: it only picks the PYS route (the id is checked as a uuid and goes in
+ * the address, never in the body).
+ */
+export async function createSellerAction(input: unknown, confirmDuplicateGstin?: boolean, fromRequest?: unknown): Promise<SellerActionState> {
+  const intakePath = fromRequest === undefined ? null : requestPath(fromRequest);
+  if (fromRequest !== undefined && !intakePath) return { notFound: true, error: SELLER_MESSAGES.gone };
   const checked = toSellerBody(input, 'create');
   if (!checked.ok) return { fields: checked.fields };
   const body = confirmDuplicateGstin === true ? { ...checked.body, confirmDuplicateGstin: true } : checked.body;
 
   let created: AdminSeller;
   try {
-    created = await adminRequest<AdminSeller>('POST', '/sellers', body);
+    created = await adminRequest<AdminSeller>('POST', intakePath ?? '/sellers', body);
   } catch (err) {
-    return failure(err, 'add');
+    return failure(err, 'add', intakePath !== null);
   }
   refresh();
   redirect(`${sellerHref(created.id)}?added=1`);

@@ -20,7 +20,9 @@ import {
 import { cn } from '@/lib/cn';
 import { PendingButton } from './pending-button';
 
-type Props = { mode: 'create' } | { mode: 'edit'; seller: AdminSeller };
+/** Adding from a dealer request: the request id (it only picks the PYS route) and the values to start from. */
+export type FromRequest = { intakeId: string; initial: Partial<SellerFormValues> };
+type Props = { mode: 'create'; fromRequest?: FromRequest } | { mode: 'edit'; seller: AdminSeller };
 type Note = { tone: 'done' | 'problem'; text: string };
 
 /**
@@ -32,7 +34,8 @@ export function SellerForm(props: Props) {
   const router = useRouter();
   const edit = props.mode === 'edit';
   const seller = props.mode === 'edit' ? props.seller : null;
-  const [values, setValues] = useState<SellerFormValues>(seller ? sellerToForm(seller) : EMPTY_SELLER_FORM);
+  const [values, setValues] = useState<SellerFormValues>(seller ? sellerToForm(seller) : { ...EMPTY_SELLER_FORM, ...(props.mode === 'create' ? props.fromRequest?.initial : undefined) });
+  const intakeId = props.mode === 'create' ? props.fromRequest?.intakeId : undefined;
   const [fields, setFields] = useState<SellerFieldErrors>({});
   const [problems, setProblems] = useState<string[]>([]);
   const [note, setNote] = useState<Note | null>(null);
@@ -57,7 +60,7 @@ export function SellerForm(props: Props) {
     startTransition(async () => {
       let state: SellerActionState;
       try {
-        state = seller ? await updateSellerAction(seller.id, changedSellerFields(seller, values), confirmDuplicateGstin) : await createSellerAction(values, confirmDuplicateGstin);
+        state = seller ? await updateSellerAction(seller.id, changedSellerFields(seller, values), confirmDuplicateGstin) : await createSellerAction(values, confirmDuplicateGstin, intakeId);
       } catch {
         // A successful "add" ends in a redirect, which Next handles; anything else is a failed call.
         state = { error: SELLER_MESSAGES.unreachable };

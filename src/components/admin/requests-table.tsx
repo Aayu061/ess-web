@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatReceived, kindLabel, statusLabel } from '@/lib/admin/requests';
 import type { AdminLead } from '@/lib/admin/types';
@@ -7,9 +8,20 @@ import { PysLink } from './pys-link';
  * Website requests, read-only (approving happens in PYS). A table on wide screens (xl, beside the
  * menu); stacked cards below that (one column on phones), so nothing scrolls sideways. Only one of
  * the two is ever displayed (the other is display:none, so screen readers get it once). Phone and
- * email are not shown here.
+ * email are not shown here. ESS Admin gets "Create seller" on dealer-interest rows (S14 F7).
  */
-export function RequestsTable({ items }: { items: AdminLead[] }) {
+const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
+
+function CreateSellerLink({ lead, className }: { lead: AdminLead; className?: string }) {
+  if (lead.kind !== 'SELLER_INTEREST') return null;
+  return (
+    <Link href={`/admin/sellers/new?fromRequest=${encodeURIComponent(lead.id)}`} aria-label={`Create seller from ${lead.intakeNumber}`} className={`${linkStyles} ${className ?? ''}`}>
+      Create seller
+    </Link>
+  );
+}
+
+export function RequestsTable({ items, canCreateSeller = false }: { items: AdminLead[]; canCreateSeller?: boolean }) {
   return (
     <>
       <div className="glass hidden overflow-x-auto rounded-[24px] xl:block">
@@ -48,6 +60,7 @@ export function RequestsTable({ items }: { items: AdminLead[] }) {
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   <PysLink label={`Open in PYS: ${it.intakeNumber}`}>Open in PYS</PysLink>
+                  {canCreateSeller && <CreateSellerLink lead={it} className="ml-3" />}
                 </td>
               </tr>
             ))}
@@ -69,6 +82,7 @@ export function RequestsTable({ items }: { items: AdminLead[] }) {
             <PysLink label={`Open in PYS: ${it.intakeNumber}`} className="mt-1">
               Open in PYS
             </PysLink>
+            {canCreateSeller && <CreateSellerLink lead={it} />}
           </li>
         ))}
       </ul>
