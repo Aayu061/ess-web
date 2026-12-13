@@ -727,3 +727,40 @@ describe('the close dialog', () => {
     await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'SOLD', { note: '' }));
   });
 });
+
+describe('PR 7 final fixes', () => {
+  const dueAll = { handoverDueAt: '2026-11-21T13:00:00+05:30', priceDueAt: '2026-11-23T13:00:00+05:30', escalateAt: '2026-11-28T13:00:00+05:30', flag: null };
+
+  it('shows the price-due and escalate times only while waiting for a price', () => {
+    render(
+      <>
+        <EnquiryRow line={outside({ lineId: 'w', due: dueAll })} />
+        <EnquiryRow line={outside({ lineId: 'q', status: 'QUOTED', productName: 'Priced AC', sellerNotifiedAt: '2026-11-21T10:00:00Z', quote: { total: 1, note: null, at: null }, due: dueAll })} />
+      </>,
+    );
+    expect(screen.getAllByText(/Price due by/)).toHaveLength(1);
+    expect(screen.getAllByText(/Escalate from/)).toHaveLength(1);
+    expect(within(screen.getByRole('article', { name: 'Priced AC' })).queryByText(/Price due by|Escalate from/)).toBeNull();
+  });
+
+  it('removes the shown text when a later Copy is refused', async () => {
+    getHandoverText.mockImplementationOnce(async () => ({ ok: true, text: 'first text' }));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true });
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await screen.findByLabelText('Details to send to the seller')).toBeTruthy();
+    getHandoverText.mockImplementationOnce(async () => ({ conflict: true, error: 'This seller is suspended.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await screen.findByText('This seller is suspended.')).toBeTruthy();
+    expect(screen.queryByLabelText('Details to send to the seller')).toBeNull();
+  });
+
+  it('renders a line that arrives without a seller (older PYS), with no hand-over and Quote not held', () => {
+    const l = outside({ lineId: 'old' }) as Partial<AdminEnquiryLine>;
+    delete l.seller;
+    render(<EnquiryRow line={l as AdminEnquiryLine} />);
+    expect(screen.queryByRole('button', { name: 'Copy details' })).toBeNull();
+    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    expect(sendButton().getAttribute('aria-disabled')).toBeNull();
+  });
+});

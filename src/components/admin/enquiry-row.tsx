@@ -348,7 +348,8 @@ function QuoteSummary({ line }: { line: AdminEnquiryLine }) {
 }
 
 /** An outside seller must be given the details before a price is sent (PYS answers 409 otherwise). */
-const needsHandover = (line: AdminEnquiryLine): boolean => !line.seller.isFirstParty && line.sellerNotifiedAt === null;
+const isOutside = (line: AdminEnquiryLine): boolean => line.seller !== undefined && !line.seller.isFirstParty;
+const needsHandover = (line: AdminEnquiryLine): boolean => isOutside(line) && line.sellerNotifiedAt === null;
 const isOpen = (line: AdminEnquiryLine): boolean => line.status === 'QUOTE_PENDING' || line.status === 'QUOTED';
 
 /**
@@ -369,6 +370,7 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
     if (inFlight.current) return;
     inFlight.current = true;
     setCopyNote(null);
+    setShown(null);
     startCopying(async () => {
       try {
         const state = await getHandoverText(line.lineId).catch((): EnquiryActionState => ({ error: ENQUIRY_MESSAGES.unreachable }));
@@ -411,7 +413,7 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line p-4">
-      <p className="font-semibold">Details for {line.seller.name}</p>
+      <p className="font-semibold">Details for {line.seller?.name}</p>
       {line.sellerNotifiedAt ? (
         <p>Details sent to the seller on {formatReceived(line.sellerNotifiedAt)}</p>
       ) : (
@@ -482,15 +484,15 @@ function Timing({ line }: { line: AdminEnquiryLine }) {
   const badge = open ? dueLabel(line.due) : null;
   return (
     <div className="flex flex-col gap-1">
-      <p className="font-semibold">Seller: {line.seller.name}</p>
-      {line.seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Seller status: {sellerStatusLabel(line.seller.status as SellerStatus)}</p>}
+      {line.seller && <p className="font-semibold">Seller: {line.seller.name}</p>}
+      {line.seller && line.seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Seller status: {sellerStatusLabel(line.seller.status as SellerStatus)}</p>}
       {open && line.waitingSince && <p className="text-sm text-muted tabular-nums">Waiting since {formatReceived(line.waitingSince)}</p>}
       {badge && (
         <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.tone === 'escalate' ? 'bg-heat/10 text-heat-text' : 'bg-taxi/30 text-ink'}`}>{badge.text}</p>
       )}
-      {open && line.due.handoverDueAt && !line.seller.isFirstParty && !line.sellerNotifiedAt && <p className="text-sm text-muted tabular-nums">Details due to the seller by {formatReceived(line.due.handoverDueAt)}</p>}
-      {open && line.due.priceDueAt && <p className="text-sm text-muted tabular-nums">Price due by {formatReceived(line.due.priceDueAt)}</p>}
-      {open && line.due.escalateAt && <p className="text-sm text-muted tabular-nums">Escalate from {formatReceived(line.due.escalateAt)}</p>}
+      {open && line.due.handoverDueAt && isOutside(line) && !line.sellerNotifiedAt && <p className="text-sm text-muted tabular-nums">Details due to the seller by {formatReceived(line.due.handoverDueAt)}</p>}
+      {line.status === 'QUOTE_PENDING' && line.due.priceDueAt && <p className="text-sm text-muted tabular-nums">Price due by {formatReceived(line.due.priceDueAt)}</p>}
+      {line.status === 'QUOTE_PENDING' && line.due.escalateAt && <p className="text-sm text-muted tabular-nums">Escalate from {formatReceived(line.due.escalateAt)}</p>}
     </div>
   );
 }
@@ -581,7 +583,7 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
 
         <div className="flex flex-col gap-4">
           {badge && <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>{badge.text}</p>}
-          {isOpen(line) && !line.seller.isFirstParty && <Handover line={line} onResult={onResult} />}
+          {isOpen(line) && isOutside(line) && <Handover line={line} onResult={onResult} />}
           {line.status === 'QUOTE_PENDING' ? (
             <PriceForm lineId={line.lineId} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />
           ) : (

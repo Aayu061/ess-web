@@ -67,8 +67,8 @@ export interface AdminEnquiryLine {
   listedPrice: number | null;
   quote: { total: number; note: string | null; at: string | null } | null;
   quotedVia: 'STAFF' | 'SELLER' | null;
-  /** The seller this line is for (any seller; ESS is first-party). */
-  seller: { id: string; code: string; name: string; isFirstParty: boolean; status: string };
+  /** The seller this line is for (any seller; ESS is first-party). Absent from an older PYS during a deploy or rollback. */
+  seller?: { id: string; code: string; name: string; isFirstParty: boolean; status: string };
   /** When ESS marked the details as sent to the seller; null until then. */
   sellerNotifiedAt: string | null;
   /** Approval time while waiting for a price, price time once priced; null when closed. */
