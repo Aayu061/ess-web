@@ -60,6 +60,7 @@ const OVERVIEW = {
   requests: { pendingReview: 4, last24Hours: 3, sellerInterestPending: 1 },
   products: { total: 13, published: 11 },
   content: { blocksWithUnpublishedChanges: 0 },
+  enquiries: { overdue: 3, escalate: 1 },
 };
 const ENQUIRIES = { enquiries: [{ lineId: 'a', status: 'QUOTE_PENDING' }, { lineId: 'b', status: 'QUOTED' }, { lineId: 'c', status: 'QUOTE_PENDING' }] };
 
@@ -230,6 +231,8 @@ describe('Overview', () => {
     expect(within(card('Waiting for approval')).getByText('4')).toBeTruthy();
     expect(within(card('Last 24 hours')).getByText('3')).toBeTruthy();
     expect(within(card('AC enquiries waiting for your price')).getByText('2')).toBeTruthy();
+    expect(within(card('AC enquiries waiting for your price')).getByText('3 overdue')).toBeTruthy();
+    expect(within(card('AC enquiries waiting for your price')).getByText('1 to escalate')).toBeTruthy();
     expect(card('Products shown / hidden').textContent).toContain('11 shown');
     expect(card('Products shown / hidden').textContent).toContain('2 hidden');
     expect(within(card('Waiting for approval')).getByText('1 of them is dealer interest')).toBeTruthy();

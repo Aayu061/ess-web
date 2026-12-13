@@ -12,7 +12,7 @@ vi.mock('next/cache', () => ({ revalidatePath: (p: string) => revalidatePath(p) 
 
 import { AdminAuthError, AdminForbiddenError, AdminValidationError } from '@/lib/admin/pys-admin';
 import { PysError } from '@/lib/pys/client';
-import { closeEnquiry, sendPrice } from '@/app/admin/actions/enquiries';
+import { closeEnquiry, getHandoverText, handoverAction, saveNote, sendPrice } from '@/app/admin/actions/enquiries';
 
 function form(fields: Record<string, string>) {
   const fd = new FormData();
@@ -59,9 +59,9 @@ describe('sendPrice', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it('refuses a note over 1,000 characters without asking PYS', async () => {
-    const r = await sendPrice('line-1-1', {}, form({ total: '40500', note: 'x'.repeat(1001) }));
-    expect(r).toEqual({ fields: { note: 'Keep the note to 1,000 characters or fewer.' } });
+  it('refuses a note over 500 characters without asking PYS', async () => {
+    const r = await sendPrice('line-1-1', {}, form({ total: '40500', note: 'x'.repeat(501) }));
+    expect(r).toEqual({ fields: { note: 'Keep the note to 500 characters or fewer.' } });
     expect(adminRequest).not.toHaveBeenCalled();
   });
 
@@ -88,16 +88,21 @@ describe('sendPrice', () => {
   it('puts PYS field messages on the price and note boxes, in plain words', async () => {
     adminRequest.mockRejectedValue(new AdminValidationError({ total: 'Too big: expected number to be <=10000000', note: 'Too big' }));
     expect(await sendPrice('line-1-1', {}, form({ total: '40500' }))).toEqual({
-      fields: { total: 'Enter the price per AC, e.g. 40,500.', note: 'Keep the note to 1,000 characters or fewer.' },
+      fields: { total: 'Enter the price per AC, e.g. 40,500.', note: 'Keep the note to 500 characters or fewer.' },
     });
     adminRequest.mockRejectedValue(new AdminValidationError({ lineId: 'Too big' }));
     expect((await sendPrice('line-1-1', {}, form({ total: '40500' }))).error).toBe('Please check the price and note, then try again.');
   });
 
-  it('says the enquiry was already updated (PYS 409) and refreshes the list', async () => {
-    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This enquiry is not approved yet or is already closed.'));
-    expect(await sendPrice('line-1-1', {}, form({ total: '40500' }))).toEqual({ conflict: true, error: ALREADY });
+  it('shows the words PYS gives for a 409 and refreshes the list', async () => {
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This enquiry changed, reload it.'));
+    expect(await sendPrice('line-1-1', {}, form({ total: '40500' }))).toEqual({ conflict: true, error: 'This enquiry changed, reload it.' });
     expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
+  });
+
+  it('falls back to the standard words when a 409 has no message', async () => {
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', ''));
+    expect(await sendPrice('line-1-1', {}, form({ total: '40500' }))).toEqual({ conflict: true, error: ALREADY });
   });
 
   it('says the enquiry is gone (PYS 404) and refreshes the list', async () => {
@@ -121,13 +126,32 @@ describe('sendPrice', () => {
 });
 
 describe('closeEnquiry', () => {
-  it.each([
-    ['SOLD' as const],
-    ['NOT_TAKEN' as const],
-  ])('marks the line %s in PYS and refreshes the list', async (result) => {
-    expect(await closeEnquiry('line-2-1', result)).toEqual({ ok: true });
-    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-2-1/close', { result });
+  it('marks the line SOLD in PYS with no reason and refreshes the list', async () => {
+    expect(await closeEnquiry('line-2-1', 'SOLD')).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-2-1/close', { result: 'SOLD' });
     expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
+  });
+
+  it('never sends a reason for SOLD, even if one is passed', async () => {
+    await closeEnquiry('line-2-1', 'SOLD', { reason: 'OTHER', note: ' Paid in cash ' });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-2-1/close', { result: 'SOLD', note: 'Paid in cash' });
+  });
+
+  it.each([['SELLER_NO_RESPONSE'], ['CUSTOMER_NOT_INTERESTED'], ['OTHER']])('sends NOT_TAKEN with the reason %s', async (reason) => {
+    expect(await closeEnquiry('line-2-1', 'NOT_TAKEN', { reason })).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-2-1/close', { result: 'NOT_TAKEN', reason });
+  });
+
+  it('refuses NOT_TAKEN without a reason, or with an unknown one, without asking PYS', async () => {
+    expect((await closeEnquiry('line-2-1', 'NOT_TAKEN')).error).toBe('Choose why it was not taken.');
+    expect((await closeEnquiry('line-2-1', 'NOT_TAKEN', { reason: 'BORED' })).error).toBe('Choose why it was not taken.');
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('refuses a note over 500 characters without asking PYS', async () => {
+    const r = await closeEnquiry('line-2-1', 'SOLD', { note: 'x'.repeat(501) });
+    expect(r.fields?.note).toBe('Keep the note to 500 characters or fewer.');
+    expect(adminRequest).not.toHaveBeenCalled();
   });
 
   it('refuses any other result without asking PYS', async () => {
@@ -141,6 +165,66 @@ describe('closeEnquiry', () => {
     adminRequest.mockRejectedValueOnce(new AdminForbiddenError());
     expect(await closeEnquiry('line-2-1', 'SOLD')).toEqual({ forbidden: true });
     adminRequest.mockRejectedValueOnce(new PysError(409, 'CONFLICT', 'closed'));
-    expect(await closeEnquiry('line-2-1', 'SOLD')).toEqual({ conflict: true, error: ALREADY });
+    expect(await closeEnquiry('line-2-1', 'SOLD')).toEqual({ conflict: true, error: 'closed' });
+  });
+});
+
+describe('handoverAction', () => {
+  it('posts an empty body to the hand-over route, id in the path only', async () => {
+    adminRequest.mockResolvedValue({ lineId: 'line-1-1', alreadySent: false, sellerNotifiedAt: '2026-12-12T10:00:00Z', lineIds: ['line-1-1'] });
+    expect(await handoverAction('line-1-1')).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-1-1/handover', {});
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
+  });
+
+  it('says so when the details had already been sent', async () => {
+    adminRequest.mockResolvedValue({ lineId: 'line-1-1', alreadySent: true, sellerNotifiedAt: '2026-12-12T10:00:00Z', lineIds: ['line-1-1'] });
+    expect(await handoverAction('line-1-1')).toEqual({ ok: true, alreadySent: true });
+  });
+
+  it('shows the 409 words from PYS (e.g. a seller that is not active)', async () => {
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This seller is suspended.'));
+    expect(await handoverAction('line-1-1')).toEqual({ conflict: true, error: 'This seller is suspended.' });
+  });
+
+  it('refuses a bad line id without asking PYS', async () => {
+    expect((await handoverAction('')).error).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('getHandoverText', () => {
+  it('reads the copy text from PYS and returns exactly that text', async () => {
+    adminRequest.mockResolvedValue({ text: 'Enquiry WEB-1\n  Priya <b>Shah</b>  ', sellerNotifiedAt: null, lineIds: ['line-1-1'] });
+    expect(await getHandoverText('line-1-1')).toEqual({ ok: true, text: 'Enquiry WEB-1\n  Priya <b>Shah</b>  ' });
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/enquiries/line-1-1/handover-text', undefined);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('returns the flags and the 409 words', async () => {
+    adminRequest.mockRejectedValueOnce(new AdminAuthError());
+    expect(await getHandoverText('line-1-1')).toEqual({ authError: true });
+    adminRequest.mockRejectedValueOnce(new PysError(409, 'CONFLICT', 'This enquiry changed, reload it.'));
+    expect(await getHandoverText('line-1-1')).toMatchObject({ error: 'This enquiry changed, reload it.' });
+  });
+});
+
+describe('saveNote (the chase note)', () => {
+  it('posts the trimmed note to the note route', async () => {
+    adminRequest.mockResolvedValue({ lineId: 'line-1-1' });
+    expect(await saveNote('line-1-1', '  Rang seller, call back Monday  ')).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-1-1/note', { note: 'Rang seller, call back Monday' });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
+  });
+
+  it('refuses an empty note or one over 500 characters without asking PYS', async () => {
+    expect((await saveNote('line-1-1', '   ')).fields?.note).toBe('Write a note first.');
+    expect((await saveNote('line-1-1', 'x'.repeat(501))).fields?.note).toBe('Keep the note to 500 characters or fewer.');
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows PYS field messages as the note message', async () => {
+    adminRequest.mockRejectedValue(new AdminValidationError({ note: 'Too big' }));
+    expect((await saveNote('line-1-1', 'ok')).fields?.note).toBe('Keep the note to 500 characters or fewer.');
   });
 });

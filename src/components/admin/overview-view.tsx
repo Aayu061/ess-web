@@ -34,6 +34,7 @@ export async function OverviewCards() {
   if (!overview.ok || !enquiries.ok) return <PysUnreachable retryHref="/admin" />;
 
   const { requests, products } = overview.data;
+  const late = overview.data.enquiries ?? { overdue: 0, escalate: 0 };
   const hidden = Math.max(0, products.total - products.published);
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -51,6 +52,8 @@ export async function OverviewCards() {
       </Card>
       <Card title="AC enquiries waiting for your price">
         <Big>{waitingForPrice(enquiries.data.enquiries)}</Big>
+        <p className="text-sm text-muted tabular-nums">{late.overdue} overdue</p>
+        <p className="text-sm text-muted tabular-nums">{late.escalate} to escalate</p>
         <Link href="/admin/enquiries" className="inline-flex min-h-11 items-center self-start font-semibold text-cool underline-offset-4 hover:underline">
           Go to AC enquiries
         </Link>
