@@ -577,7 +577,25 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(text));
     expect(getHandoverText).toHaveBeenCalledWith('line-3-1');
     expect(await screen.findByText('Details copied. Paste them to the seller, then mark them as sent.')).toBeTruthy();
+    expect((screen.getByLabelText('Details to send to the seller') as HTMLTextAreaElement).value).toBe(text);
     expect(handoverAction).not.toHaveBeenCalled();
+  });
+
+  it('when the browser refuses the copy, shows the exact text in a read-only box to copy by hand', async () => {
+    const text = 'Enquiry WEB-1\n  <script>x</script> Priya';
+    getHandoverText.mockImplementation(async () => ({ ok: true, text }));
+    const writeText = vi.fn(async () => {
+      throw new Error('NotAllowedError');
+    });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await screen.findByText(/Select and copy them yourself/)).toBeTruthy();
+    const box = screen.getByLabelText('Details to send to the seller') as HTMLTextAreaElement;
+    expect(box.value).toBe(text);
+    expect(box.readOnly).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(document.querySelector('article script')).toBeNull();
   });
 
   it('says so when the details cannot be copied, and shows what PYS said', async () => {

@@ -357,6 +357,10 @@ const isOpen = (line: AdminEnquiryLine): boolean => line.status === 'QUOTE_PENDI
  */
 function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result }) {
   const [copyNote, setCopyNote] = useState<string | null>(null);
+  // The text is always shown (plain text) so it can be selected by hand where the browser refuses a copy
+  // made after a server round trip (Safari, iOS, a slow wake-up).
+  const [shown, setShown] = useState<string | null>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   const [copying, startCopying] = useTransition();
   const [marking, startMarking] = useTransition();
   const inFlight = useRef(false);
@@ -369,11 +373,16 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
       try {
         const state = await getHandoverText(line.lineId).catch((): EnquiryActionState => ({ error: ENQUIRY_MESSAGES.unreachable }));
         if (state.ok && typeof state.text === 'string') {
+          setShown(state.text);
           try {
             await navigator.clipboard.writeText(state.text);
             setCopyNote(ENQUIRY_MESSAGES.copied);
           } catch {
             setCopyNote(ENQUIRY_MESSAGES.copyFailed);
+            requestAnimationFrame(() => {
+              boxRef.current?.focus();
+              boxRef.current?.select();
+            });
           }
         } else {
           onResult(state, '');
@@ -419,6 +428,11 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
         )}
       </div>
       <div role="status">{copyNote && <p className="text-sm font-semibold">{copyNote}</p>}</div>
+      {shown !== null && (
+        <Field label="Details to send to the seller">
+          {({ id }) => <Textarea id={id} ref={boxRef} readOnly rows={8} value={shown} />}
+        </Field>
+      )}
     </div>
   );
 }
