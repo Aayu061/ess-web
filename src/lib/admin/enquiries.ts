@@ -1,5 +1,5 @@
 import { normalizeIndianMobile } from '@/lib/request-schema';
-import type { AdminEnquiryLine, EnquiryLineStatus } from './types';
+import type { AdminEnquiryLine, EnquiryCloseReason, EnquiryLineStatus } from './types';
 
 /**
  * The AC enquiries screen (client-safe). PYS line statuses (essAdmin.service.ts): a line waits for
@@ -34,7 +34,34 @@ export function enquiryTabParam(value: string | string[] | undefined): EnquiryTa
   return ENQUIRY_TABS.some((t) => t.key === v) ? (v as EnquiryTabKey) : 'waiting';
 }
 
-export const enquiriesHref = (tab: EnquiryTabKey): string => `/admin/enquiries?tab=${tab}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ?seller= from the address: a seller id (UUID) or nothing. Anything else is ignored, never sent on. */
+export function enquirySellerParam(value: string | string[] | undefined): string | null {
+  const v = (Array.isArray(value) ? value[0] : value)?.trim();
+  return v && UUID.test(v) ? v : null;
+}
+
+export const enquiriesHref = (tab: EnquiryTabKey, sellerId?: string | null): string =>
+  `/admin/enquiries?tab=${tab}${sellerId ? `&seller=${sellerId}` : ''}`;
+
+/** The PYS list address, narrowed to one seller when one is chosen. */
+export const enquiriesPath = (sellerId?: string | null): string => (sellerId ? `/enquiries?sellerId=${sellerId}` : '/enquiries');
+
+/** Close reasons for "Not taken" (exactly these three, as PYS accepts). */
+export const CLOSE_REASONS: ReadonlyArray<{ value: EnquiryCloseReason; label: string }> = [
+  { value: 'SELLER_NO_RESPONSE', label: 'Seller did not answer' },
+  { value: 'CUSTOMER_NOT_INTERESTED', label: 'Customer not interested' },
+  { value: 'OTHER', label: 'Other' },
+];
+export const closeReasonLabel = (reason: string | null): string | null => CLOSE_REASONS.find((r) => r.value === reason)?.label ?? null;
+
+/** The badge for a line past a deadline; nothing when it is on time or PYS gave no flag. */
+export function dueLabel(due: AdminEnquiryLine['due'] | null | undefined): { text: string; tone: 'overdue' | 'escalate' } | null {
+  if (due?.flag === 'OVERDUE') return { text: 'Overdue', tone: 'overdue' };
+  if (due?.flag === 'ESCALATE') return { text: 'Escalate', tone: 'escalate' };
+  return null;
+}
 
 /** How many lines each tab has. */
 export function tabCounts(lines: ReadonlyArray<Pick<AdminEnquiryLine, 'status'>>): Record<EnquiryTabKey, number> {
@@ -70,7 +97,9 @@ export const ENQUIRY_MESSAGES = {
   unreachable: "We couldn't reach PYS. It may be waking up — try again in a minute.",
   signIn: 'Please sign in again.',
   forbidden: "You don't have access to this.",
-  noteTooLong: 'Keep the note to 1,000 characters or fewer.',
+  noteTooLong: 'Keep the note to 500 characters or fewer.',
+  noteRequired: 'Write a note first.',
+  chooseReason: 'Choose why it was not taken.',
   checkFields: 'Please check the price and note, then try again.',
   chooseResult: 'Choose Sold or Not taken.',
   priceSent: 'Price sent. The customer gets an email and can see it on the tracking page.',
@@ -78,7 +107,13 @@ export const ENQUIRY_MESSAGES = {
   priceUnchanged: 'Nothing changed: that is already the price and note sent. No email was sent.',
   sold: 'Marked as sold.',
   notTaken: 'Marked as not taken.',
+  handedOver: 'Marked as sent to the seller. You can now send a price.',
+  alreadyHandedOver: 'The seller was already told about this enquiry.',
+  copied: 'Details copied. Paste them to the seller, then mark them as sent.',
+  copyFailed: "We couldn't copy the details. Select and copy them yourself, or try again.",
+  noteSaved: 'Note saved.',
+  detailsFirst: 'Send details to the seller first',
 } as const;
 
-/** enquiryQuoteSchema: note up to 1,000 characters. */
-export const NOTE_MAX = 1000;
+/** Quote, close and chase notes: up to 500 characters (PYS). */
+export const NOTE_MAX = 500;

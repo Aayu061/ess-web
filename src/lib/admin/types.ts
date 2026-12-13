@@ -20,6 +20,8 @@ export interface AdminOverview {
   requests: { pendingReview: number; last24Hours: number; sellerInterestPending: number };
   products: { total: number; published: number };
   content: { blocksWithUnpublishedChanges: number };
+  /** Open AC enquiry lines past their deadline (S14 F6-17). Absent from an older PYS. */
+  enquiries?: { overdue: number; escalate: number };
 }
 
 /**
@@ -45,6 +47,8 @@ export interface AdminLeadsPage {
 }
 
 export type EnquiryLineStatus = 'QUOTE_PENDING' | 'QUOTED' | 'FULFILLED' | 'CANCELLED';
+export type EnquiryDueFlag = 'ON_TIME' | 'OVERDUE' | 'ESCALATE';
+export type EnquiryCloseReason = 'SELLER_NO_RESPONSE' | 'CUSTOMER_NOT_INTERESTED' | 'OTHER';
 
 /**
  * One AC line in GET /enquiries ({ enquiries: [...] }, newest first), as PYS EnquiryLine.
@@ -62,6 +66,18 @@ export interface AdminEnquiryLine {
   status: EnquiryLineStatus;
   listedPrice: number | null;
   quote: { total: number; note: string | null; at: string | null } | null;
+  quotedVia: 'STAFF' | 'SELLER' | null;
+  /** The seller this line is for (any seller; ESS is first-party). */
+  seller: { id: string; code: string; name: string; isFirstParty: boolean; status: string };
+  /** When ESS marked the details as sent to the seller; null until then. */
+  sellerNotifiedAt: string | null;
+  /** Approval time while waiting for a price, price time once priced; null when closed. */
+  waitingSince: string | null;
+  /** Deadlines, India time ("2026-12-14T13:00:00+05:30"). */
+  due: { handoverDueAt: string | null; priceDueAt: string | null; escalateAt: string | null; flag: EnquiryDueFlag | null };
+  closeReason: EnquiryCloseReason | null;
+  /** The chase note while the line is open; the close note after. */
+  closeNote: string | null;
   customer: {
     name: string;
     phone: string;

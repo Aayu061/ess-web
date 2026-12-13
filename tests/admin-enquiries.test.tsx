@@ -7,10 +7,16 @@ import type { ReactElement } from 'react';
 
 type State = Record<string, unknown>;
 const sendPrice = vi.fn<(lineId: string, prev: State, fd: FormData) => Promise<State>>(async () => ({ ok: true }));
-const closeEnquiry = vi.fn<(lineId: string, result: string) => Promise<State>>(async () => ({ ok: true }));
+const closeEnquiry = vi.fn<(lineId: string, result: string, extra?: { reason?: string; note?: string }) => Promise<State>>(async () => ({ ok: true }));
+const handoverAction = vi.fn<(lineId: string) => Promise<State>>(async () => ({ ok: true }));
+const getHandoverText = vi.fn<(lineId: string) => Promise<State>>(async () => ({ ok: true, text: 'x' }));
+const saveNote = vi.fn<(lineId: string, note: string) => Promise<State>>(async () => ({ ok: true }));
 vi.mock('@/app/admin/actions/enquiries', () => ({
   sendPrice: (...args: [string, State, FormData]) => sendPrice(...args),
-  closeEnquiry: (...args: [string, string]) => closeEnquiry(...args),
+  closeEnquiry: (...args: [string, string, { reason?: string; note?: string }?]) => closeEnquiry(...args),
+  handoverAction: (id: string) => handoverAction(id),
+  getHandoverText: (id: string) => getHandoverText(id),
+  saveNote: (id: string, note: string) => saveNote(id, note),
 }));
 
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
@@ -49,7 +55,10 @@ import { PysError } from '@/lib/pys/client';
 import type { AdminEnquiryLine } from '@/lib/admin/types';
 import { EnquiryList, EnquiryRow } from '@/components/admin/enquiry-row';
 import { EnquiriesScreen } from '@/components/admin/enquiries-view';
+import { dueLabel } from '@/lib/admin/enquiries';
 
+const SELLER_ESS = '11111111-1111-4111-8111-111111111111';
+const SELLER_COOL = '22222222-2222-4222-8222-222222222222';
 const customer = {
   name: 'Priya Shah',
   phone: '9876543210',
@@ -71,9 +80,22 @@ const line = (extra: Partial<AdminEnquiryLine> = {}): AdminEnquiryLine => ({
   status: 'QUOTE_PENDING',
   listedPrice: 98500,
   quote: null,
+  quotedVia: null,
+  seller: { id: SELLER_ESS, code: 'ESS', name: 'Extreme Sales Service', isFirstParty: true, status: 'ACTIVE' },
+  sellerNotifiedAt: null,
+  waitingSince: '2026-11-20T09:50:00Z',
+  due: { handoverDueAt: null, priceDueAt: null, escalateAt: null, flag: null },
+  closeReason: null,
+  closeNote: null,
   customer,
   ...extra,
 });
+const outside = (extra: Partial<AdminEnquiryLine> = {}) =>
+  line({
+    lineId: 'line-3-1',
+    seller: { id: SELLER_COOL, code: 'COOL', name: 'Cool Air Traders', isFirstParty: false, status: 'ACTIVE' },
+    ...extra,
+  });
 const quoted = (extra: Partial<AdminEnquiryLine> = {}) =>
   line({
     lineId: 'line-2-1',
@@ -103,6 +125,12 @@ beforeEach(() => {
   sendPrice.mockImplementation(async () => ({ ok: true }));
   closeEnquiry.mockReset();
   closeEnquiry.mockImplementation(async () => ({ ok: true }));
+  handoverAction.mockReset();
+  handoverAction.mockImplementation(async () => ({ ok: true }));
+  getHandoverText.mockReset();
+  getHandoverText.mockImplementation(async () => ({ ok: true, text: 'x' }));
+  saveNote.mockReset();
+  saveNote.mockImplementation(async () => ({ ok: true }));
   router.replace.mockClear();
   router.refresh.mockClear();
   router.push.mockClear();
@@ -157,7 +185,7 @@ describe('an AC enquiry waiting for a price', () => {
     render(<EnquiryRow line={line()} />);
     const note = screen.getByLabelText(/Note for the customer/);
     expect(note.getAttribute('name')).toBe('note');
-    expect(note.getAttribute('maxlength')).toBe('1000');
+    expect(note.getAttribute('maxlength')).toBe('500');
     const hintId = note.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(hintId.split(' ')[0])?.textContent).toBe('Shown to the customer');
     expect(priceBox().getAttribute('name')).toBe('total');
@@ -213,11 +241,11 @@ describe('an AC enquiry waiting for a price', () => {
   });
 
   it('shows the field messages PYS gives back next to the fields', async () => {
-    sendPrice.mockImplementation(async () => ({ fields: { total: 'Enter the price per AC, e.g. 40,500.', note: 'Keep the note to 1,000 characters or fewer.' } }));
+    sendPrice.mockImplementation(async () => ({ fields: { total: 'Enter the price per AC, e.g. 40,500.', note: 'Keep the note to 500 characters or fewer.' } }));
     render(<EnquiryRow line={line()} />);
     fireEvent.change(priceBox(), { target: { value: '40500' } });
     fireEvent.click(sendButton());
-    expect(await screen.findByText('Keep the note to 1,000 characters or fewer.')).toBeTruthy();
+    expect(await screen.findByText('Keep the note to 500 characters or fewer.')).toBeTruthy();
     expect(screen.getByText('Enter the price per AC, e.g. 40,500.')).toBeTruthy();
   });
 
@@ -275,7 +303,7 @@ describe('an AC enquiry with a price sent', () => {
     });
     await waitFor(() => expect(closeEnquiry).toHaveBeenCalled());
     expect(closeEnquiry).toHaveBeenCalledTimes(1);
-    expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'SOLD');
+    expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'SOLD', { note: '' });
     expect(screen.getByRole('button', { name: /Saving/ }).hasAttribute('disabled')).toBe(true);
     await act(async () => answer.resolve({ ok: true }));
   });
@@ -284,8 +312,9 @@ describe('an AC enquiry with a price sent', () => {
     render(<EnquiryRow line={quoted()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Not taken' }));
     expect(screen.getByText('Mark as not taken?')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Why was it not taken/), { target: { value: 'CUSTOMER_NOT_INTERESTED' } });
     fireEvent.click(screen.getByRole('button', { name: 'Yes, mark as not taken' }));
-    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'NOT_TAKEN'));
+    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'NOT_TAKEN', { reason: 'CUSTOMER_NOT_INTERESTED', note: '' }));
   });
 
   it('sends the person to sign in again when the session ended while closing', async () => {
@@ -336,8 +365,9 @@ describe('S08: changing a price already sent, and closing a waiting line', () =>
     render(<EnquiryRow line={line()} />);
     expect(screen.getByLabelText(/Price per AC/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Not taken' }));
+    fireEvent.change(screen.getByLabelText(/Why was it not taken/), { target: { value: 'OTHER' } });
     fireEvent.click(screen.getByRole('button', { name: 'Yes, mark as not taken' }));
-    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-1-1', 'NOT_TAKEN'));
+    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-1-1', 'NOT_TAKEN', { reason: 'OTHER', note: '' }));
   });
 });
 
@@ -378,6 +408,13 @@ describe('the list of AC enquiries', () => {
   });
 });
 
+const SELLERS = {
+  sellers: [
+    { id: SELLER_ESS, code: 'ESS', name: 'Extreme Sales Service', isFirstParty: true, status: 'ACTIVE' },
+    { id: SELLER_COOL, code: 'COOL', name: 'Cool Air Traders', isFirstParty: false, status: 'ACTIVE' },
+  ],
+};
+
 describe('the AC enquiries screen', () => {
   const ENQUIRIES = {
     enquiries: [
@@ -392,6 +429,7 @@ describe('the AC enquiries screen', () => {
 
   it('has tabs with counts as links, the current one marked, and shows only that tab', async () => {
     answers.set('/enquiries', ENQUIRIES);
+    answers.set('/sellers', SELLERS);
     await screenFor({});
     const tabs = screen.getByRole('navigation', { name: 'AC enquiry status' });
     const links = within(tabs).getAllByRole('link');
@@ -404,10 +442,12 @@ describe('the AC enquiries screen', () => {
     expect(links[1].getAttribute('aria-current')).toBeNull();
     expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Blue Star 4.0 TR Cassette AC', 'Blue Star AHU']);
     expect(adminRequest).toHaveBeenCalledWith('GET', '/enquiries');
+    expect(adminRequest).not.toHaveBeenCalledWith('GET', expect.stringContaining('sellerId'));
   });
 
   it('shows the "Price sent" tab, and treats an unknown tab as "waiting"', async () => {
     answers.set('/enquiries', ENQUIRIES);
+    answers.set('/sellers', SELLERS);
     await screenFor({ tab: 'sent' });
     expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Mitsubishi 1.5 TR Split AC']);
     cleanup();
@@ -417,6 +457,7 @@ describe('the AC enquiries screen', () => {
 
   it('says so in plain words when a tab is empty', async () => {
     answers.set('/enquiries', { enquiries: [] });
+    answers.set('/sellers', SELLERS);
     await screenFor({ tab: 'closed' });
     expect(screen.getByText('No closed AC enquiries yet.')).toBeTruthy();
   });
@@ -436,5 +477,235 @@ describe('the AC enquiries screen', () => {
     await expect(EnquiriesScreen({ searchParams: Promise.resolve({ tab: 'sent' }) })).rejects.toMatchObject({
       url: '/admin/login?expired=1&next=%2Fadmin%2Fenquiries%3Ftab%3Dsent',
     });
+  });
+});
+
+describe('F6-11: seller filter on the screen', () => {
+  const screenFor = async (searchParams: Record<string, string>) =>
+    render((await EnquiriesScreen({ searchParams: Promise.resolve(searchParams) })) as ReactElement);
+
+  it('offers every seller and asks PYS for one seller only when chosen', async () => {
+    answers.set('/enquiries', { enquiries: [line()] });
+    answers.set(`/enquiries?sellerId=${SELLER_COOL}`, { enquiries: [outside()] });
+    answers.set('/sellers', SELLERS);
+    await screenFor({ seller: SELLER_COOL });
+    expect(adminRequest).toHaveBeenCalledWith('GET', `/enquiries?sellerId=${SELLER_COOL}`);
+    const select = screen.getByLabelText('Seller') as HTMLSelectElement;
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'All sellers'],
+      [SELLER_ESS, 'Extreme Sales Service'],
+      [SELLER_COOL, 'Cool Air Traders'],
+    ]);
+    expect(select.value).toBe(SELLER_COOL);
+    // The tabs keep the seller; the form keeps the tab.
+    const links = within(screen.getByRole('navigation', { name: 'AC enquiry status' })).getAllByRole('link');
+    expect(links[1].getAttribute('href')).toBe(`/admin/enquiries?tab=sent&seller=${SELLER_COOL}`);
+    const form = select.closest('form')!;
+    expect(form.getAttribute('method')).toBe('get');
+    expect((form.querySelector('input[name="tab"]') as HTMLInputElement).value).toBe('waiting');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  it('ignores a seller that is not a valid id and never sends it on', async () => {
+    answers.set('/enquiries', { enquiries: [line()] });
+    answers.set('/sellers', SELLERS);
+    await screenFor({ seller: '../../x?y=1' });
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/enquiries');
+    expect(adminRequest).not.toHaveBeenCalledWith('GET', expect.stringContaining('x?y'));
+  });
+
+  it('still shows the lines when the seller list cannot be read (no filter then)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    answers.set('/enquiries', { enquiries: [line()] });
+    answers.set('/sellers', new PysError(503, 'PYS_UNREACHABLE', 'down'));
+    await screenFor({});
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByLabelText('Seller')).toBeNull();
+    log.mockRestore();
+  });
+});
+
+describe('F6-11: the seller, waiting since, and hand-over', () => {
+  it('shows the seller as text and "Waiting since" for an open line', () => {
+    render(<EnquiryRow line={outside({ seller: { id: SELLER_COOL, code: 'COOL', name: '<b>Cool</b> Traders', isFirstParty: false, status: 'SUSPENDED' } })} />);
+    expect(screen.getByText('Seller: <b>Cool</b> Traders')).toBeTruthy();
+    expect(screen.getByText('Seller status: Suspended')).toBeTruthy();
+    expect(screen.getByText('Waiting since 20 Nov 2026, 3:20 pm')).toBeTruthy();
+    expect(document.querySelector('article b')).toBeNull();
+  });
+
+  it('shows no "Waiting since" on a closed line', () => {
+    render(<EnquiryRow line={quoted({ status: 'FULFILLED', waitingSince: null })} />);
+    expect(screen.queryByText(/Waiting since/)).toBeNull();
+  });
+
+  it('disables Send price on an outside line until the details were sent, and says why', () => {
+    render(<EnquiryRow line={outside()} />);
+    const send = sendButton();
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('Send details to the seller first')).toBeTruthy();
+    expect(send.getAttribute('aria-describedby')).toBe(screen.getByText('Send details to the seller first').id);
+    fireEvent.change(priceBox(), { target: { value: '40500' } });
+    fireEvent.click(send);
+    expect(sendPrice).not.toHaveBeenCalled();
+  });
+
+  it('allows Send price once the seller was told', async () => {
+    render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-21T10:00:00Z' })} />);
+    expect(sendButton().getAttribute('aria-disabled')).toBeNull();
+    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    fireEvent.change(priceBox(), { target: { value: '40500' } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(sendPrice).toHaveBeenCalledTimes(1));
+  });
+
+  it('needs no hand-over for ESS (first-party) lines', () => {
+    render(<EnquiryRow line={line()} />);
+    expect(sendButton().getAttribute('aria-disabled')).toBeNull();
+    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mark as sent to the seller/ })).toBeNull();
+  });
+
+  it('"Copy details" copies exactly the text PYS gives, as typed', async () => {
+    const text = 'Enquiry WEB-2026-DEV001\n  Priya <b>Shah</b>  \n9876543210';
+    getHandoverText.mockImplementation(async () => ({ ok: true, text }));
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(text));
+    expect(getHandoverText).toHaveBeenCalledWith('line-3-1');
+    expect(await screen.findByText('Details copied. Paste them to the seller, then mark them as sent.')).toBeTruthy();
+    expect(handoverAction).not.toHaveBeenCalled();
+  });
+
+  it('says so when the details cannot be copied, and shows what PYS said', async () => {
+    getHandoverText.mockImplementation(async () => ({ conflict: true, error: 'This enquiry changed, reload it.' }));
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await screen.findByText('This enquiry changed, reload it.')).toBeTruthy();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('"Mark as sent to the seller" tells PYS and says it is done', async () => {
+    const notices: string[] = [];
+    render(<EnquiryRow line={outside()} onNotice={(n) => notices.push(n.text)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the seller' }));
+    await waitFor(() => expect(handoverAction).toHaveBeenCalledWith('line-3-1'));
+    await waitFor(() => expect(notices).toContain('Marked as sent to the seller. You can now send a price.'));
+  });
+
+  it('after the hand-over shows when the seller was told instead of the button', () => {
+    render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-21T10:00:00Z' })} />);
+    expect(screen.getByText('Details sent to the seller on 21 Nov 2026, 3:30 pm')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark as sent to the seller' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy details' })).toBeTruthy();
+  });
+
+  it('shows the PYS message when the hand-over is refused (a 409)', async () => {
+    handoverAction.mockImplementation(async () => ({ conflict: true, error: 'This seller is suspended.' }));
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the seller' }));
+    expect(await screen.findByText('This seller is suspended.')).toBeTruthy();
+  });
+});
+
+describe('F6-17: deadlines, badges and the chase note', () => {
+  const due = (flag: 'ON_TIME' | 'OVERDUE' | 'ESCALATE' | null) => ({
+    handoverDueAt: '2026-11-21T13:00:00+05:30',
+    priceDueAt: '2026-11-23T13:00:00+05:30',
+    escalateAt: '2026-11-28T13:00:00+05:30',
+    flag,
+  });
+
+  it('dueLabel: Overdue, Escalate, nothing when on time or unknown', () => {
+    expect(dueLabel(due('OVERDUE'))).toEqual({ text: 'Overdue', tone: 'overdue' });
+    expect(dueLabel(due('ESCALATE'))).toEqual({ text: 'Escalate', tone: 'escalate' });
+    expect(dueLabel(due('ON_TIME'))).toBeNull();
+    expect(dueLabel(due(null))).toBeNull();
+    expect(dueLabel(undefined)).toBeNull();
+  });
+
+  it('shows an Overdue or Escalate badge and the due times', () => {
+    render(
+      <>
+        <EnquiryRow line={outside({ lineId: 'a', due: due('OVERDUE') })} />
+        <EnquiryRow line={outside({ lineId: 'b', due: due('ESCALATE'), productName: 'Other AC' })} />
+        <EnquiryRow line={outside({ lineId: 'c', due: due('ON_TIME'), productName: 'Third AC' })} />
+      </>,
+    );
+    expect(screen.getAllByText('Overdue')).toHaveLength(1);
+    expect(screen.getAllByText('Escalate')).toHaveLength(1);
+    expect(within(screen.getByRole('article', { name: 'Third AC' })).queryByText(/^(Overdue|Escalate)$/)).toBeNull();
+    expect(screen.getAllByText('Details due to the seller by 21 Nov 2026, 1:00 pm').length).toBe(3);
+    expect(screen.getAllByText('Price due by 23 Nov 2026, 1:00 pm').length).toBe(3);
+    expect(screen.getAllByText('Escalate from 28 Nov 2026, 1:00 pm').length).toBe(3);
+  });
+
+  it('shows no badge or due times on a closed line', () => {
+    render(<EnquiryRow line={quoted({ status: 'FULFILLED', due: due('OVERDUE') })} />);
+    expect(screen.queryByText('Overdue')).toBeNull();
+    expect(screen.queryByText(/Price due by/)).toBeNull();
+  });
+
+  it('saves the chase note through the note route, starting with the note already saved', async () => {
+    const notices: string[] = [];
+    render(<EnquiryRow line={outside({ closeNote: 'Rang seller Monday' })} onNotice={(n) => notices.push(n.text)} />);
+    const box = screen.getByLabelText('Chase note') as HTMLTextAreaElement;
+    expect(box.value).toBe('Rang seller Monday');
+    expect(box.getAttribute('maxlength')).toBe('500');
+    fireEvent.change(box, { target: { value: 'Seller will answer Tuesday' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(saveNote).toHaveBeenCalledWith('line-3-1', 'Seller will answer Tuesday'));
+    await waitFor(() => expect(notices).toContain('Note saved.'));
+  });
+
+  it('shows the note error next to the box', async () => {
+    saveNote.mockImplementation(async () => ({ fields: { note: 'Write a note first.' } }));
+    render(<EnquiryRow line={outside()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText('Write a note first.')).toBeTruthy();
+  });
+
+  it('shows no chase note box on a closed line, but shows the reason and note', () => {
+    render(<EnquiryRow line={quoted({ status: 'CANCELLED', closeReason: 'SELLER_NO_RESPONSE', closeNote: 'Gave up <i>today</i>' })} />);
+    expect(screen.queryByLabelText('Chase note')).toBeNull();
+    expect(screen.getByText('Reason: Seller did not answer')).toBeTruthy();
+    expect(screen.getByText('Gave up <i>today</i>')).toBeTruthy();
+  });
+});
+
+describe('the close dialog', () => {
+  it('offers exactly three reasons for "Not taken" and needs one', async () => {
+    render(<EnquiryRow line={quoted()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Not taken' }));
+    const select = screen.getByLabelText(/Why was it not taken/) as HTMLSelectElement;
+    expect([...select.options].filter((o) => o.value).map((o) => [o.value, o.textContent])).toEqual([
+      ['SELLER_NO_RESPONSE', 'Seller did not answer'],
+      ['CUSTOMER_NOT_INTERESTED', 'Customer not interested'],
+      ['OTHER', 'Other'],
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark as not taken' }));
+    expect(await screen.findByText('Choose why it was not taken.')).toBeTruthy();
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(closeEnquiry).not.toHaveBeenCalled();
+  });
+
+  it('sends the reason and the note with "Not taken"', async () => {
+    render(<EnquiryRow line={quoted()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Not taken' }));
+    fireEvent.change(screen.getByLabelText(/Why was it not taken/), { target: { value: 'SELLER_NO_RESPONSE' } });
+    fireEvent.change(screen.getByLabelText(/Note \(optional\)/), { target: { value: 'Tried three times' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark as not taken' }));
+    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'NOT_TAKEN', { reason: 'SELLER_NO_RESPONSE', note: 'Tried three times' }));
+  });
+
+  it('asks for no reason on "Sold" and sends none', async () => {
+    render(<EnquiryRow line={quoted()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
+    expect(screen.queryByLabelText(/Why was it not taken/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark as sold' }));
+    await waitFor(() => expect(closeEnquiry).toHaveBeenCalledWith('line-2-1', 'SOLD', { note: '' }));
   });
 });
