@@ -7,7 +7,7 @@ import { Container } from '@/components/site/container';
 import { AddToEnquiry } from '@/components/basket/add-to-request';
 import { ProductArt } from '@/components/shop/product-art';
 import { ProductCard } from '@/components/shop/product-card';
-import { SellerDisclosure } from '@/components/shop/seller-disclosure';
+import { SellerDisclosure, stockText } from '@/components/shop/seller-disclosure';
 import { kindOf } from '@/lib/ac-kind';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getProduct, getProducts, getSiteBasics } from '@/lib/data';
 import { formatInr } from '@/lib/format';
@@ -123,7 +123,7 @@ export default async function ProductPage({ params }: Props) {
             ) : (
               <p className="text-2xl font-extrabold">Price on request</p>
             )}
-            <p className={p.inStock ? 'mt-2 text-sm font-semibold text-cool' : 'mt-2 text-sm font-semibold text-heat'}>{p.inStock ? 'In stock' : 'Out of stock: ask us when it is back'}</p>
+            <p className={p.inStock ? 'mt-2 text-sm font-semibold text-cool' : 'mt-2 text-sm font-semibold text-heat'}>{stockText(p.inStock, p.seller)}</p>
           </div>
           <AddToEnquiry className="mt-5" label={p.price === null ? 'Ask for a price' : 'Add to enquiry'} line={{ type: 'PRODUCT', ref: p.id, name: p.name }} />
           <a href={`tel:${tel}`} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-cool underline-offset-4 hover:underline">
