@@ -90,6 +90,19 @@ describe('legalBody', () => {
     expect(JSON.stringify(legalBody('privacy', null, named))).toContain('Priya Shah');
   });
 
+  it('never says "our grievance officer" twice, with or without a name (ChatGPT round 2, 14 Dec)', () => {
+    const named = { ...FALLBACK_IDENTITY, grievanceOfficer: { ...FALLBACK_IDENTITY.grievanceOfficer, name: 'Deepak Bapu Panchal' } };
+    for (const identity of [FALLBACK_IDENTITY, named]) {
+      for (const doc of ['privacy', 'terms'] as const) {
+        expect(JSON.stringify(legalBody(doc, null, identity))).not.toMatch(/our grievance officer our grievance officer/i);
+      }
+    }
+    expect(JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY))).toContain('contact our grievance officer at extremess0121@gmail.com');
+    expect(JSON.stringify(legalBody('terms', null, FALLBACK_IDENTITY))).toContain('Contact our grievance officer at extremess0121@gmail.com');
+    expect(JSON.stringify(legalBody('privacy', null, named))).toContain('contact our grievance officer Deepak Bapu Panchal at');
+    expect(JSON.stringify(legalBody('terms', null, named))).toContain('Contact our grievance officer Deepak Bapu Panchal at');
+  });
+
   it('puts the warranty from the business details into the terms', () => {
     expect(JSON.stringify(legalBody('terms', null, FALLBACK_IDENTITY))).toContain('45-day warranty on our work');
   });

@@ -35,7 +35,7 @@ export function privacyNoticeVersion(publishedBlock: unknown): string {
 }
 
 /** The {placeholders} legal text may use; each is filled from the business details. */
-export const LEGAL_PLACEHOLDERS = ['legalName', 'email', 'phone', 'address', 'warrantyDays', 'grievanceName', 'grievanceEmail', 'grievancePhone'] as const;
+export const LEGAL_PLACEHOLDERS = ['legalName', 'email', 'phone', 'address', 'warrantyDays', 'grievanceName', 'grievanceOfficer', 'grievanceEmail', 'grievancePhone'] as const;
 
 /** The built-in wording, shown until a complete text is published in ESS admin. */
 export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
@@ -116,7 +116,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         paragraphs: [
           'You can ask us at any time to: tell you what personal data we hold about you; correct it or bring it up to date; erase it, unless the law requires us to keep it (for example invoices); stop sending you reminders and offers; or switch off your website account.',
           'You can also withdraw your consent to us using your details. This does not affect what we did before. We may still keep records the law requires, and we may not be able to carry out a service without the details it needs.',
-          'To make any of these requests, or to raise a complaint, contact our grievance officer {grievanceName} at {grievanceEmail} or {grievancePhone}. Tell us your name and the mobile number or email we have for you, and what you would like us to do. We may ask you to confirm who you are before acting. We will reply within 30 days.',
+          'To make any of these requests, or to raise a complaint, contact {grievanceOfficer} at {grievanceEmail} or {grievancePhone}. Tell us your name and the mobile number or email we have for you, and what you would like us to do. We may ask you to confirm who you are before acting. We will reply within 30 days.',
           'We give you these choices now. Where the Digital Personal Data Protection Act, 2023 and the Digital Personal Data Protection Rules, 2025 give you rights, you also have those rights from the date the relevant provisions apply, including the right to name another person to act for you if you die or cannot act yourself, and the right to complain to the Data Protection Board of India once you have first raised the matter with us.',
         ],
       },
@@ -184,7 +184,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
       {
         heading: 'Complaints',
         paragraphs: [
-          'Contact our grievance officer {grievanceName} at {grievanceEmail} or {grievancePhone}. We acknowledge every complaint within 48 hours and work to resolve it within one month of receiving it.',
+          'Contact {grievanceOfficer} at {grievanceEmail} or {grievancePhone}. We acknowledge every complaint within 48 hours and work to resolve it within one month of receiving it.',
           'These terms are governed by Indian law, and the courts in Mumbai have jurisdiction. This does not affect your rights under the Consumer Protection Act, 2019, including your right to go to a consumer commission.',
         ],
       },
@@ -215,6 +215,8 @@ export function legalBody(doc: LegalDoc, block: unknown, identity: BusinessIdent
     address: identity.address,
     warrantyDays: String(identity.warrantyDays),
     grievanceName: g.name ?? 'our grievance officer',
+    // "our grievance officer" plus the name when one is set; never the phrase twice.
+    grievanceOfficer: g.name ? `our grievance officer ${g.name}` : 'our grievance officer',
     grievanceEmail: g.email ?? identity.email,
     grievancePhone: g.phone ?? identity.phone,
   };
