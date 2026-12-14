@@ -15,9 +15,12 @@ export interface LegalBody {
   sections: Array<{ heading: string; paragraphs: string[] }>;
 }
 
-const DEFAULT_UPDATED = '2026-11-27';
-/** The date the built-in privacy text was last approved. A real date, shown as "Last updated"; never the notice version placeholder. */
-const DEFAULT_PRIVACY_UPDATED = '2026-11-28';
+const DEFAULT_UPDATED = '2026-12-14';
+/**
+ * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
+ * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.
+ */
+const DEFAULT_PRIVACY_UPDATED = PRIVACY_NOTICE_VERSION;
 
 export { PRIVACY_NOTICE_VERSION };
 
@@ -78,8 +81,13 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         ],
       },
       {
-        heading: 'Sharing your enquiry with sellers (wording pending)',
-        paragraphs: ['PENDING-OWNER-WORDING'],
+        heading: 'Sharing your enquiry with sellers',
+        paragraphs: [
+          'Some ACs on this website are sold by other sellers, not by us. Each AC page names its seller. When your enquiry includes an AC sold by another seller, we check the enquiry first. Then, so that the seller can give you a price and sell you the AC, we share with that seller: your name, mobile number, area, city and PIN code, your message, and only the ACs that seller sells from your enquiry (product, quantity and any note on each, such as installation needed).',
+          'We do not share your email, street address, landmark or tracking code with sellers. Your message goes to every seller in your enquiry, so please do not write anything in it that you do not want them to see.',
+          'We share these details only with your consent, which you give by ticking the box on the enquiry form; the form names each seller before you send. We work only with sellers who have signed an agreement with us. A seller uses your details to answer your enquiry and, if you buy from them, to sell, deliver, install and support your AC, and is responsible for how it uses them from then on. You can contact the seller directly, or ask us and we will help you reach them.',
+          'You can withdraw this consent at any time by contacting our grievance officer (see "Your choices and rights"). We will then stop passing your enquiry to sellers and ask the sellers who already have it to stop using your details. Withdrawing does not undo what was shared before.',
+        ],
       },
       {
         heading: 'How long we keep it',
@@ -109,7 +117,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
           'You can ask us at any time to: tell you what personal data we hold about you; correct it or bring it up to date; erase it, unless the law requires us to keep it (for example invoices); stop sending you reminders and offers; or switch off your website account.',
           'You can also withdraw your consent to us using your details. This does not affect what we did before. We may still keep records the law requires, and we may not be able to carry out a service without the details it needs.',
           'To make any of these requests, or to raise a complaint, contact our grievance officer {grievanceName} at {grievanceEmail} or {grievancePhone}. Tell us your name and the mobile number or email we have for you, and what you would like us to do. We may ask you to confirm who you are before acting. We will reply within 30 days.',
-          'We give you these choices now. Where the Digital Personal Data Protection Act, 2023 and its Rules give you rights, you also have those rights from the date the relevant provisions apply, including the right to complain to the Data Protection Board of India.',
+          'We give you these choices now. Where the Digital Personal Data Protection Act, 2023 and the Digital Personal Data Protection Rules, 2025 give you rights, you also have those rights from the date the relevant provisions apply, including the right to name another person to act for you if you die or cannot act yourself, and the right to complain to the Data Protection Board of India once you have first raised the matter with us.',
         ],
       },
       {
@@ -165,12 +173,20 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         ],
       },
       {
-        heading: 'Sharing your enquiry with sellers (wording pending)',
-        paragraphs: ['PENDING-OWNER-WORDING'],
+        heading: 'ACs sold by other sellers',
+        paragraphs: [
+          'Some ACs on this website are sold by other sellers. For those ACs, {legalName} lists the AC and passes your enquiry to the seller; we are not the seller. The sale, the price, delivery, installation, the warranty and returns are between you and the seller named on the AC page.',
+          'Before we list a seller\'s ACs we check its business details, including its GST registration, and the seller must sign an agreement with us. The seller is responsible for the AC details and price it gives us. Each AC page shows the seller\'s name, business address, GSTIN, contact details, grievance officer and return policy.',
+          'You do not pay through this website. If you decide to buy, you pay the seller directly, and the seller gives you the bill.',
+          'If you have a problem with an AC bought from another seller, contact the seller first. If it is not sorted out, contact our grievance officer and we will help you.',
+        ],
       },
       {
         heading: 'Complaints',
-        paragraphs: ['Contact {grievanceName} at {grievanceEmail} or {grievancePhone}. These terms are governed by Indian law, and the courts in Mumbai have jurisdiction.'],
+        paragraphs: [
+          'Contact our grievance officer {grievanceName} at {grievanceEmail} or {grievancePhone}. We acknowledge every complaint within 48 hours and work to resolve it within one month of receiving it.',
+          'These terms are governed by Indian law, and the courts in Mumbai have jurisdiction. This does not affect your rights under the Consumer Protection Act, 2019, including your right to go to a consumer commission.',
+        ],
       },
     ],
   },

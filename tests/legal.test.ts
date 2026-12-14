@@ -10,11 +10,36 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
     expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('the privacy and terms pages carry a marked placeholder paragraph about sharing enquiries with sellers (S14 R1)', () => {
+  it('S14 R1 wording is in: no placeholder left on either page, and the notice version is a real date', () => {
+    expect(PRIVACY_NOTICE_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     for (const doc of ['privacy', 'terms'] as const) {
-      const section = legalBody(doc, null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
-      expect(section?.paragraphs).toContain('PENDING-OWNER-WORDING');
+      const all = JSON.stringify(legalBody(doc, null, FALLBACK_IDENTITY));
+      expect(all).not.toMatch(/PENDING-OWNER-WORDING|wording pending/i);
     }
+  });
+
+  it('M-4: the built-in privacy page date IS the version recorded with consent', () => {
+    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toBe(PRIVACY_NOTICE_VERSION);
+  });
+
+  it('privacy: sharing an enquiry with sellers says what goes, what never goes, and how to withdraw (D-EMAIL = no)', () => {
+    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    for (const fact of ['name, mobile number, area, city and PIN code', 'your message', 'only the ACs that seller sells', 'with your consent', 'withdraw']) {
+      expect(text).toContain(fact);
+    }
+    // What the hand-over never carries (PYS handover.ts; HANDOVER_INCLUDE_EMAIL = false).
+    expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
+  });
+
+  it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', () => {
+    const terms = legalBody('terms', null, FALLBACK_IDENTITY);
+    const all = JSON.stringify(terms);
+    expect(all).toMatch(/we are not the seller/);
+    expect(all).toMatch(/warranty and returns are between you and the seller/);
+    expect(all).toMatch(/You do not pay through this website/);
+    expect(all).toMatch(/within 48 hours/);
+    expect(all).toMatch(/within one month/);
   });
 
   it('published admin text: the page date and the recorded version are its "Last updated" date', () => {
@@ -67,7 +92,7 @@ describe('legalBody', () => {
     expect(headings).toContain('Your website account');
     expect(headings).toContain('Your choices and rights');
     expect(headings.some((h) => /backup/i.test(h))).toBe(false); // S04 is not running for live records
-    expect(privacy.updatedOn).toBe('2026-11-28');
+    expect(privacy.updatedOn).toBe('2026-12-14'); // v4: S14 R1 seller sharing added (v3 was 28 Nov 2026)
     const all = JSON.stringify(privacy);
     for (const fact of [
       '6-digit code', '10 minutes', 'stops working after 5 wrong tries', 'keyed one-way fingerprint', 'locked for 24 hours',
