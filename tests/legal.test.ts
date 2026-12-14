@@ -32,6 +32,21 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
     expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
   });
 
+  it('privacy: ESS keeps its own responsibility; the seller answers for its own later use; withdrawal has a defined follow-up (ChatGPT 14 Dec)', () => {
+    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    expect(text).toMatch(/We remain responsible for how we collect, use and share your details/);
+    expect(text).toMatch(/The seller is responsible for its own use of them after that/);
+    expect(text).toMatch(/must handle them as the law requires/);
+    expect(text).toMatch(/tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them/);
+    expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
+  });
+
+  it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', () => {
+    const section = legalBody('terms', null, FALLBACK_IDENTITY).sections.find((s) => /other sellers/i.test(s.heading));
+    expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
+  });
+
   it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', () => {
     const terms = legalBody('terms', null, FALLBACK_IDENTITY);
     const all = JSON.stringify(terms);
