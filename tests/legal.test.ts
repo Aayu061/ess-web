@@ -53,8 +53,15 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
     expect(all).toMatch(/we are not the seller/);
     expect(all).toMatch(/warranty and returns are between you and the seller/);
     expect(all).toMatch(/You do not pay through this website/);
-    expect(all).toMatch(/within 48 hours/);
-    expect(all).toMatch(/within one month/);
+    // IT Rules 2021 r.3(2) as amended 10 Feb 2026 (G.S.R. 120(E)): 24 hours / 7 days, stricter than E-Commerce 48 h / one month.
+    expect(all).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
+    expect(all).not.toMatch(/48 hours|one month|15 days/);
+  });
+
+  it('privacy keeps data-rights requests (30 days) distinct from complaints (24 hours / 7 days) (ChatGPT round 3)', () => {
+    const all = JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY));
+    expect(all).toMatch(/We will reply to a request about your data within 30 days/);
+    expect(all).toMatch(/acknowledge a complaint within 24 hours and resolve it within 7 days/);
   });
 
   it('published admin text: the page date and the recorded version are its "Last updated" date', () => {
@@ -128,7 +135,7 @@ describe('legalBody', () => {
       'visits used and left', 'first name of the technician', 'switch off your website account',
       // v3 additions checked against the code (S12-PRIVACY-NOTICE-v3-DRAFT.md, section C)
       'UPI QR code', 'last 4 characters', 'deleted within about 2 days', 'deleted after 30 days', 'Mumbai, India',
-      'United States', 'currently 6 years', 'reply within 30 days', 'withdraw your consent', 'parent or guardian',
+      'United States', 'currently 6 years', 'within 30 days', 'withdraw your consent', 'parent or guardian',
     ]) {
       expect(all).toContain(fact);
     }
