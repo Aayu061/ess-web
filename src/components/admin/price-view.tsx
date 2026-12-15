@@ -23,6 +23,7 @@ export async function PriceScreen() {
       <p className="mt-2 max-w-3xl text-muted">
         Prices before GST. The website shows the price with GST. Changing a price here does not change AMC contracts already sold.
       </p>
+      <p className="mt-2 max-w-3xl text-muted">AMC bills use the GST set in PYS billing settings.</p>
       <div className="mt-6">
         <PriceEditor prices={result.data} canEdit={isEssAdmin(me.data.roles)} />
       </div>

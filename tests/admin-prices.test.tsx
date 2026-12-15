@@ -61,6 +61,8 @@ const DRY: AdminServicePrice = {
   basePrice: 399,
   gstRatePercent: 18,
   total: 470.82,
+  isPublic: true,
+  isActive: true,
   updatedAt: '2026-12-10T09:00:00.123456+00:00',
 };
 const PCB: AdminServicePrice = {
@@ -71,6 +73,8 @@ const PCB: AdminServicePrice = {
   basePrice: null,
   gstRatePercent: 18,
   total: null,
+  isPublic: true,
+  isActive: true,
   updatedAt: '2026-12-10T09:05:00.000001+00:00',
 };
 const SAMC: AdminPlanPrice = {
@@ -81,6 +85,8 @@ const SAMC: AdminPlanPrice = {
   pricingModel: 'TIERED_TONNAGE',
   rates: { splitSmall: 2999, splitLarge: 3999, windowSmall: null, windowLarge: null, flat: null },
   gstRatePercent: 0,
+  isPublic: true,
+  isActive: true,
   updatedAt: '2026-12-10T10:00:00.654321+00:00',
 };
 const FLATP: AdminPlanPrice = {
@@ -91,6 +97,8 @@ const FLATP: AdminPlanPrice = {
   pricingModel: 'FLAT_PER_UNIT',
   rates: { splitSmall: null, splitLarge: null, windowSmall: null, windowLarge: null, flat: 1500 },
   gstRatePercent: 18,
+  isPublic: true,
+  isActive: true,
   updatedAt: '2026-12-10T10:05:00.000000+00:00',
 };
 const PRICES: AdminPrices = { services: [DRY, PCB], amcPlans: [SAMC, FLATP] };
@@ -144,6 +152,10 @@ describe('priceWithGst', () => {
     expect(priceWithGst(100, 0)).toBe(100);
     expect(priceWithGst(333.33, 5)).toBe(350);
   });
+
+  it('rounds like PYS: gst to 2 decimals first, then the total (4.25 at 18% is 5.02)', () => {
+    expect(priceWithGst(4.25, 18)).toBe(5.02);
+  });
 });
 
 describe('checkServicePrice', () => {
@@ -164,8 +176,16 @@ describe('checkServicePrice', () => {
       expect(checkServicePrice(svcInput({ basePrice }))).toEqual({ ok: false, fields: { basePrice: PRICE_MESSAGES.money } });
     }
     expect(checkServicePrice(svcInput({ basePrice: '10000000' })).ok).toBe(true);
-    expect(checkServicePrice(svcInput({ basePrice: '0' })).ok).toBe(true);
+    expect(checkServicePrice(svcInput({ basePrice: '0.01' })).ok).toBe(true);
     expect(checkServicePrice(svcInput({ basePrice: '399.5' })).ok).toBe(true);
+  });
+
+  it('refuses a price of 0 (a price must be at least 0.01)', () => {
+    for (const basePrice of ['0', '0.00', '000']) {
+      expect(checkServicePrice(svcInput({ basePrice }))).toEqual({ ok: false, fields: { basePrice: PRICE_MESSAGES.zeroRequired } });
+    }
+    expect(PRICE_MESSAGES.zeroRequired).toBe('Enter a price above 0.');
+    expect(PRICE_MESSAGES.zeroOptional).toBe('Enter a price above 0, or leave it empty if not offered.');
   });
 
   it('names must be 2 to 120 characters for a service', () => {
@@ -200,6 +220,15 @@ describe('checkPlanPrice', () => {
         gstRatePercent: 0,
       },
     });
+  });
+
+  it('a rate of 0 is refused with the "not offered" wording; empty still means not offered', () => {
+    expect(checkPlanPrice(planInput({ rates: { splitSmall: '0', splitLarge: '3999', windowSmall: '', windowLarge: '' } }))).toEqual({
+      ok: false,
+      fields: { 'rates.splitSmall': PRICE_MESSAGES.zeroOptional },
+    });
+    const flat = { expectedUpdatedAt: FLATP.updatedAt, pricingModel: 'FLAT_PER_UNIT', name: 'Flat AMC', rates: { flat: '0' }, gstRatePercent: 18 };
+    expect(checkPlanPrice(flat)).toEqual({ ok: false, fields: { 'rates.flat': PRICE_MESSAGES.zeroRequired } });
   });
 
   it('a tiered plan must keep at least one of its four rates', () => {
@@ -302,6 +331,7 @@ describe('PriceScreen', () => {
     expect(
       screen.getByText('Prices before GST. The website shows the price with GST. Changing a price here does not change AMC contracts already sold.'),
     ).toBeTruthy();
+    expect(screen.getByText('AMC bills use the GST set in PYS billing settings.')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Services' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'AMC plans' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Dry service' })).toBeTruthy();
@@ -316,6 +346,18 @@ describe('PriceScreen', () => {
     expect(screen.getByText('Dry service')).toBeTruthy();
     expect(container.textContent).toContain('₹399');
     expect(container.textContent).toContain('₹470.82');
+  });
+
+  it('ESS Staff: a row that is not on the website is tagged and listed after the visible ones', async () => {
+    me.current = STAFF;
+    const hiddenSvc = { ...DRY, code: 'SVC-OFF', name: 'Hidden service', isPublic: false };
+    const inactivePlan = { ...SAMC, code: 'OFF-1', name: 'Retired AMC', isActive: false };
+    adminRequest.mockResolvedValueOnce({ services: [hiddenSvc, PCB], amcPlans: [inactivePlan, FLATP] });
+    const { container } = render((await PriceScreen()) as ReactElement);
+    const text = container.textContent ?? '';
+    expect(text.indexOf('PCB repair')).toBeLessThan(text.indexOf('Hidden service'));
+    expect(text.indexOf('Flat AMC')).toBeLessThan(text.indexOf('Retired AMC'));
+    expect(screen.getAllByText('Not on the website')).toHaveLength(2);
   });
 });
 
@@ -400,6 +442,33 @@ describe('PriceEditor', () => {
     fireEvent.click(g.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(g.getByText(PRICE_MESSAGES.money)).toBeTruthy());
     expect(g.getByLabelText('Price before GST (₹)').getAttribute('aria-invalid')).toBe('true');
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('a row that is not on the website is tagged, listed after the visible ones, and saves with just "Saved."', async () => {
+    const hidden: AdminServicePrice = { ...DRY, code: 'SVC-OFF', name: 'Hidden service', isActive: false };
+    const hiddenPlan: AdminPlanPrice = { ...SAMC, code: 'OFF-1', name: 'Retired AMC', isPublic: false };
+    adminRequest.mockResolvedValueOnce({ ...hidden, basePrice: 500 });
+    const { container } = render(<PriceEditor prices={{ services: [hidden, PCB], amcPlans: [hiddenPlan, FLATP] }} canEdit />);
+    const text = container.textContent ?? '';
+    expect(text.indexOf('PCB repair')).toBeLessThan(text.indexOf('Hidden service'));
+    expect(text.indexOf('Flat AMC')).toBeLessThan(text.indexOf('Retired AMC'));
+    expect(screen.getAllByText('Not on the website')).toHaveLength(2);
+    expect(group('Hidden service').getByText('Not on the website')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'PCB repair' })).queryByText('Not on the website')).toBeNull();
+    const g = group('Hidden service');
+    fireEvent.change(g.getByLabelText('Price before GST (₹)'), { target: { value: '500' } });
+    fireEvent.click(g.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(g.getByRole('status').textContent).toBe('Saved.'));
+  });
+
+  it('a field mistake shows the summary "Check the highlighted fields and try again."', async () => {
+    render(<PriceEditor prices={PRICES} canEdit />);
+    const g = group('Dry service');
+    fireEvent.change(g.getByLabelText('Price before GST (₹)'), { target: { value: '0' } });
+    fireEvent.click(g.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(g.getByText(PRICE_MESSAGES.zeroRequired)).toBeTruthy());
+    expect(g.getByRole('alert').textContent).toBe('Check the highlighted fields and try again.');
     expect(adminRequest).not.toHaveBeenCalled();
   });
 

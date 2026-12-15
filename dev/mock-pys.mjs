@@ -1079,7 +1079,7 @@ function publicCatalog() {
 
 // ---------------------------------------------------------------- prices (GET /prices, PATCH /prices/services|amc/:code)
 // Like PYS's price editor: the same fixture catalog, changed in memory, so the public pages show a new price too. Rows carry
-// an updatedAt string that must come back exactly as sent (else 409 PRICE_CHANGED). Rules as PYS: money 0..10,000,000 with
+// an updatedAt string that must come back exactly as sent (else 409 PRICE_CHANGED). Rules as PYS: money 0.01..10,000,000 with
 // at most 2 decimals; GST 0/5/12/18/28 for services (40 also for AMC plans); names 2..120 (services) or 2..150 (plans).
 const priceStamp = new Map();
 const stampOf = (type, code) => priceStamp.get(`${type}:${code}`) ?? '2026-12-01T09:00:00.000000+00:00';
@@ -1088,7 +1088,7 @@ const breakup = (base, gst) => ({ base, gstRatePercent: gst, gst: money2((base *
 const SERVICE_GSTS = [0, 5, 12, 18, 28];
 const PLAN_GSTS = [0, 5, 12, 18, 28, 40];
 const RATE_KEYS = ['splitSmall', 'splitLarge', 'windowSmall', 'windowLarge', 'flat'];
-const validMoney = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000_000 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const validMoney = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.01 && v <= 10_000_000 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 
 function pricesView() {
   const gstOfPlan = (p) => RATE_KEYS.map((k) => p.rates[k]).find(Boolean)?.gstRatePercent ?? 0;
@@ -1101,6 +1101,8 @@ function pricesView() {
       basePrice: s.price?.base ?? null,
       gstRatePercent: s.price?.gstRatePercent ?? 18,
       total: s.price?.total ?? null,
+      isPublic: s.isPublic !== false,
+      isActive: s.isActive !== false,
       updatedAt: stampOf('services', s.code),
     })),
     amcPlans: [...catalog.amcPlans].sort(byOrder('AMC')).map((p) => ({
@@ -1111,6 +1113,8 @@ function pricesView() {
       pricingModel: p.pricingModel,
       rates: Object.fromEntries(RATE_KEYS.map((k) => [k, p.rates[k]?.base ?? null])),
       gstRatePercent: p.gstRatePercent ?? gstOfPlan(p),
+      isPublic: p.isPublic !== false,
+      isActive: p.isActive !== false,
       updatedAt: stampOf('amc', p.code),
     })),
   };

@@ -13,6 +13,16 @@ import { PendingButton } from './pending-button';
 
 type Note = { tone: 'done' | 'problem'; text: string } | null;
 
+const onWebsite = (r: { isPublic: boolean; isActive: boolean }) => r.isPublic && r.isActive;
+
+/** Visible rows first, rows that are not on the website after them (each group keeps PYS's order). */
+const visibleFirst = <T extends { isPublic: boolean; isActive: boolean }>(rows: readonly T[]): T[] => [...rows.filter(onWebsite), ...rows.filter((r) => !onWebsite(r))];
+
+function HiddenTag({ row }: { row: { isPublic: boolean; isActive: boolean } }) {
+  if (onWebsite(row)) return null;
+  return <span className="basis-full text-sm font-semibold text-muted">Not on the website</span>;
+}
+
 /** "With GST: ₹1,180" for what is typed now, or a dash when it is not an amount yet. */
 function withGstText(typed: string, gst: string): string {
   const base = parseMoney(typed);
@@ -26,7 +36,7 @@ const moneyText = (n: number | null) => (n === null ? '' : String(n));
  * One row's saving: one call at a time (a second press while it is saving does nothing), the
  * answer shown as a line under the row. An ended session or missing access leaves the screen.
  */
-function useRowSave<Row>(onSaved: (row: Row) => void) {
+function useRowSave<Row extends { isPublic: boolean; isActive: boolean }>(onSaved: (row: Row) => void) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
   const inFlight = useRef(false);
@@ -53,11 +63,11 @@ function useRowSave<Row>(onSaved: (row: Row) => void) {
         sendToNoAccess(router);
       } else if (state.ok && state.row) {
         setFields({});
-        setNote({ tone: 'done', text: PRICE_MESSAGES.saved });
+        setNote({ tone: 'done', text: state.row.isPublic && state.row.isActive ? PRICE_MESSAGES.saved : PRICE_MESSAGES.savedHidden });
         onSaved(state.row);
       } else if (state.fields) {
         setFields(state.fields);
-        setNote({ tone: 'problem', text: 'Check the highlighted prices and try again.' });
+        setNote({ tone: 'problem', text: PRICE_MESSAGES.checkFields });
       } else {
         setFields({});
         setNote({ tone: 'problem', text: state.error ?? PRICE_MESSAGES.unreachable });
@@ -120,6 +130,7 @@ function ServiceRow({ service }: { service: AdminServicePrice }) {
     <li className="border-t border-line px-4 py-4 sm:px-5">
       <fieldset className="flex flex-wrap items-start gap-x-4 gap-y-3" disabled={busy}>
         <legend className="mb-2 font-semibold text-ink">{current.name}</legend>
+        <HiddenTag row={current} />
         <div className="min-w-56 flex-1 basis-56">
           <Field label="Name" error={fields.name}>
             {({ id, describedBy, invalid }) => (
@@ -203,6 +214,7 @@ function PlanCard({ plan }: { plan: AdminPlanPrice }) {
     <li className="glass rounded-[24px] p-4 text-ink sm:p-5">
       <fieldset className="flex flex-wrap items-start gap-x-4 gap-y-3" disabled={busy}>
         <legend className="mb-2 text-lg font-bold">{current.name}</legend>
+        <HiddenTag row={current} />
         <div className="basis-full">
           <Field label="Name" error={fields.name}>
             {({ id, describedBy, invalid }) => (
@@ -265,9 +277,10 @@ function ReadOnlyServices({ services }: { services: readonly AdminServicePrice[]
   if (services.length === 0) return <p className="px-4 pb-4 text-muted sm:px-5">PYS has none yet.</p>;
   return (
     <ol className="flex flex-col">
-      {services.map((s) => (
+      {visibleFirst(services).map((s) => (
         <li key={s.code} className="border-t border-line px-4 py-3 sm:px-5">
           <p className="font-semibold">{s.name}</p>
+          {!onWebsite(s) && <p className="text-sm font-semibold text-muted">Not on the website</p>}
           <p className="text-muted">{s.pricingModel === 'QUOTE_AFTER_DIAGNOSIS' ? 'Price after inspection' : readLine(s.basePrice, s.gstRatePercent)}</p>
         </li>
       ))}
@@ -280,9 +293,10 @@ function ReadOnlyPlans({ plans }: { plans: readonly AdminPlanPrice[] }) {
   if (plans.length === 0) return <p className="text-muted">PYS has none yet.</p>;
   return (
     <ol className="flex flex-col gap-4">
-      {plans.map((p) => (
+      {visibleFirst(plans).map((p) => (
         <li key={p.code} className="glass rounded-[24px] p-4 sm:p-5">
           <p className="text-lg font-bold">{p.name}</p>
+          {!onWebsite(p) && <p className="text-sm font-semibold text-muted">Not on the website</p>}
           <dl className="mt-2 flex flex-col gap-1">
             {(p.pricingModel === 'FLAT_PER_UNIT' ? [{ key: 'flat' as const, label: 'Price per AC' }] : TIER_FIELDS).map((t) => (
               <div key={t.key} className="flex flex-wrap gap-x-2">
@@ -330,7 +344,7 @@ export function PriceEditor({ prices, canEdit }: { prices: AdminPrices; canEdit:
           <p className="px-4 pb-4 text-muted sm:px-5">PYS has none yet.</p>
         ) : (
           <ol className="flex flex-col">
-            {prices.services.map((s) => (
+            {visibleFirst(prices.services).map((s) => (
               <ServiceRow key={s.code} service={s} />
             ))}
           </ol>
@@ -344,7 +358,7 @@ export function PriceEditor({ prices, canEdit }: { prices: AdminPrices; canEdit:
           <p className="text-muted">PYS has none yet.</p>
         ) : (
           <ol className="flex flex-col gap-4">
-            {prices.amcPlans.map((p) => (
+            {visibleFirst(prices.amcPlans).map((p) => (
               <PlanCard key={p.code} plan={p} />
             ))}
           </ol>

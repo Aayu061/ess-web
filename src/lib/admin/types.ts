@@ -198,6 +198,9 @@ export interface AdminServicePrice {
   basePrice: number | null;
   gstRatePercent: number;
   total: number | null;
+  /** On the public website only when both are true; otherwise the row is shown as "Not on the website". */
+  isPublic: boolean;
+  isActive: boolean;
   /** Passed back to PYS exactly as received (PATCH expectedUpdatedAt); never through Date. */
   updatedAt: string;
 }
@@ -220,6 +223,8 @@ export interface AdminPlanPrice {
   pricingModel: 'TIERED_TONNAGE' | 'FLAT_PER_UNIT' | (string & {});
   rates: AdminPlanRates;
   gstRatePercent: number;
+  isPublic: boolean;
+  isActive: boolean;
   updatedAt: string;
 }
 

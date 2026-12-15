@@ -3,7 +3,7 @@ import type { AdminPlanRates } from './types';
 /**
  * "Prices": ESS Admin edits service and AMC plan prices (before GST); ESS Staff only reads them.
  * The rules PYS enforces are mirrored here, so the person gets a message next to the field
- * before anything is sent: money 0 to 1,00,00,000 with at most 2 decimals; GST one of a fixed
+ * before anything is sent: money 0.01 to 1,00,00,000 with at most 2 decimals (empty = not offered / quote); GST one of a fixed
  * list (services 0/5/12/18/28, AMC plans also 40: the services table limits them); names 2 to
  * 120 characters (services) or 150 (plans); a quote-after-diagnosis service has no price; a
  * tiered plan keeps at least one of its four rates; a flat plan keeps `flat`.
@@ -16,7 +16,9 @@ export const SERVICE_NAME_MAX = 120;
 export const PLAN_NAME_MAX = 150;
 
 export const PRICE_MESSAGES = {
-  money: 'Enter an amount from 0 to 1,00,00,000 with at most 2 decimals, e.g. 399 or 399.50.',
+  money: 'Enter an amount from 0.01 to 1,00,00,000 with at most 2 decimals, e.g. 399 or 399.50.',
+  zeroOptional: 'Enter a price above 0, or leave it empty if not offered.',
+  zeroRequired: 'Enter a price above 0.',
   gst: 'Choose one of the GST rates in the list.',
   serviceName: 'The name must be 2 to 120 characters.',
   planName: 'The name must be 2 to 150 characters.',
@@ -24,6 +26,8 @@ export const PRICE_MESSAGES = {
   oneRate: 'Keep at least one of the four prices.',
   flatRate: 'Enter the price per AC.',
   saved: 'Saved. The website shows the new price within a minute.',
+  savedHidden: 'Saved.',
+  checkFields: 'Check the highlighted fields and try again.',
   changed: 'Someone changed this price. Reload to see it.',
   unreachable: 'Could not save. Try again.',
   signIn: 'Please sign in again.',
@@ -39,9 +43,12 @@ export const TIER_FIELDS = [
 ] as const satisfies ReadonlyArray<{ key: keyof AdminPlanRates; label: string }>;
 export type TierKey = (typeof TIER_FIELDS)[number]['key'];
 
-/** Base plus GST, rounded to 2 decimals (the same sum the website shows). */
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** Base plus GST as the website shows it (PYS priceBreakup): GST rounded to 2 decimals first, then the total. */
 export function priceWithGst(base: number, gstRatePercent: number): number {
-  return Math.round((base + (base * gstRatePercent) / 100) * 100) / 100;
+  const gst = round2((base * gstRatePercent) / 100);
+  return round2(round2(base) + gst);
 }
 
 const MONEY_RE = /^\d{1,8}(\.\d{1,2})?$/;
@@ -54,6 +61,11 @@ export function parseMoney(raw: unknown): number | null | undefined {
   if (!MONEY_RE.test(t)) return undefined;
   const n = Number(t);
   return n >= 0 && n <= MAX_MONEY ? n : undefined;
+}
+
+/** True for a well-formed amount of 0 ("0", "0.00"): refused with its own message, since a price is at least 0.01. */
+export function isZeroMoney(raw: unknown): boolean {
+  return typeof raw === 'string' && MONEY_RE.test(raw.trim()) && Number(raw.trim()) === 0;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -93,7 +105,8 @@ export function checkServicePrice(raw: unknown): Checked<ServicePriceBody> {
   const price = parseMoney(raw.basePrice);
   if (quote) {
     if (price !== null) fields.basePrice = PRICE_MESSAGES.noPrice;
-  } else if (typeof price !== 'number') fields.basePrice = PRICE_MESSAGES.money;
+  } else if (isZeroMoney(raw.basePrice)) fields.basePrice = PRICE_MESSAGES.zeroRequired;
+  else if (typeof price !== 'number') fields.basePrice = PRICE_MESSAGES.money;
   if (Object.keys(fields).length) return { ok: false, fields };
   return { ok: true, body: { expectedUpdatedAt, name, ...(quote ? {} : { basePrice: price as number }), gstRatePercent: gst } };
 }
@@ -107,13 +120,15 @@ export function checkPlanPrice(raw: unknown): Checked<PlanPriceBody> {
   const rates: PlanPriceBody['rates'] = {};
   if (raw.pricingModel === 'FLAT_PER_UNIT') {
     const flat = parseMoney(sent.flat);
-    if (flat === undefined) fields['rates.flat'] = PRICE_MESSAGES.money;
+    if (isZeroMoney(sent.flat)) fields['rates.flat'] = PRICE_MESSAGES.zeroRequired;
+    else if (flat === undefined) fields['rates.flat'] = PRICE_MESSAGES.money;
     else if (flat === null) fields['rates.flat'] = PRICE_MESSAGES.flatRate;
     else rates.flat = flat;
   } else {
     for (const { key } of TIER_FIELDS) {
       const v = parseMoney(sent[key] ?? '');
-      if (v === undefined) fields[`rates.${key}`] = PRICE_MESSAGES.money;
+      if (isZeroMoney(sent[key])) fields[`rates.${key}`] = PRICE_MESSAGES.zeroOptional;
+      else if (v === undefined) fields[`rates.${key}`] = PRICE_MESSAGES.money;
       else rates[key] = v;
     }
     if (!Object.keys(fields).some((k) => k.startsWith('rates.')) && TIER_FIELDS.every(({ key }) => rates[key] === null)) fields.rates = PRICE_MESSAGES.oneRate;
