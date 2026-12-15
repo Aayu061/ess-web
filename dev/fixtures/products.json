@@ -25,6 +25,9 @@
   "spaceType": "all",
   "idealFor": null,
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -74,6 +77,9 @@
   "spaceType": "clinics",
   "idealFor": "Hospitals, Clean Rooms, Laboratories & Food Processing",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -123,6 +129,9 @@
   "spaceType": "factories",
   "idealFor": "Manufacturing Plants, Data Centers, Pharmaceuticals & Processing Units",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -172,6 +181,9 @@
   "spaceType": "offices",
   "idealFor": "Hotel Lobbies, Conference Halls, Showrooms & Auditoriums",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -221,6 +233,9 @@
   "spaceType": "homes",
   "idealFor": "Large Halls, Drawing Rooms & Duplexes (190 - 270 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -270,6 +285,9 @@
   "spaceType": "homes",
   "idealFor": "Small Bedrooms & Study Rooms (Up to 110 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -319,6 +337,9 @@
   "spaceType": "offices",
   "idealFor": "Gyms, Co-working Spaces & High-Ceiling Workshops",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -368,6 +389,9 @@
   "spaceType": "factories",
   "idealFor": "Multi-Floor Corporate Buildings, Hotels, Hospitals & Luxury Villas",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -417,6 +441,9 @@
   "spaceType": "restaurants",
   "idealFor": "Restaurants, Banquet Halls & Luxury Residences (300 - 450 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -466,6 +493,9 @@
   "spaceType": "homes",
   "idealFor": "Standard Bedrooms with Window Aperture (120 - 160 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -515,6 +545,9 @@
   "spaceType": "offices",
   "idealFor": "Offices, Retail Showrooms, Cafes & Clinics (200 - 300 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -564,6 +597,9 @@
   "spaceType": "homes",
   "idealFor": "Master Bedrooms & Living Rooms (120 - 180 sq. ft.)",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",
@@ -613,6 +649,9 @@
   "spaceType": "homes",
   "idealFor": "2 Independent Bedrooms from 1 Outdoor Condenser",
   "countryOfOrigin": null,
+  "manufacturerName": "Sample Appliances Pvt Ltd",
+  "manufacturerAddress": "Plot 12, Sample Industrial Area, Pune, Maharashtra 411019",
+  "consumerCare": "1800 000 0000",
   "displayOrder": 100,
   "seller": {
    "code": "ESS",

@@ -112,6 +112,10 @@ export interface Product {
   spaceType: string | null;
   idealFor: string | null;
   countryOfOrigin: string | null;
+  /** Legal Metrology details; absent from an old PYS during a deploy (the shop hides the rows). */
+  manufacturerName?: string | null;
+  manufacturerAddress?: string | null;
+  consumerCare?: string | null;
   displayOrder: number;
   seller: SellerDisclosure;
 }

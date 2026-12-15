@@ -46,6 +46,9 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
   spaceType: 'homes',
   idealFor: null,
   countryOfOrigin: 'India',
+  manufacturerName: null,
+  manufacturerAddress: null,
+  consumerCare: null,
   isPublished: true,
   displayOrder: 100,
   seller: null,
@@ -162,6 +165,9 @@ describe('toProductInput (mirrors PYS productInputSchema)', () => {
       noiseLevel: 40,
       dimensions: 120,
       countryOfOrigin: 80,
+      manufacturerName: 200,
+      manufacturerAddress: 500,
+      consumerCare: 300,
     };
     for (const [field, max] of Object.entries(limits)) {
       expect(toProductInput(form({ ...VALID, [field]: 'x'.repeat(max) })).ok).toBe(true);
@@ -212,7 +218,7 @@ describe('toProductInput (mirrors PYS productInputSchema)', () => {
     const known = [
       'id', 'name', 'category', 'brand', 'modelNumber', 'tonnage', 'starRating', 'price', 'mrp', 'stock', 'isCustomQuote', 'description',
       'coolingCapacity', 'powerConsumption', 'refrigerant', 'noiseLevel', 'dimensions', 'warranty', 'keyFeatures', 'imageUrl', 'spaceType',
-      'idealFor', 'countryOfOrigin', 'isPublished', 'displayOrder',
+      'idealFor', 'countryOfOrigin', 'manufacturerName', 'manufacturerAddress', 'consumerCare', 'isPublished', 'displayOrder',
     ];
     for (const k of Object.keys(r.input)) expect(known).toContain(k);
   });

@@ -20,6 +20,7 @@ async function shownNoticeVersion(): Promise<string> {
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const CHECK = 'Please check the highlighted details.';
+const ALREADY_SENT = 'This form was already sent. Please reload the page and try again.';
 
 /** PYS names basket fields like "items.2.productId"; the form shows errors per line ("items.2"). */
 function pysFields(details: unknown): Record<string, string> {
@@ -70,6 +71,10 @@ export async function POST(request: Request): Promise<Response> {
     });
     return Response.json({ intakeNumber: created.intakeNumber, trackingCode: created.trackingCode }, { headers: NO_STORE });
   } catch (err) {
+    if (err instanceof PysError && err.status === 409 && err.code === 'REQUEST_ALREADY_SENT') {
+      // The same form id came back with other details. The form shows this and starts over with new ids.
+      return Response.json({ error: err.message || ALREADY_SENT }, { status: 409, headers: NO_STORE });
+    }
     if (err instanceof PysError && err.status === 409) {
       return Response.json(
         { error: 'Your request is still being sent. Please wait a few seconds and tap Send again.' },

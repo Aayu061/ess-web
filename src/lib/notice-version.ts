@@ -1,8 +1,9 @@
 /**
- * S12 / E1: the version of the built-in privacy notice. It is BOTH the "Last updated" date on /legal/privacy and
- * the notice version recorded with every request's consent, so the two can never drift apart again.
- * Change it only when the notice text changes (on legal approval: the approval date).
+ * The privacy notice version recorded with every request's consent (S12 / E1).
+ * S14 R1 (v4): the wording about sharing an enquiry with outside sellers was approved on 14 Dec 2026. The built-in
+ * privacy page's "Last updated" date is this same value (M-4), so the page and the consent stamp always agree.
+ * Change it to the new approval date whenever the built-in privacy wording changes.
  * Kept in its own small file because the request forms (browser code) import it, and the legal text should not be
  * bundled into them.
  */
-export const PRIVACY_NOTICE_VERSION = '2026-11-28';
+export const PRIVACY_NOTICE_VERSION = '2026-12-14';

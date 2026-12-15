@@ -26,6 +26,14 @@ describe('normalizeIndianMobile', () => {
 });
 
 describe('requestSchema', () => {
+  it('accepts an optional clientRequestId (UUID) and hands it to PYS; refuses anything else', () => {
+    const id = '3f2b8c1e-5d4a-4b7e-9a10-2c6d8e0f1a23';
+    const contact = { ...base, kind: 'CONTACT', message: 'Please call me back' };
+    expect(toPysIntake(requestSchema.parse({ ...contact, clientRequestId: id }), undefined).clientRequestId).toBe(id);
+    expect(toPysIntake(requestSchema.parse(contact), undefined)).not.toHaveProperty('clientRequestId');
+    expect(requestSchema.safeParse({ ...contact, clientRequestId: 'abc' }).success).toBe(false);
+  });
+
   it('needs an address when a visit is involved', () => {
     const r = requestSchema.safeParse({ ...base, kind: 'BASKET', items: [{ type: 'SERVICE', ref: 'SVC-GAS', quantity: 1 }] });
     expect(r.success).toBe(false);

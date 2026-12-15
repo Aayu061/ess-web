@@ -62,6 +62,7 @@ const content = {
 // admin area changes what GET /content (the public site) answers. legal.* is not seeded, like PYS:
 // the site shows its built-in wording until a legal text is saved and published.
 const clone = (v) => (v === null || v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const sentByClientId = new Map();
 const contentBlocks = new Map(
   Object.entries(content).map(([key, s]) => [
     key,
@@ -69,7 +70,13 @@ const contentBlocks = new Map(
   ]),
 );
 /** The public read (essSite.service getContent): published text only. */
-const publicContent = (keys) =>
+// S14 R1: like PYS getContent, the code-defined block marketplace.handover (what sellers are told) is always served.
+const HANDOVER_BLOCK = { version: 1, body: { includeEmail: false, fields: ['name', 'phone', 'area', 'city', 'pincode', 'message', 'intakeNumber', 'lines'] }, publishedAt: null };
+const publicContent = (keys) => ({
+  ...(keys.includes('marketplace.handover') ? { 'marketplace.handover': HANDOVER_BLOCK } : {}),
+  ...publicContentFromStore(keys.filter((k) => k !== 'marketplace.handover')),
+});
+const publicContentFromStore = (keys) =>
   Object.fromEntries(
     keys
       .map((k) => [k, contentBlocks.get(k)])
@@ -130,6 +137,9 @@ const toAdminProduct = (p) => ({
   spaceType: p.spaceType ?? null,
   idealFor: p.idealFor ?? null,
   countryOfOrigin: p.countryOfOrigin ?? null,
+  manufacturerName: p.manufacturerName ?? null,
+  manufacturerAddress: p.manufacturerAddress ?? null,
+  consumerCare: p.consumerCare ?? null,
   isPublished: p.isPublished !== false,
   displayOrder: p.displayOrder ?? 100,
   seller: p.seller ?? null,
@@ -156,6 +166,9 @@ const toPublicProduct = (p) => ({
   spaceType: p.spaceType,
   idealFor: p.idealFor,
   countryOfOrigin: p.countryOfOrigin,
+  manufacturerName: p.manufacturerName,
+  manufacturerAddress: p.manufacturerAddress,
+  consumerCare: p.consumerCare,
   displayOrder: p.displayOrder,
   seller: p.seller,
 });
@@ -591,6 +604,7 @@ function enquiryWrite(path, method, rawBody) {
 const PRODUCT_TEXT = {
   brand: 60, modelNumber: 80, tonnage: 20, starRating: 20, description: 4000, coolingCapacity: 60, powerConsumption: 60,
   refrigerant: 40, noiseLevel: 40, dimensions: 120, warranty: 200, spaceType: 60, idealFor: 120, countryOfOrigin: 80,
+  manufacturerName: 200, manufacturerAddress: 500, consumerCare: 300,
 };
 const PRODUCT_KEYS = ['id', 'name', 'category', ...Object.keys(PRODUCT_TEXT), 'price', 'mrp', 'stock', 'isCustomQuote', 'keyFeatures', 'imageUrl', 'isPublished', 'displayOrder'];
 const slugify = (name) =>
@@ -682,6 +696,7 @@ function checkProduct(body, { patch }) {
 const LISTING_FIELDS = [
   'name', 'category', 'brand', 'modelNumber', 'tonnage', 'starRating', 'price', 'mrp', 'isCustomQuote', 'description', 'coolingCapacity',
   'powerConsumption', 'refrigerant', 'noiseLevel', 'dimensions', 'keyFeatures', 'imageUrl', 'warranty', 'countryOfOrigin', 'spaceType', 'idealFor',
+  'manufacturerName', 'manufacturerAddress', 'consumerCare',
 ];
 const LISTING_CATEGORIES = ['new_ac', 'residential', 'commercial', 'industrial'];
 const PHOTO_BUCKET_PATH = '/storage/v1/object/public/ess-product-photos/';
@@ -709,7 +724,7 @@ function revisionView(r) {
   };
 }
 
-/** listingDraftSchema: strict (only the 21 approval fields), price never null, text kept as typed. */
+/** listingDraftSchema: strict (only the 24 approval fields), price never null, text kept as typed. */
 function checkPayload(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { details: [{ field: 'payload', message: 'Invalid input: expected object', code: 'invalid_type' }] };
   const extra = Object.keys(raw).filter((k) => !LISTING_FIELDS.includes(k));
@@ -724,11 +739,16 @@ const isText = (v) => typeof v === 'string' && v.trim() !== '';
 /** submitIssues: what is still missing before a draft may go for review (judged on the result for a change). */
 function submitIssues(c) {
   const out = [];
-  for (const [f, m] of [['name', 'Enter the product name'], ['brand', 'Enter the brand'], ['modelNumber', 'Enter the model number'], ['warranty', 'Enter the warranty'], ['countryOfOrigin', 'Enter the country of origin']]) {
+  for (const [f, m] of [['name', 'Enter the product name'], ['brand', 'Enter the brand'], ['modelNumber', 'Enter the model number'], ['warranty', 'Enter the warranty'], ['countryOfOrigin', 'Enter the country of origin'],
+    ['starRating', 'Enter the star rating'], ['manufacturerName', 'Enter the manufacturer or importer'],
+    ['manufacturerAddress', 'Enter the manufacturer or importer address'], ['consumerCare', 'Enter the consumer care phone or email']]) {
     if (!isText(c[f])) out.push({ field: f, message: m });
   }
   if (c.isCustomQuote !== true && !(typeof c.price === 'number' && c.price > 0)) out.push({ field: 'price', message: 'Enter a price above 0, or mark the listing as price on request' });
-  if (typeof c.price === 'number' && typeof c.mrp === 'number' && c.price > c.mrp) out.push({ field: 'price', message: 'Selling price cannot be above the MRP' });
+  // Like PYS: no MRP (or 0) is "Enter the MRP"; any other value outside 1 to 1,00,00,000 gets the range sentence.
+  if (c.mrp === undefined || c.mrp === null || c.mrp === 0) out.push({ field: 'mrp', message: 'Enter the MRP' });
+  else if (typeof c.mrp !== 'number' || !Number.isFinite(c.mrp) || c.mrp < 1 || c.mrp > 10_000_000) out.push({ field: 'mrp', message: 'MRP must be a number from 1 to 1,00,00,000' });
+  else if (typeof c.price === 'number' && c.price > c.mrp) out.push({ field: 'price', message: 'Selling price cannot be above the MRP' });
   if (!LISTING_CATEGORIES.includes(c.category)) out.push({ field: 'category', message: 'Choose a category: new AC, residential, commercial or industrial' });
   if (!(isText(c.imageUrl) && c.imageUrl.includes(PHOTO_BUCKET_PATH))) out.push({ field: 'imageUrl', message: 'Use a photo uploaded to the ESS product photos' });
   return out;
@@ -1620,6 +1640,15 @@ http
           return [];
         });
         if (details.length) return fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', details);
+        // Like PYS (S14 R1): the same clientRequestId with the same content answers 200 with the first answer; with
+        // other content it is refused 409 REQUEST_ALREADY_SENT, with no enquiry data.
+        const { clientRequestId } = input;
+        const fingerprint = JSON.stringify({ ...input, clientRequestId: undefined, externalReferenceId: undefined, consent: undefined, meta: undefined });
+        const seen = clientRequestId ? sentByClientId.get(clientRequestId) : undefined;
+        if (seen) {
+          if (seen.fingerprint === fingerprint) return ok(res, seen.answer, 200);
+          return fail(res, 409, 'REQUEST_ALREADY_SENT', 'This form was already sent. Please reload the page and try again.');
+        }
         seq += 1;
         const trackingCode = input.kind === 'PRODUCT_ENQUIRY' ? 'ESS-ENQR-DEV3' : 'ESS-LOCL-DEV2';
         // A dealer or contact request lands in the admin inbox like on PYS (so "Sell on ESS" → inbox → seller can be
@@ -1628,7 +1657,9 @@ http
           const row = intake(100 + seq, { kind: input.kind, status: 'PENDING_REVIEW', contact: { name: input.contact?.name, phone: input.contact?.phone, email: input.contact?.email ?? null }, message: input.request?.message ?? null, hoursAgo: 0 });
           intakes.unshift({ ...row, id: randomUUID(), intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, externalReferenceId: input.externalReferenceId ?? row.externalReferenceId });
         }
-        return ok(res, { intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, status: 'PENDING_REVIEW' }, 201);
+        const answer = { intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, status: 'PENDING_REVIEW' };
+        if (clientRequestId) sentByClientId.set(clientRequestId, { fingerprint, answer });
+        return ok(res, answer, 201);
       }
       if (req.method === 'POST' && path === '/track') {
         // Test values: ESS-LOCL-DEV2 + 9876543210 finds the sample; 9999999999 is locked out.
