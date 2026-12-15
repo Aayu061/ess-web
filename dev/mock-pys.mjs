@@ -1077,6 +1077,105 @@ function publicCatalog() {
   };
 }
 
+// ---------------------------------------------------------------- prices (GET /prices, PATCH /prices/services|amc/:code)
+// Like PYS's price editor: the same fixture catalog, changed in memory, so the public pages show a new price too. Rows carry
+// an updatedAt string that must come back exactly as sent (else 409 PRICE_CHANGED). Rules as PYS: money 0..10,000,000 with
+// at most 2 decimals; GST 0/5/12/18/28 for services (40 also for AMC plans); names 2..120 (services) or 2..150 (plans).
+const priceStamp = new Map();
+const stampOf = (type, code) => priceStamp.get(`${type}:${code}`) ?? '2026-12-01T09:00:00.000000+00:00';
+const money2 = (n) => Math.round(n * 100) / 100;
+const breakup = (base, gst) => ({ base, gstRatePercent: gst, gst: money2((base * gst) / 100), total: money2(base + (base * gst) / 100) });
+const SERVICE_GSTS = [0, 5, 12, 18, 28];
+const PLAN_GSTS = [0, 5, 12, 18, 28, 40];
+const RATE_KEYS = ['splitSmall', 'splitLarge', 'windowSmall', 'windowLarge', 'flat'];
+const validMoney = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000_000 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+
+function pricesView() {
+  const gstOfPlan = (p) => RATE_KEYS.map((k) => p.rates[k]).find(Boolean)?.gstRatePercent ?? 0;
+  return {
+    services: [...catalog.services].sort(byOrder('SERVICE')).map((s) => ({
+      code: s.code,
+      name: s.name,
+      category: s.category,
+      pricingModel: s.pricingModel,
+      basePrice: s.price?.base ?? null,
+      gstRatePercent: s.price?.gstRatePercent ?? 18,
+      total: s.price?.total ?? null,
+      updatedAt: stampOf('services', s.code),
+    })),
+    amcPlans: [...catalog.amcPlans].sort(byOrder('AMC')).map((p) => ({
+      code: p.code,
+      planCode: p.planCode,
+      name: p.name,
+      category: p.category,
+      pricingModel: p.pricingModel,
+      rates: Object.fromEntries(RATE_KEYS.map((k) => [k, p.rates[k]?.base ?? null])),
+      gstRatePercent: p.gstRatePercent ?? gstOfPlan(p),
+      updatedAt: stampOf('amc', p.code),
+    })),
+  };
+}
+
+function pricesRoute(path, method, rawBody, actor) {
+  if (method === 'GET' && path === '/prices') return { data: pricesView() };
+  const m = /^\/prices\/(services|amc)\/([A-Za-z0-9-]{1,60})$/.exec(path);
+  if (!m || method !== 'PATCH') return null;
+  if (!actor.roles.includes('ESS_ADMIN')) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can do this.' };
+  const [, kind, code] = m;
+  const row = (kind === 'services' ? catalog.services : catalog.amcPlans).find((x) => x.code === code);
+  if (!row) return { status: 404, code: 'NOT_FOUND', message: 'Not found' };
+  let body;
+  try {
+    body = JSON.parse(rawBody || '{}');
+  } catch {
+    return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  }
+  const details = [];
+  const issue = (field, message, code2 = 'invalid_value') => details.push({ field, message, code: code2 });
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(body)) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field: '', message: 'Invalid input: expected object', code: 'invalid_type' }] };
+  const allowed = kind === 'services' ? ['expectedUpdatedAt', 'name', 'basePrice', 'gstRatePercent'] : ['expectedUpdatedAt', 'name', 'rates', 'gstRatePercent'];
+  const extra = Object.keys(body).filter((k) => !allowed.includes(k));
+  if (extra.length) issue('', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys');
+  if (typeof body.expectedUpdatedAt !== 'string' || !body.expectedUpdatedAt) issue('expectedUpdatedAt', 'Invalid input: expected string', 'invalid_type');
+  const nameMax = kind === 'services' ? 120 : 150;
+  if (body.name !== undefined && (typeof body.name !== 'string' || body.name.trim().length < 2 || body.name.trim().length > nameMax)) issue('name', `Expected 2 to ${nameMax} characters`, 'too_small');
+  if (body.gstRatePercent !== undefined && !(kind === 'services' ? SERVICE_GSTS : PLAN_GSTS).includes(body.gstRatePercent)) issue('gstRatePercent', 'Invalid GST rate', 'invalid_value');
+  if (kind === 'services') {
+    if (body.basePrice !== undefined && body.basePrice !== null && !validMoney(body.basePrice)) issue('basePrice', 'Invalid amount', 'invalid_type');
+    if (row.pricingModel === 'QUOTE_AFTER_DIAGNOSIS' && body.basePrice != null) issue('basePrice', 'This service is priced after inspection', 'invalid_value');
+    if (row.pricingModel !== 'QUOTE_AFTER_DIAGNOSIS' && body.basePrice === null) issue('basePrice', 'This service needs a price', 'invalid_value');
+  } else if (body.rates !== undefined) {
+    if (!isObj(body.rates)) issue('rates', 'Invalid input: expected object', 'invalid_type');
+    else {
+      for (const [k, v] of Object.entries(body.rates)) {
+        if (!RATE_KEYS.includes(k)) issue(`rates.${k}`, 'Unrecognized key', 'unrecognized_keys');
+        else if (v !== null && !validMoney(v)) issue(`rates.${k}`, 'Invalid amount', 'invalid_type');
+      }
+      const next = { ...Object.fromEntries(RATE_KEYS.map((k) => [k, row.rates[k]?.base ?? null])), ...body.rates };
+      if (row.pricingModel === 'FLAT_PER_UNIT' && next.flat == null) issue('rates.flat', 'A flat plan needs its price', 'invalid_value');
+      if (row.pricingModel === 'TIERED_TONNAGE' && ['splitSmall', 'splitLarge', 'windowSmall', 'windowLarge'].every((k) => next[k] == null)) issue('rates', 'Keep at least one rate', 'invalid_value');
+    }
+  }
+  if (details.length) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details };
+  if (body.expectedUpdatedAt !== stampOf(kind, code)) return { status: 409, code: 'PRICE_CHANGED', message: 'This price was changed by someone else.' };
+  if (body.name !== undefined) row.name = body.name.trim();
+  if (kind === 'services') {
+    const gst = body.gstRatePercent ?? row.price?.gstRatePercent ?? 18;
+    const base = body.basePrice !== undefined ? body.basePrice : (row.price?.base ?? null);
+    row.price = row.pricingModel === 'QUOTE_AFTER_DIAGNOSIS' || base === null ? row.price : breakup(base, gst);
+    if (row.pricingModel === 'QUOTE_AFTER_DIAGNOSIS' && row.price) row.price = { ...row.price, gstRatePercent: gst };
+  } else {
+    const current = pricesView().amcPlans.find((p) => p.code === code);
+    const gst = body.gstRatePercent ?? current.gstRatePercent;
+    const bases = { ...current.rates, ...(body.rates ?? {}) };
+    row.gstRatePercent = gst;
+    for (const k of RATE_KEYS) row.rates[k] = bases[k] == null ? null : breakup(bases[k], gst);
+  }
+  priceStamp.set(`${kind}:${code}`, new Date().toISOString().replace('Z', '000+00:00'));
+  return { data: pricesView()[kind === 'services' ? 'services' : 'amcPlans'].find((x) => x.code === code) };
+}
+
 /**
  * PATCH /catalog-display, like the route's requireEssRole('ESS_ADMIN') (403 first) then
  * validate({ body: catalogDisplayPatchSchema }) (strict; 422 details as "items.N.field") and
@@ -1578,6 +1677,8 @@ function adminRoute(req, res, path, url, body) {
   if (req.method === 'GET' && path === '/product-photos') {
     return ok(res, { photos: [{ publicUrl: 'https://mockmockmockmockmock.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png' }] });
   }
+  const priceChange = pricesRoute(path, req.method, body, actor);
+  if (priceChange) return priceChange.data ? ok(res, priceChange.data) : fail(res, priceChange.status, priceChange.code, priceChange.message, priceChange.details);
   const areaChange = areaWrite(path, req.method, body, actor);
   if (areaChange) return areaChange.data ? ok(res, areaChange.data) : fail(res, areaChange.status, areaChange.code, areaChange.message, areaChange.details);
   const userChange = usersRoute(path, req.method, body, actor);

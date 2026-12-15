@@ -17,6 +17,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { href: '/admin/listings', label: 'Listings', adminOnly: false },
   { href: '/admin/content', label: 'Website text', adminOnly: false },
   { href: '/admin/display', label: 'Services shown', adminOnly: true },
+  { href: '/admin/prices', label: 'Prices', adminOnly: false },
   { href: '/admin/areas', label: 'Pincodes', adminOnly: true },
   { href: '/admin/users', label: 'Users', adminOnly: true },
 ];
