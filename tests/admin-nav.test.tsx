@@ -59,15 +59,16 @@ describe('ADMIN_NAV / visibleNav', () => {
       'Listings',
       'Website text',
       'Services shown',
+      'Prices',
       'Pincodes',
       'Users',
     ]);
-    expect(ADMIN_NAV.filter((i) => i.adminOnly).map((i) => i.label)).toEqual(['Services shown', 'Pincodes', 'Users']);
+    expect(ADMIN_NAV.filter((i) => i.adminOnly).map((i) => i.label)).toEqual(['Services shown', 'Pincodes', 'Users']); // Prices is open to ESS Staff (read-only)
     expect(ADMIN_NAV.every((i) => i.href === '/admin' || i.href.startsWith('/admin/'))).toBe(true);
   });
 
   it('hides the admin-only screens from ESS Staff', () => {
-    expect(visibleNav(['ESS_STAFF']).map((i) => i.label)).toEqual(['Overview', 'AC enquiries', 'Requests', 'Products', 'Sellers', 'Listings', 'Website text']);
+    expect(visibleNav(['ESS_STAFF']).map((i) => i.label)).toEqual(['Overview', 'AC enquiries', 'Requests', 'Products', 'Sellers', 'Listings', 'Website text', 'Prices']);
   });
 
   it('shows everything to an ESS Admin', () => {

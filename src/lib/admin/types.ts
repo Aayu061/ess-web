@@ -189,6 +189,51 @@ export interface AdminCatalogDisplay {
   amcPlans: AdminDisplayPlan[];
 }
 
+/** One service in GET /prices (PYS essAdminService price list). `basePrice`/`total`: null = price after inspection. */
+export interface AdminServicePrice {
+  code: string;
+  name: string;
+  category: string;
+  pricingModel: 'FIXED' | 'FROM' | 'QUOTE_AFTER_DIAGNOSIS' | (string & {});
+  basePrice: number | null;
+  gstRatePercent: number;
+  total: number | null;
+  /** On the public website only when both are true; otherwise the row is shown as "Not on the website". */
+  isPublic: boolean;
+  isActive: boolean;
+  /** Passed back to PYS exactly as received (PATCH expectedUpdatedAt); never through Date. */
+  updatedAt: string;
+}
+
+/** Yearly AMC rates before GST; null = that size is not offered. */
+export interface AdminPlanRates {
+  splitSmall: number | null;
+  splitLarge: number | null;
+  windowSmall: number | null;
+  windowLarge: number | null;
+  flat: number | null;
+}
+
+/** One AMC plan in GET /prices. */
+export interface AdminPlanPrice {
+  code: string;
+  planCode: string;
+  name: string;
+  category: string;
+  pricingModel: 'TIERED_TONNAGE' | 'FLAT_PER_UNIT' | (string & {});
+  rates: AdminPlanRates;
+  gstRatePercent: number;
+  isPublic: boolean;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+/** GET /prices (ESS Staff and ESS Admin). */
+export interface AdminPrices {
+  services: AdminServicePrice[];
+  amcPlans: AdminPlanPrice[];
+}
+
 /** One change in PATCH /catalog-display { items } (PYS catalogDisplayPatchSchema, strict). */
 export interface DisplayPatchItem {
   type: 'SERVICE' | 'AMC';
