@@ -96,6 +96,9 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
   spaceType: 'homes',
   idealFor: null,
   countryOfOrigin: null,
+  manufacturerName: null,
+  manufacturerAddress: null,
+  consumerCare: null,
   isPublished: true,
   displayOrder: 100,
   seller: null,
@@ -103,6 +106,7 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
   ...extra,
 });
 
+const LEGAL = { manufacturerName: 'Daikin Airconditioning India Pvt Ltd', manufacturerAddress: 'Neemrana, Rajasthan 301705', consumerCare: '1800 102 5200' };
 const PHOTOS = ['daikin-ftkm71u.jpg', 'voltas-185v.jpg'];
 const UPLOADED = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-10/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.jpg';
 const UPLOADED_NAME = 'Uploaded photo (2026-12-10)';
@@ -319,7 +323,7 @@ describe('ProductForm (open draft)', () => {
       status: 'DRAFT',
       payload: { price: 44990 },
       before: { price: 45990 },
-      live: { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC', category: 'residential', price: 45990, mrp: 58400, stock: 4, isPublished: true },
+      live: { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC', category: 'residential', price: 45990, mrp: 58400, starRating: '5 Star', ...LEGAL, stock: 4, isPublished: true },
       updatedAt: '2026-12-10T10:15:30.123456+00:00',
       ...over,
     }) as RevisionView;
@@ -391,6 +395,64 @@ describe('ProductForm (open draft)', () => {
       await waitFor(() => expect(asked()).toBe(1));
       expect(saveDraftAction.mock.calls[0][5]).toBe(true);
     });
+  });
+
+  describe('sending for review needs the legal details (same messages as PYS)', () => {
+    const asked = () => saveDraftAction.mock.calls.length;
+    const send = () => fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
+    const withPhoto = (live: Record<string, unknown>) => draft({ payload: { imageUrl: UPLOADED }, live: { ...draft().live, ...live } as never });
+
+    it('shows the 5 messages on their fields before any call; saving a draft still works with all of them empty', async () => {
+      render(<ProductForm mode="draft" revision={withPhoto({ mrp: null, starRating: null, manufacturerName: null, manufacturerAddress: null, consumerCare: null })} />);
+      send();
+      for (const m of ['Enter the MRP', 'Enter the star rating', 'Enter the manufacturer or importer', 'Enter the manufacturer or importer address', 'Enter the consumer care phone or email']) {
+        expect(await screen.findByText(m)).toBeTruthy();
+      }
+      expect(asked()).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+      await waitFor(() => expect(asked()).toBe(1));
+      expect(saveDraftAction.mock.calls[0][5]).toBe(false);
+    });
+
+    it('treats a blank (spaces) value as missing, and MRP 0 as "Enter the MRP"', async () => {
+      render(<ProductForm mode="draft" revision={withPhoto({ manufacturerName: '   ', mrp: 0 })} />);
+      send();
+      expect(await screen.findByText('Enter the manufacturer or importer')).toBeTruthy();
+      expect(screen.getByText('Enter the MRP')).toBeTruthy();
+      expect(asked()).toBe(0);
+    });
+
+    it('an out-of-range MRP gets PYS\'s range message, not "Enter the MRP"', async () => {
+      render(<ProductForm mode="draft" revision={withPhoto({})} />);
+      for (const bad of ['-5', '10000001', 'abc']) {
+        type(/^MRP/, bad);
+        send();
+        expect(await screen.findByText('MRP must be a number from 1 to 1,00,00,000')).toBeTruthy();
+        expect(screen.queryByText('Enter the MRP')).toBeNull();
+      }
+      expect(asked()).toBe(0);
+    });
+
+    it('sends when every required detail is there, and a PYS 422 message is still shown on its field', async () => {
+      saveDraftAction.mockResolvedValueOnce({ fields: { consumerCare: 'Enter the consumer care phone or email' }, revision: { updatedAt: 'NEXT' } });
+      render(<ProductForm mode="draft" revision={withPhoto({})} />);
+      send();
+      await waitFor(() => expect(asked()).toBe(1));
+      expect(await screen.findByText('Enter the consumer care phone or email')).toBeTruthy();
+    });
+  });
+
+  it('has the 3 legal fields with PYS\'s limits, MRP and star rating marked required, and an old product without the keys still opens', () => {
+    const { manufacturerName, manufacturerAddress, consumerCare, ...old } = product();
+    void manufacturerName; void manufacturerAddress; void consumerCare;
+    render(<ProductForm mode="change" product={old as never} />);
+    expect(field('Manufacturer or importer').maxLength).toBe(200);
+    expect(field('Manufacturer or importer address').maxLength).toBe(500);
+    expect(field('Consumer care (phone or email)').maxLength).toBe(300);
+    expect(field('Manufacturer or importer').value).toBe('');
+    for (const l of [/^MRP/, /^Star rating/, 'Manufacturer or importer', 'Manufacturer or importer address', 'Consumer care (phone or email)']) {
+      expect(screen.getByLabelText(l).closest('div')?.textContent).toContain('Needed to send for review');
+    }
   });
 
   it('withdraws the draft', async () => {

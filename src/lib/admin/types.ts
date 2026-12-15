@@ -156,6 +156,9 @@ export interface AdminProduct {
   spaceType: string | null;
   idealFor: string | null;
   countryOfOrigin: string | null;
+  manufacturerName: string | null;
+  manufacturerAddress: string | null;
+  consumerCare: string | null;
   isPublished: boolean;
   displayOrder: number;
   seller: SellerDisclosure | null;

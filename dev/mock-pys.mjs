@@ -130,6 +130,9 @@ const toAdminProduct = (p) => ({
   spaceType: p.spaceType ?? null,
   idealFor: p.idealFor ?? null,
   countryOfOrigin: p.countryOfOrigin ?? null,
+  manufacturerName: p.manufacturerName ?? null,
+  manufacturerAddress: p.manufacturerAddress ?? null,
+  consumerCare: p.consumerCare ?? null,
   isPublished: p.isPublished !== false,
   displayOrder: p.displayOrder ?? 100,
   seller: p.seller ?? null,
@@ -156,6 +159,9 @@ const toPublicProduct = (p) => ({
   spaceType: p.spaceType,
   idealFor: p.idealFor,
   countryOfOrigin: p.countryOfOrigin,
+  manufacturerName: p.manufacturerName,
+  manufacturerAddress: p.manufacturerAddress,
+  consumerCare: p.consumerCare,
   displayOrder: p.displayOrder,
   seller: p.seller,
 });
@@ -553,6 +559,7 @@ function enquiryWrite(path, method, rawBody) {
 const PRODUCT_TEXT = {
   brand: 60, modelNumber: 80, tonnage: 20, starRating: 20, description: 4000, coolingCapacity: 60, powerConsumption: 60,
   refrigerant: 40, noiseLevel: 40, dimensions: 120, warranty: 200, spaceType: 60, idealFor: 120, countryOfOrigin: 80,
+  manufacturerName: 200, manufacturerAddress: 500, consumerCare: 300,
 };
 const PRODUCT_KEYS = ['id', 'name', 'category', ...Object.keys(PRODUCT_TEXT), 'price', 'mrp', 'stock', 'isCustomQuote', 'keyFeatures', 'imageUrl', 'isPublished', 'displayOrder'];
 const slugify = (name) =>
@@ -644,6 +651,7 @@ function checkProduct(body, { patch }) {
 const LISTING_FIELDS = [
   'name', 'category', 'brand', 'modelNumber', 'tonnage', 'starRating', 'price', 'mrp', 'isCustomQuote', 'description', 'coolingCapacity',
   'powerConsumption', 'refrigerant', 'noiseLevel', 'dimensions', 'keyFeatures', 'imageUrl', 'warranty', 'countryOfOrigin', 'spaceType', 'idealFor',
+  'manufacturerName', 'manufacturerAddress', 'consumerCare',
 ];
 const LISTING_CATEGORIES = ['new_ac', 'residential', 'commercial', 'industrial'];
 const PHOTO_BUCKET_PATH = '/storage/v1/object/public/ess-product-photos/';
@@ -671,7 +679,7 @@ function revisionView(r) {
   };
 }
 
-/** listingDraftSchema: strict (only the 21 approval fields), price never null, text kept as typed. */
+/** listingDraftSchema: strict (only the 24 approval fields), price never null, text kept as typed. */
 function checkPayload(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { details: [{ field: 'payload', message: 'Invalid input: expected object', code: 'invalid_type' }] };
   const extra = Object.keys(raw).filter((k) => !LISTING_FIELDS.includes(k));
@@ -686,11 +694,16 @@ const isText = (v) => typeof v === 'string' && v.trim() !== '';
 /** submitIssues: what is still missing before a draft may go for review (judged on the result for a change). */
 function submitIssues(c) {
   const out = [];
-  for (const [f, m] of [['name', 'Enter the product name'], ['brand', 'Enter the brand'], ['modelNumber', 'Enter the model number'], ['warranty', 'Enter the warranty'], ['countryOfOrigin', 'Enter the country of origin']]) {
+  for (const [f, m] of [['name', 'Enter the product name'], ['brand', 'Enter the brand'], ['modelNumber', 'Enter the model number'], ['warranty', 'Enter the warranty'], ['countryOfOrigin', 'Enter the country of origin'],
+    ['starRating', 'Enter the star rating'], ['manufacturerName', 'Enter the manufacturer or importer'],
+    ['manufacturerAddress', 'Enter the manufacturer or importer address'], ['consumerCare', 'Enter the consumer care phone or email']]) {
     if (!isText(c[f])) out.push({ field: f, message: m });
   }
   if (c.isCustomQuote !== true && !(typeof c.price === 'number' && c.price > 0)) out.push({ field: 'price', message: 'Enter a price above 0, or mark the listing as price on request' });
-  if (typeof c.price === 'number' && typeof c.mrp === 'number' && c.price > c.mrp) out.push({ field: 'price', message: 'Selling price cannot be above the MRP' });
+  // Like PYS: no MRP (or 0) is "Enter the MRP"; any other value outside 1 to 1,00,00,000 gets the range sentence.
+  if (c.mrp === undefined || c.mrp === null || c.mrp === 0) out.push({ field: 'mrp', message: 'Enter the MRP' });
+  else if (typeof c.mrp !== 'number' || !Number.isFinite(c.mrp) || c.mrp < 1 || c.mrp > 10_000_000) out.push({ field: 'mrp', message: 'MRP must be a number from 1 to 1,00,00,000' });
+  else if (typeof c.price === 'number' && c.price > c.mrp) out.push({ field: 'price', message: 'Selling price cannot be above the MRP' });
   if (!LISTING_CATEGORIES.includes(c.category)) out.push({ field: 'category', message: 'Choose a category: new AC, residential, commercial or industrial' });
   if (!(isText(c.imageUrl) && c.imageUrl.includes(PHOTO_BUCKET_PATH))) out.push({ field: 'imageUrl', message: 'Use a photo uploaded to the ESS product photos' });
   return out;
