@@ -12,7 +12,7 @@ import {
 import { ProductCard } from '@/components/shop/product-card';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
-import { LISTING_MESSAGES, draftFormValues, listingFormValues, type RevisionView, type SellerOption } from '@/lib/admin/listings';
+import { LISTING_MESSAGES, draftFormValues, listingFormValues, submitMissing, type RevisionView, type SellerOption } from '@/lib/admin/listings';
 import {
   CATEGORY_OPTIONS,
   EMPTY_PRODUCT_FORM,
@@ -56,6 +56,9 @@ const FIELD_ORDER: readonly ProductField[] = [
   'noiseLevel',
   'dimensions',
   'countryOfOrigin',
+  'manufacturerName',
+  'manufacturerAddress',
+  'consumerCare',
   'photo',
 ];
 
@@ -190,16 +193,19 @@ export function ProductForm(props: Props) {
     }
     setSellerError(null);
     const result = toProductInput(fd, 'update');
+    // Sending for review also needs the MRP, star rating and legal details (saving a draft never does).
+    const missing: ProductFieldErrors = thenSubmit ? submitMissing(values) : {};
     if (!result.ok) {
-      setChecked(result.fields);
+      const fields = { ...result.fields, ...missing };
+      setChecked(fields);
       setMessage(PRODUCT_MESSAGES.checkFields);
       setNotice(null);
-      focusFirst(result.fields);
+      focusFirst(fields);
       return;
     }
     // A draft may lack a photo, but PYS only lets an uploaded photo go for review: say so before asking.
-    if (thenSubmit && !isUploadedPhoto(values.photo)) {
-      const fields = { photo: LISTING_MESSAGES.photoForReview };
+    if (thenSubmit && (Object.keys(missing).length > 0 || !isUploadedPhoto(values.photo))) {
+      const fields: ProductFieldErrors = { ...missing, ...(isUploadedPhoto(values.photo) ? {} : { photo: LISTING_MESSAGES.photoForReview }) };
       setChecked(fields);
       setMessage(LISTING_MESSAGES.checkFields);
       setNotice(null);
@@ -314,7 +320,7 @@ export function ProductForm(props: Props) {
             )}
           </Field>
           {text('tonnage', 'Tonnage', { maxLength: TEXT_LIMITS.tonnage, hint: 'e.g. 1.5 TR' })}
-          {text('starRating', 'Star rating', { maxLength: TEXT_LIMITS.starRating, hint: 'e.g. 3 Star' })}
+          {text('starRating', 'Star rating', { maxLength: TEXT_LIMITS.starRating, hint: 'Needed to send for review. e.g. 3 Star' })}
         </Section>
 
         <Section title="Price">
@@ -323,7 +329,7 @@ export function ProductForm(props: Props) {
             tabular: true,
             hint: 'For one AC, GST included, e.g. 45,990. Leave empty for "Price on request".',
           })}
-          {text('mrp', 'MRP', { inputMode: 'decimal', tabular: true, hint: 'Optional. The price cannot be more than the MRP.' })}
+          {text('mrp', 'MRP', { inputMode: 'decimal', tabular: true, hint: 'Needed to send for review. The price cannot be more than the MRP.' })}
         </Section>
 
         <Section title="Description">
@@ -373,6 +379,15 @@ export function ProductForm(props: Props) {
           {text('noiseLevel', 'Noise', { maxLength: TEXT_LIMITS.noiseLevel })}
           {text('dimensions', 'Size', { maxLength: TEXT_LIMITS.dimensions })}
           {text('countryOfOrigin', 'Country of origin', { maxLength: TEXT_LIMITS.countryOfOrigin })}
+          <div className="sm:col-span-2">
+            {text('manufacturerName', 'Manufacturer or importer', { maxLength: TEXT_LIMITS.manufacturerName, hint: 'Needed to send for review. Shown on the product page.' })}
+          </div>
+          <div className="sm:col-span-2">
+            {text('manufacturerAddress', 'Manufacturer or importer address', { maxLength: TEXT_LIMITS.manufacturerAddress, hint: 'Needed to send for review. Shown on the product page.' })}
+          </div>
+          <div className="sm:col-span-2">
+            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can reach the seller for help.' })}
+          </div>
         </Section>
 
         <div className="glass rounded-[24px] p-4 text-ink sm:p-5">

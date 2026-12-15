@@ -51,7 +51,11 @@ import {
   diffPayload,
   draftFormValues,
   listingActions,
+  FIELD_LABELS,
+  LISTING_FIELDS,
+  listingFormValues,
   pysListingFields,
+  submitMissing,
   toListingPayload,
   type RevisionStatus,
   type RevisionView,
@@ -77,6 +81,9 @@ const live = {
   keyFeatures: ['Copper condenser'],
   warranty: '1 year',
   countryOfOrigin: 'India',
+  manufacturerName: 'Daikin India',
+  manufacturerAddress: 'Neemrana, Rajasthan',
+  consumerCare: '1800 102 5200',
   stock: 4,
   isPublished: true,
 };
@@ -154,6 +161,11 @@ describe('changedFields', () => {
     expect(changedFields(null, { name: 'Voltas', brand: null, price: 1000, keyFeatures: [] })).toEqual(['name', 'price']);
   });
 
+  it('lists a changed legal detail with its label, and a payload from old PYS without the keys is fine', () => {
+    expect(changedFields({ manufacturerName: 'A' }, { manufacturerName: 'B', consumerCare: 'x' })).toEqual(['manufacturerName', 'consumerCare']);
+    expect(changedFields({ name: 'A' }, { name: 'A' })).toEqual([]);
+  });
+
   it('keeps a key PYS adds later, so a reviewer never misses it', () => {
     expect(changedFields({}, { name: 'X', futureField: 'y' } as never)).toEqual(['name', 'futureField']);
   });
@@ -190,6 +202,14 @@ describe('ListingReview (F3-18)', () => {
     expect(rows[1].textContent).toContain('Quiet inverter split AC, new model.');
     // The brand is in the payload but did not change: not listed.
     expect(within(table).queryByText('Brand')).toBeNull();
+  });
+
+  it('shows the legal details with their labels, old beside new', () => {
+    render(<ListingReview revision={revision({ payload: { manufacturerName: 'Daikin Air India', consumerCare: null }, before: { manufacturerName: 'Daikin India', consumerCare: '1800 102 5200' } })} roles={['ESS_ADMIN']} />);
+    const rows = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['Manufacturer or importer', 'Consumer care (phone or email)']);
+    expect(rows[0].textContent).toContain('Daikin Air India');
+    expect(rows[1].textContent).toContain('Not set');
   });
 
   it('shows a changed photo as pictures, old beside new, each with its address as text beneath', () => {
@@ -541,10 +561,64 @@ describe('draft helpers', () => {
     expect(diffPayload({ price: 1, mrp: 5, isCustomQuote: false, brand: 'A' }, { price: 2, mrp: 5, isCustomQuote: false, brand: 'A' })).toEqual({ price: 1, mrp: 5, isCustomQuote: false });
   });
 
+  it('has the 24 approval fields: the 3 legal ones with their labels, after the country of origin', () => {
+    expect(LISTING_FIELDS).toHaveLength(24);
+    expect(LISTING_FIELDS.slice(-3)).toEqual(['manufacturerName', 'manufacturerAddress', 'consumerCare']);
+    expect([FIELD_LABELS.manufacturerName, FIELD_LABELS.manufacturerAddress, FIELD_LABELS.consumerCare]).toEqual([
+      'Manufacturer or importer',
+      'Manufacturer or importer address',
+      'Consumer care (phone or email)',
+    ]);
+  });
+
+  it('puts the legal details in the payload (trimmed, empty means null) and reads them back into the form', () => {
+    const f = new FormData();
+    f.set('name', 'Voltas Window AC');
+    f.set('category', 'residential');
+    f.set('manufacturerName', '  Voltas Ltd ');
+    f.set('manufacturerAddress', '');
+    f.set('consumerCare', 'care@voltas.example');
+    const r = toListingPayload(f);
+    expect(r.ok && r.payload).toMatchObject({ manufacturerName: 'Voltas Ltd', manufacturerAddress: null, consumerCare: 'care@voltas.example' });
+    expect(listingFormValues({ manufacturerName: 'A', manufacturerAddress: 'B', consumerCare: 'C' })).toMatchObject({ manufacturerName: 'A', manufacturerAddress: 'B', consumerCare: 'C' });
+    // Old PYS (no keys) or nulls: empty boxes, no crash.
+    expect(listingFormValues({ manufacturerName: null })).toMatchObject({ manufacturerName: '', manufacturerAddress: '', consumerCare: '' });
+  });
+
+  it('refuses a legal detail over PYS\'s limit in the browser', () => {
+    for (const [k, max] of [['manufacturerName', 200], ['manufacturerAddress', 500], ['consumerCare', 300]] as const) {
+      const f = new FormData();
+      f.set('name', 'Voltas Window AC');
+      f.set(k, 'x'.repeat(max));
+      expect(toListingPayload(f).ok).toBe(true);
+      f.set(k, 'x'.repeat(max + 1));
+      expect(toListingPayload(f)).toMatchObject({ ok: false, fields: { [k]: expect.stringContaining(String(max)) } });
+    }
+  });
+
+  it('submitMissing: the five messages, nothing for a complete form, MRP 0 vs out of range', () => {
+    const ok = { mrp: '58,400', starRating: '5 Star', manufacturerName: 'A', manufacturerAddress: 'B', consumerCare: 'C' };
+    expect(submitMissing(ok)).toEqual({});
+    expect(submitMissing({ mrp: '', starRating: ' ', manufacturerName: '', manufacturerAddress: ' ', consumerCare: '' })).toEqual({
+      mrp: 'Enter the MRP',
+      starRating: 'Enter the star rating',
+      manufacturerName: 'Enter the manufacturer or importer',
+      manufacturerAddress: 'Enter the manufacturer or importer address',
+      consumerCare: 'Enter the consumer care phone or email',
+    });
+    expect(submitMissing({ ...ok, mrp: '0' }).mrp).toBe('Enter the MRP');
+    for (const bad of ['-1', '10000001', '1,00,00,001', 'abc']) expect(submitMissing({ ...ok, mrp: bad }).mrp).toBe('MRP must be a number from 1 to 1,00,00,000');
+    expect(submitMissing({ ...ok, mrp: '1,00,00,000' })).toEqual({});
+  });
+
   it('maps PYS issue names (also "payload.x") to form boxes; unknown names stay as sentences', () => {
     expect(pysListingFields({ 'payload.name': 'Too short', isCustomQuote: 'Mark it', seller: 'Not active' })).toEqual({
       fields: { name: 'Too short', price: 'Mark it' },
       other: ['Not active'],
+    });
+    expect(pysListingFields({ manufacturerName: 'a', manufacturerAddress: 'b', consumerCare: 'c' })).toEqual({
+      fields: { manufacturerName: 'a', manufacturerAddress: 'b', consumerCare: 'c' },
+      other: [],
     });
   });
 });

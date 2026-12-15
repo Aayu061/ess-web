@@ -81,9 +81,21 @@ export default async function ProductPage({ params }: Props) {
     ['Refrigerant', p.specs.refrigerant],
     ['Noise', p.specs.noiseLevel],
     ['Size', p.specs.dimensions],
-    ['Country of origin', p.countryOfOrigin],
   ];
   const shownSpecs = specs.filter(([, v]) => v);
+  // Legal Metrology: who made or imported it, where to reach them, and the fixed facts of every AC listing. Old PYS (during a
+  // deploy) sends no such keys: a missing or blank one is a hidden row, never an error.
+  const clean = (v: string | null | undefined) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const info: Array<[string, string | null]> = [
+    ['Manufacturer or importer', clean(p.manufacturerName)],
+    ['Address', clean(p.manufacturerAddress)],
+    ['Consumer care', clean(p.consumerCare)],
+    ['Country of origin', clean(p.countryOfOrigin)],
+    ['Generic name', 'Air conditioner'],
+    ['Net quantity', '1 unit'],
+  ];
+  const shownInfo = info.filter(([, v]) => v);
+  const mrpKnown = typeof p.mrp === 'number' && p.mrp > 0;
   const more = products.filter((x) => x.id !== p.id && kindOf(x.name) === kind).slice(0, 3);
   const tel = basics.identity.phone.replace(/[^+\d]/g, '');
 
@@ -114,14 +126,20 @@ export default async function ProductPage({ params }: Props) {
                     <Star />
                   </span>
                 </p>
-                {saving > 0 && (
-                  <p className="tabular mt-1 text-sm">
-                    <s className="text-muted">MRP {formatInr(p.mrp!)}</s> <span className="font-semibold text-cool">You save {formatInr(saving)}</span>
-                  </p>
-                )}
               </>
             ) : (
               <p className="text-2xl font-extrabold">Price on request</p>
+            )}
+            {mrpKnown && (
+              <p className="tabular mt-1 text-sm">
+                {saving > 0 ? (
+                  <>
+                    <s className="text-muted">MRP {formatInr(p.mrp!)} (incl. of all taxes)</s> <span className="font-semibold text-cool">You save {formatInr(saving)}</span>
+                  </>
+                ) : (
+                  <span className="text-muted">MRP {formatInr(p.mrp!)} (incl. of all taxes)</span>
+                )}
+              </p>
             )}
             <p className={p.inStock ? 'mt-2 text-sm font-semibold text-cool' : 'mt-2 text-sm font-semibold text-heat'}>{p.inStock ? 'In stock' : 'Out of stock: ask us when it is back'}</p>
           </div>
@@ -162,6 +180,17 @@ export default async function ProductPage({ params }: Props) {
               </dl>
             </section>
           )}
+          <section aria-labelledby="product-info" className="glass rounded-3xl p-6 text-ink">
+            <h2 id="product-info" className="text-2xl">Product information</h2>
+            <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+              {shownInfo.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="break-words">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
           {p.description && (
             <section aria-labelledby="about" className="glass rounded-3xl p-6 text-ink">
               <h2 id="about" className="text-2xl">About this AC</h2>

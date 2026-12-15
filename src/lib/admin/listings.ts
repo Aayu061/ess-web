@@ -5,6 +5,7 @@
  * words. Listing text is always shown as plain text, never as markup (Review Focus 5).
  */
 import { formatInr } from '@/lib/format';
+import { parseRupees } from './money';
 import { toProductInput, type ProductField, type ProductFieldErrors, type ProductFormValues } from './product-form';
 import { photoChoiceOf } from '@/lib/product-photo';
 import type { AdminSeller } from './sellers';
@@ -35,6 +36,9 @@ export const LISTING_FIELDS = [
   'countryOfOrigin',
   'spaceType',
   'idealFor',
+  'manufacturerName',
+  'manufacturerAddress',
+  'consumerCare',
 ] as const;
 export type ListingField = (typeof LISTING_FIELDS)[number];
 
@@ -60,6 +64,9 @@ export const FIELD_LABELS: Record<ListingField, string> = {
   countryOfOrigin: 'Country of origin',
   spaceType: 'Space type',
   idealFor: 'Ideal for',
+  manufacturerName: 'Manufacturer or importer',
+  manufacturerAddress: 'Manufacturer or importer address',
+  consumerCare: 'Consumer care (phone or email)',
 };
 
 /** The proposed values: only the fields a draft changes (every given field for a new listing). */
@@ -181,6 +188,33 @@ export function formatValue(key: string, value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value);
 }
 
+/* ------------------------------------------------------------- what sending for review needs */
+
+/** PYS's own sentences for what a listing needs before it goes for review (submitIssues), so the browser says the same. */
+export const SUBMIT_MESSAGES = {
+  mrp: 'Enter the MRP',
+  mrpRange: 'MRP must be a number from 1 to 1,00,00,000',
+  starRating: 'Enter the star rating',
+  manufacturerName: 'Enter the manufacturer or importer',
+  manufacturerAddress: 'Enter the manufacturer or importer address',
+  consumerCare: 'Enter the consumer care phone or email',
+} as const;
+
+/**
+ * What a draft still lacks before it may be sent for review (saving a draft never needs these). MRP:
+ * empty or 0 is "Enter the MRP"; anything else that is not 1 to 1,00,00,000 gets PYS's range sentence.
+ */
+export function submitMissing(v: Pick<ProductFormValues, 'mrp' | 'starRating' | 'manufacturerName' | 'manufacturerAddress' | 'consumerCare'>): ProductFieldErrors {
+  const out: ProductFieldErrors = {};
+  const mrp = (v.mrp ?? '').trim();
+  if (!mrp || Number(mrp.replace(/[₹,\s]|rs\.?|inr|\/-/gi, '')) === 0) out.mrp = SUBMIT_MESSAGES.mrp;
+  else if (parseRupees(mrp) === null) out.mrp = SUBMIT_MESSAGES.mrpRange;
+  for (const k of ['starRating', 'manufacturerName', 'manufacturerAddress', 'consumerCare'] as const) {
+    if (!(v[k] ?? '').trim()) out[k] = SUBMIT_MESSAGES[k];
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------- the draft form */
 
 /** The form's starting values for a listing (live product, or live product with a draft's changes on top). */
@@ -209,6 +243,9 @@ export function listingFormValues(src: Record<string, unknown>): ProductFormValu
     noiseLevel: text('noiseLevel'),
     dimensions: text('dimensions'),
     countryOfOrigin: text('countryOfOrigin'),
+    manufacturerName: text('manufacturerName'),
+    manufacturerAddress: text('manufacturerAddress'),
+    consumerCare: text('consumerCare'),
     photo: photoChoiceOf(typeof src.imageUrl === 'string' ? src.imageUrl : null) ?? '',
     shown: true,
   };
@@ -219,7 +256,7 @@ export function draftFormValues(rev: Pick<RevisionView, 'kind' | 'payload' | 'li
   return listingFormValues({ ...(rev.kind === 'CHANGE' ? (rev.live ?? {}) : {}), ...rev.payload });
 }
 
-/** The form (checked the way PYS checks it) as a draft payload: only the 21 approval fields. */
+/** The form (checked the way PYS checks it) as a draft payload: only the 24 approval fields. */
 export function toListingPayload(fd: FormData): { ok: true; payload: ListingPayload } | { ok: false; fields: ProductFieldErrors } {
   const r = toProductInput(fd, 'update');
   if (!r.ok) return r;
@@ -246,6 +283,9 @@ export function toListingPayload(fd: FormData): { ok: true; payload: ListingPayl
     imageUrl: i.imageUrl,
     warranty: i.warranty,
     countryOfOrigin: i.countryOfOrigin,
+    manufacturerName: i.manufacturerName,
+    manufacturerAddress: i.manufacturerAddress,
+    consumerCare: i.consumerCare,
   };
   return { ok: true, payload };
 }
@@ -285,6 +325,9 @@ const FORM_FIELD: Record<string, ProductField> = {
   imageUrl: 'photo',
   warranty: 'warranty',
   countryOfOrigin: 'countryOfOrigin',
+  manufacturerName: 'manufacturerName',
+  manufacturerAddress: 'manufacturerAddress',
+  consumerCare: 'consumerCare',
 };
 
 /**

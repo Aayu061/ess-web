@@ -44,6 +44,9 @@ export interface ProductFormValues {
   noiseLevel: string;
   dimensions: string;
   countryOfOrigin: string;
+  manufacturerName: string;
+  manufacturerAddress: string;
+  consumerCare: string;
   /** A file in public/images/products, or "" for the drawn AC. */
   photo: string;
   /** "Show on the website" (PYS isPublished). */
@@ -75,6 +78,9 @@ export interface ProductInput {
   noiseLevel: string | null;
   dimensions: string | null;
   countryOfOrigin: string | null;
+  manufacturerName: string | null;
+  manufacturerAddress: string | null;
+  consumerCare: string | null;
   imageUrl: string | null;
   isPublished: boolean;
 }
@@ -97,6 +103,9 @@ export const TEXT_LIMITS = {
   noiseLevel: 40,
   dimensions: 120,
   countryOfOrigin: 80,
+  manufacturerName: 200,
+  manufacturerAddress: 500,
+  consumerCare: 300,
 } as const;
 type TextField = keyof typeof TEXT_LIMITS;
 
@@ -161,6 +170,9 @@ export const EMPTY_PRODUCT_FORM: ProductFormValues = {
   noiseLevel: '',
   dimensions: '',
   countryOfOrigin: '',
+  manufacturerName: '',
+  manufacturerAddress: '',
+  consumerCare: '',
   photo: '',
   shown: true,
 };
@@ -334,6 +346,9 @@ const PYS_FIELD: Record<string, ProductField> = {
   noiseLevel: 'noiseLevel',
   dimensions: 'dimensions',
   countryOfOrigin: 'countryOfOrigin',
+  manufacturerName: 'manufacturerName',
+  manufacturerAddress: 'manufacturerAddress',
+  consumerCare: 'consumerCare',
   imageUrl: 'photo',
   isPublished: 'shown',
 };
@@ -378,6 +393,9 @@ export function formValuesOf(p: AdminProduct): ProductFormValues {
     noiseLevel: text(p.noiseLevel),
     dimensions: text(p.dimensions),
     countryOfOrigin: text(p.countryOfOrigin),
+    manufacturerName: text(p.manufacturerName),
+    manufacturerAddress: text(p.manufacturerAddress),
+    consumerCare: text(p.consumerCare),
     photo: photoChoiceOf(p.imageUrl) ?? '',
     shown: p.isPublished,
   };
@@ -428,6 +446,9 @@ export function previewProduct(v: ProductFormValues, base: AdminProduct | null |
     spaceType: base?.spaceType ?? null,
     idealFor: base?.idealFor ?? null,
     countryOfOrigin: none(v.countryOfOrigin),
+    manufacturerName: none(v.manufacturerName),
+    manufacturerAddress: none(v.manufacturerAddress),
+    consumerCare: none(v.consumerCare),
     displayOrder: Number(v.displayOrder) || base?.displayOrder || 100,
     seller: base?.seller ?? ESS_SELLER,
   };
