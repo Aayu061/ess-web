@@ -58,6 +58,14 @@ describe('ShopBrowser', () => {
     expect(screen.getByRole('button', { name: 'Remove filter: 3 star' })).toBeTruthy();
   });
 
+  it('marks the toolbar and the filter pills as an area the floating buttons keep clear of on phones', () => {
+    search = 'type=window&star=3';
+    render(<ShopBrowser products={all} />);
+    const area = screen.getByRole('button', { name: 'Remove filter: Window' }).closest('[data-float-aside]');
+    expect(area).not.toBeNull();
+    expect(area!.contains(screen.getByLabelText('Sort'))).toBe(true);
+  });
+
   it('says so when nothing matches and offers to clear the filters', () => {
     search = 'type=cassette&brand=Voltas';
     render(<ShopBrowser products={all} />);

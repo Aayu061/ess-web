@@ -180,6 +180,9 @@ export function ShopBrowser({ products }: { products: Product[] }) {
       <aside className="max-lg:hidden lg:sticky lg:top-28">{panel}</aside>
 
       <div>
+        {/* data-float-aside: on phones the floating Book / WhatsApp / Call buttons step aside while the toolbar and the
+            filter chips are on screen, so they never sit on the Seller or Sort select or a chip's remove button. */}
+        <div data-float-aside>
         <div className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-ink">
           <p className="tabular font-semibold" aria-live="polite">
             {shown.length} {shown.length === 1 ? 'AC' : 'ACs'}
@@ -190,14 +193,14 @@ export function ShopBrowser({ products }: { products: Product[] }) {
             </button>
             {sellers.length > 1 && (
               <>
-                <label htmlFor="shop-seller" className="text-sm text-muted max-sm:sr-only">
+                <label htmlFor="shop-seller" className="text-sm text-muted max-sm:order-last max-sm:sr-only">
                   Seller
                 </label>
                 <select
                   id="shop-seller"
                   value={filters.seller ?? ''}
                   onChange={(e) => set('seller', e.target.value || null)}
-                  className="min-h-11 w-full min-w-0 max-w-full rounded-full border border-line bg-surface/70 px-3 text-sm font-semibold text-ink sm:w-auto sm:max-w-[16rem]"
+                  className="min-h-11 w-full min-w-0 max-w-full rounded-full border border-line bg-surface/70 px-3 text-sm font-semibold text-ink max-sm:order-last sm:w-auto sm:max-w-[16rem]"
                 >
                   <option value="">All sellers</option>
                   {sellers.map((o) => (
@@ -240,6 +243,7 @@ export function ShopBrowser({ products }: { products: Product[] }) {
             ))}
           </ul>
         )}
+        </div>
 
         {sheet && (
           <div role="dialog" aria-modal="true" aria-label="Filters" className="fixed inset-0 z-[60] flex items-end bg-black/40 lg:hidden" onClick={() => setSheet(false)}>
