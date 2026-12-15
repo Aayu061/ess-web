@@ -175,6 +175,39 @@ const toPublicProduct = (p) => ({
 const productList = (Array.isArray(products) ? products : products.products).map(toAdminProduct);
 const productById = (id) => productList.find((p) => p.id === id);
 const FIRST_PARTY_SELLER = productList.find((p) => p.seller?.isFirstParty)?.seller ?? null;
+// Launch check X-03 (S14 Task 13): MOCK_BULK_PRODUCTS=200 adds that many published products spread over ESS and nine
+// made-up outside sellers, the way PYS lists them with the marketplace switch on, so the shop list can be timed with
+// 200 products / 10 sellers. Off unless set.
+const BULK_PRODUCTS = Number(process.env.MOCK_BULK_PRODUCTS || 0);
+if (BULK_PRODUCTS > 0 && productList.length > 0) {
+  const outside = Array.from({ length: 9 }, (_, k) => ({
+    code: `SLR-BULK${k + 1}`,
+    name: `Bulk Dealer ${k + 1}`,
+    legalName: `Bulk Dealer ${k + 1} Private Limited`,
+    gstin: `27AAAAB${String(1000 + k)}C1Z${k + 1}`,
+    address: `Shop ${k + 1}, Test Market, Mumbai, Maharashtra`,
+    phone: `+91 90000000${String(k + 10)}`,
+    email: null,
+    grievanceOfficer: { name: `Officer ${k + 1}`, email: null, phone: `+91 90000000${String(k + 10)}` },
+    returnPolicy: 'Returns within 7 days if unopened.',
+    isFirstParty: false,
+  }));
+  // A long trade name (375 px check) and no return policy (default returns wording) on the second one (its first AC, bulk-002, is the out-of-stock one).
+  Object.assign(outside[1], { name: 'Shree Ganesh Refrigeration and Air Conditioning Traders', returnPolicy: null });
+  const templates = productList.filter((p) => p.isPublished);
+  for (let i = 0; i < BULK_PRODUCTS; i += 1) {
+    const base = templates[i % templates.length];
+    productList.push({
+      ...base,
+      id: `bulk-${String(i + 1).padStart(3, '0')}`,
+      name: `${base.name} (bulk ${i + 1})`,
+      displayOrder: 1000 + i,
+      seller: i % 10 === 0 ? FIRST_PARTY_SELLER : outside[i % 9],
+      // One outside AC out of stock, to see the stock wording on an outside seller's page.
+      ...(i === 1 ? { stock: 0, inStock: false } : {}),
+    });
+  }
+}
 /** Like PYS listProducts: by display order, then name. */
 const sortedProducts = () => [...productList].sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name));
 const shopProducts = () => sortedProducts().filter((p) => p.isPublished).map(toPublicProduct);
@@ -393,6 +426,11 @@ mpIntake(47, 120, { name: 'Meera Kapoor', phone: '9769012345', email: null }, { 
 ]);
 mpIntake(48, 40, { name: 'Old PYS Customer', phone: '9811100999', email: null }, { area: 'Sion', pincode: '400022' }, null, [
   { id: 'mp-line-8', sellerId: ESS_SELLER_ID, legacy: true, status: 'QUOTE_PENDING', productId: P3 },
+]);
+// Launch check F6-12: one approved enquiry with an ESS line and an outside seller's line, nothing handed over yet.
+mpIntake(49, 2, { name: 'Rohit Mixed', phone: '9820012345', email: null }, { area: 'Chembur', pincode: '400071' }, 'Two ACs, one from each seller.', [
+  { id: 'mp-line-9a', sellerId: ESS_SELLER_ID, status: 'QUOTE_PENDING', productId: P2 },
+  { id: 'mp-line-9b', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, due: due('2026-12-15T13:00:00+05:30', '2026-12-17T13:00:00+05:30', '2026-12-18T13:00:00+05:30', 'ON_TIME') },
 ]);
 
 const allEnquiryLines = () => [...intakes, ...mpIntakes].filter((it) => it.status === 'APPROVED').flatMap((it) => it.items.filter((l) => l.type === 'PRODUCT').map((l) => ({ it, line: l })));
@@ -1386,6 +1424,30 @@ function sellerView(r) {
 }
 const issues = (list) => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: list.map(([field, message, code = 'custom']) => ({ field, message, code })) });
 
+/**
+ * Like PYS GET/POST /sellers/from-request/:intakeId (ESS Admin only): the same checks in the same order (uuid → 404 →
+ * not a dealer request → status not PENDING_REVIEW/APPROVED → already converted); GET returns only the contact and the
+ * typed message; POST creates a PENDING_REVIEW seller like POST /sellers and records which request it came from.
+ */
+function sellerFromRequestRoute(path, method, rawBody, actor) {
+  const m = /^\/sellers\/from-request\/([^/]+)$/.exec(path);
+  if (!m || (method !== 'GET' && method !== 'POST')) return null;
+  if (!actor.roles.includes('ESS_ADMIN')) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can add a seller from a request.' };
+  const intakeId = decodeURIComponent(m[1]);
+  if (!UUID_RE.test(intakeId)) return issues([['intakeId', 'Invalid UUID', 'invalid_format']]);
+  const it = intakes.find((x) => x.id === intakeId);
+  if (!it) return { status: 404, code: 'NOT_FOUND', message: 'Request not found' };
+  if (it.kind !== 'SELLER_INTEREST') return { status: 409, code: 'CONFLICT', message: 'Only a dealer request can become a seller' };
+  if (!['PENDING_REVIEW', 'APPROVED'].includes(it.status)) return { status: 409, code: 'CONFLICT', message: 'This request can no longer become a seller' };
+  if (sellerRows.some((r) => r.createdFromIntakeId === intakeId)) return { status: 409, code: 'INTAKE_ALREADY_CONVERTED', message: 'A seller was already created from this request' };
+  if (method === 'GET') {
+    return { data: { intakeId: it.id, intakeNumber: it.intakeNumber, status: it.status, contact: { name: it.contact.name, phone: it.contact.phone, email: it.contact.email ?? null }, message: it.request.message ?? null } };
+  }
+  const created = sellersRoute('/sellers', 'POST', rawBody, actor);
+  if (created?.status === 201) sellerRows.find((r) => r.id === created.data.id).createdFromIntakeId = intakeId;
+  return created;
+}
+
 function sellersRoute(path, method, rawBody, actor) {
   const m = /^\/sellers(?:\/([^/]+)(?:\/(verification|status))?)?$/.exec(path);
   if (!m) return null;
@@ -1511,11 +1573,16 @@ function adminRoute(req, res, path, url, body) {
     return r.data ? ok(res, r.data) : fail(res, r.status, r.code, r.message, r.details);
   }
   if (req.method === 'GET' && path === '/service-areas') return ok(res, { areas: listAreas() });
+  // One photo "uploaded earlier", so a listing can be sent for review here (uploading itself needs real storage, and
+  // the made-up project address below does not load as a picture).
+  if (req.method === 'GET' && path === '/product-photos') {
+    return ok(res, { photos: [{ publicUrl: 'https://mockmockmockmockmock.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png' }] });
+  }
   const areaChange = areaWrite(path, req.method, body, actor);
   if (areaChange) return areaChange.data ? ok(res, areaChange.data) : fail(res, areaChange.status, areaChange.code, areaChange.message, areaChange.details);
   const userChange = usersRoute(path, req.method, body, actor);
   if (userChange) return userChange.data ? ok(res, userChange.data, userChange.status) : fail(res, userChange.status, userChange.code, userChange.message, userChange.details);
-  const sellerChange = sellersRoute(path, req.method, body, actor);
+  const sellerChange = sellerFromRequestRoute(path, req.method, body, actor) ?? sellersRoute(path, req.method, body, actor);
   if (sellerChange) return sellerChange.data ? ok(res, sellerChange.data, sellerChange.status) : fail(res, sellerChange.status, sellerChange.code, sellerChange.message, sellerChange.details);
   const listingChange = listingsRoute(path, req.method, body, actor, url);
   if (listingChange) {
@@ -1584,6 +1651,12 @@ http
         }
         seq += 1;
         const trackingCode = input.kind === 'PRODUCT_ENQUIRY' ? 'ESS-ENQR-DEV3' : 'ESS-LOCL-DEV2';
+        // A dealer or contact request lands in the admin inbox like on PYS (so "Sell on ESS" → inbox → seller can be
+        // checked end to end). Requests with lines keep the sample data only.
+        if (input.kind === 'SELLER_INTEREST' || input.kind === 'CONTACT') {
+          const row = intake(100 + seq, { kind: input.kind, status: 'PENDING_REVIEW', contact: { name: input.contact?.name, phone: input.contact?.phone, email: input.contact?.email ?? null }, message: input.request?.message ?? null, hoursAgo: 0 });
+          intakes.unshift({ ...row, id: randomUUID(), intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, externalReferenceId: input.externalReferenceId ?? row.externalReferenceId });
+        }
         const answer = { intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, status: 'PENDING_REVIEW' };
         if (clientRequestId) sentByClientId.set(clientRequestId, { fingerprint, answer });
         return ok(res, answer, 201);

@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 
 const { ShopBrowser } = await import('@/components/shop/shop-browser');
 const { ProductCard } = await import('@/components/shop/product-card');
-const { SellerDisclosure } = await import('@/components/shop/seller-disclosure');
+const { SellerDisclosure, stockText } = await import('@/components/shop/seller-disclosure');
 const { sellerOptions, filterBySeller } = await import('@/lib/shop/seller-filter');
 
 const fixture = ((products as { products?: Product[] }).products ?? (products as unknown as Product[])) as Product[];
@@ -134,7 +134,22 @@ describe('F4-03 seller disclosure', () => {
   it('leaves out grievance officer and returns when missing, with the default returns line', () => {
     render(<SellerDisclosure seller={{ ...OUT, grievanceOfficer: { name: null, email: null, phone: null }, returnPolicy: null }} />);
     expect(screen.queryByText('Grievance officer')).toBeNull();
-    expect(screen.getByText(/Returns: ask us before you buy/)).toBeTruthy();
+    // M7 (launch wording pass): an outside seller's returns are the seller's, so the default never says "ask us".
+    expect(screen.getByText('Returns: ask the seller before you buy; we can help you reach them.')).toBeTruthy();
+    expect(screen.queryByText(/ask us/i)).toBeNull();
+  });
+});
+
+describe('M7 stock wording', () => {
+  it("an outside seller's AC that is out of stock: we check with the seller, never 'ask us when it is back'", () => {
+    expect(stockText(false, OUT)).toBe('Out of stock: ask us and we will check with the seller');
+    expect(stockText(true, OUT)).toBe('In stock');
+  });
+
+  it("ESS's own AC keeps its wording", () => {
+    const ess = { ...OUT, isFirstParty: true };
+    expect(stockText(false, ess)).toBe('Out of stock: ask us when it is back');
+    expect(stockText(true, ess)).toBe('In stock');
   });
 });
 

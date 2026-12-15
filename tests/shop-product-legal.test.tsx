@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND
 vi.mock('@/components/basket/add-to-request', () => ({ AddToEnquiry: () => null }));
 vi.mock('@/components/shop/product-art', () => ({ ProductArt: () => null }));
 vi.mock('@/components/shop/product-card', () => ({ ProductCard: () => null }));
-vi.mock('@/components/shop/seller-disclosure', () => ({ SellerDisclosure: () => null }));
+vi.mock('@/components/shop/seller-disclosure', async (orig) => ({ ...(await orig<typeof import('@/components/shop/seller-disclosure')>()), SellerDisclosure: () => null }));
 vi.mock('@/components/site/json-ld', () => ({ JsonLd: () => null }));
 vi.mock('@/components/site/page-banner', () => ({ PageBanner: () => null }));
 vi.mock('@/lib/env', () => ({ serverEnv: () => ({ SITE_URL: 'https://ess.example' }) }));
