@@ -74,6 +74,19 @@ describe('BookFlow', () => {
     expect(replace).toHaveBeenCalledWith('/enquiry?product=nlbvy46fALr4txUIZfqr', { scroll: false });
   });
 
+  it('blocks a split-only AMC plan chosen for a window AC until the AC type is changed', () => {
+    saveBasket([{ type: 'AMC', ref: 'SAMC-1', name: 'Semi-Comprehensive AMC (Non-Inverter Split)' }]);
+    flow();
+    const name = 'Semi-Comprehensive AMC (Non-Inverter Split)';
+    act(() => fireEvent.change(screen.getByRole('combobox', { name: `AC type for ${name}` }), { target: { value: 'WINDOW' } }));
+    expect(screen.getByText(/This plan is not for this AC type/)).toBeTruthy();
+    expect(screen.getByText(/1 AMC plan is not for the AC type chosen/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => fireEvent.change(screen.getByRole('combobox', { name: `AC type for ${name}` }), { target: { value: 'SPLIT' } }));
+    expect(screen.queryByText(/This plan is not for this AC type/)).toBeNull();
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('blocks things that are no longer offered until they are removed', () => {
     saveBasket([
       { type: 'SERVICE', ref: 'SVC-NOPE', name: 'Old service' },

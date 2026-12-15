@@ -17,6 +17,8 @@ export type PricedLine =
       label: string;
       /** AC list could not be loaded, so this AC was not checked. */
       unchecked?: boolean;
+      /** An AMC plan chosen for an AC type it does not cover (e.g. a split-only plan for a window AC). */
+      notForAc?: boolean;
     }
   | { line: BasketLine; status: 'unavailable' };
 
@@ -56,6 +58,15 @@ export function amcPrice(plan: CatalogAmcPlan, ac?: LineAc): PriceBreakup | null
   return null;
 }
 
+/**
+ * True when the customer picked an AC type this AMC plan does not cover (e.g. Window on a split-only plan, or a
+ * cassette AC). "Not sure", no type yet and flat "any AC" plans are never flagged.
+ */
+export function amcNotForAc(plan: CatalogAmcPlan, ac?: LineAc): boolean {
+  if (plan.rates.flat || !ac?.type || ac.type === 'UNKNOWN') return false;
+  return plan.appliesToAcTypes.length > 0 && !plan.appliesToAcTypes.includes(ac.type);
+}
+
 export function priceLine(
   line: BasketLine,
   catalog: Pick<Catalog, 'services' | 'amcPlans'>,
@@ -72,6 +83,7 @@ export function priceLine(
     const want = line.ref.toUpperCase();
     const plan = catalog.amcPlans.find((p) => p.code.toUpperCase() === want || p.planCode.toUpperCase() === want);
     if (!plan) return { line, status: 'unavailable' };
+    if (amcNotForAc(plan, line.ac)) return { line, status: 'ok', unit: null, breakup: null, label: plan.name, notForAc: true };
     const b = amcPrice(plan, line.ac);
     return { line, status: 'ok', unit: b?.total ?? null, breakup: b, label: plan.name };
   }
@@ -92,6 +104,8 @@ export interface BasketTotals {
   gstByRate: Array<{ rate: number; gst: number }>;
   hasUnpriced: boolean;
   unpricedCount: number;
+  /** AMC plans chosen for an AC type they do not cover: the customer must change them to continue. */
+  notForAcCount: number;
   unavailable: number;
 }
 
@@ -103,9 +117,11 @@ export function basketTotals(lines: PricedLine[]): BasketTotals {
   let gst = 0;
   let unpricedCount = 0;
   let unavailable = 0;
+  let notForAcCount = 0;
   const byRate = new Map<number, number>();
   for (const l of lines) {
     if (l.status === 'unavailable') unavailable++;
+    else if (l.notForAc) notForAcCount++;
     else if (l.unit === null) unpricedCount++;
     else {
       const q = l.line.quantity;
@@ -128,6 +144,7 @@ export function basketTotals(lines: PricedLine[]): BasketTotals {
       .map(([rate, g]) => ({ rate, gst: r2(g) })),
     hasUnpriced: unpricedCount > 0,
     unpricedCount,
+    notForAcCount,
     unavailable,
   };
 }
