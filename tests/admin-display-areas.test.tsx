@@ -225,9 +225,10 @@ describe('saveDisplay', () => {
 describe('DisplayEditor', () => {
   const patchCalls = () => adminRequest.mock.calls.filter(([m]) => m === 'PATCH');
 
-  it('lists services and AMC plans in two groups, with the note "Prices are set in PYS."', () => {
+  it('lists services and AMC plans in two groups, with a note linking to the Prices page', () => {
     render(<DisplayEditor display={DISPLAY} />);
-    expect(screen.getByText('Prices are set in PYS.')).toBeTruthy();
+    expect(screen.queryByText('Prices are set in PYS.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Prices' }).getAttribute('href')).toBe('/admin/prices');
     const services = screen.getByRole('region', { name: 'Services' });
     const plans = screen.getByRole('region', { name: 'AMC plans' });
     expect(within(services).getByText('Jet wash')).toBeTruthy();

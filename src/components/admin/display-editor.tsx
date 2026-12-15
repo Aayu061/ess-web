@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { saveDisplay, type DisplayActionState } from '@/app/admin/actions/display';
@@ -229,7 +230,13 @@ export function DisplayEditor({ display }: { display: AdminCatalogDisplay }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="glass rounded-[24px] px-4 py-3 font-semibold text-ink sm:px-5">Prices are set in PYS.</p>
+      <p className="glass rounded-[24px] px-4 py-3 font-semibold text-ink sm:px-5">
+        Prices and GST are changed on the{' '}
+        <Link href="/admin/prices" className="text-cool underline">
+          Prices
+        </Link>{' '}
+        page.
+      </p>
       <p className="sr-only" role="status">
         {moved}
       </p>

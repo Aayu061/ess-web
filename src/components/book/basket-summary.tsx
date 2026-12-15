@@ -38,6 +38,11 @@ export function BasketSummary({ priced, compact = false }: { priced: PricedLine[
           <Star />
         </p>
       )}
+      {t.notForAcCount > 0 && (
+        <p className="mt-2 text-sm font-semibold text-heat">
+          {t.notForAcCount === 1 ? '1 AMC plan is' : `${t.notForAcCount} AMC plans are`} not for the AC type chosen. Change it to continue.
+        </p>
+      )}
       {t.unavailable > 0 && <p className="mt-2 text-sm font-semibold text-heat">Remove items that are no longer available to continue.</p>}
       <p className="mt-2 text-sm text-muted">You pay after the work is done.</p>
     </section>

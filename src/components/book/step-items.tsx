@@ -75,6 +75,10 @@ export function StepItems({
                   <p className="font-bold">{name}</p>
                   {p.status === 'unavailable' ? (
                     <p className="mt-1 text-sm font-semibold text-heat">No longer available</p>
+                  ) : p.notForAc ? (
+                    <p className="mt-1 text-sm font-semibold text-heat">
+                      This plan is not for this AC type. Change the AC type, or remove it and choose another plan.
+                    </p>
                   ) : p.unchecked ? (
                     <p className="mt-1 text-sm text-muted">Couldn&apos;t check this AC right now; we&apos;ll confirm it when we call.</p>
                   ) : (

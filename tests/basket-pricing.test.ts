@@ -30,6 +30,33 @@ describe('priceLine (same rules as PYS basketPricing)', () => {
     expect(unit(line('AMC', 'JKT-2'))).toBe(plan('JKT-2').rates.flat!.total);
   });
 
+  it('marks an AMC plan chosen for an AC type it does not cover as "not for this AC"', () => {
+    const notFor = (l: BasketLine) => {
+      const p = price(l);
+      if (p.status !== 'ok') throw new Error('expected ok');
+      return p.notForAc === true;
+    };
+    // Split-only plans: a window or cassette AC is not covered.
+    expect(notFor(line('AMC', 'SAMC-1', { type: 'WINDOW', tonnage: 1 }))).toBe(true);
+    expect(notFor(line('AMC', 'SAMC-2', { type: 'CASSETTE' }))).toBe(true);
+    // Window-only plan: a split AC is not covered.
+    expect(notFor(line('AMC', 'SAMC-3', { type: 'SPLIT', tonnage: 1.5 }))).toBe(true);
+    expect(notFor(line('AMC', 'ORD-4', { type: 'CASSETTE', tonnage: 1.5 }))).toBe(true);
+    // Covered type, "Not sure", no type yet, an out-of-range size, or a flat "any AC" plan: not flagged.
+    expect(notFor(line('AMC', 'SAMC-1', { type: 'SPLIT', tonnage: 1 }))).toBe(false);
+    expect(notFor(line('AMC', 'SAMC-1', { type: 'SPLIT', tonnage: 2.5 }))).toBe(false);
+    expect(notFor(line('AMC', 'SAMC-1', { type: 'UNKNOWN' }))).toBe(false);
+    expect(notFor(line('AMC', 'SAMC-1'))).toBe(false);
+    expect(notFor(line('AMC', 'JKT-2', { type: 'WINDOW', tonnage: 1 }))).toBe(false);
+    expect(notFor(line('SERVICE', 'SVC-JET-WASH', { type: 'CASSETTE', tonnage: 1 }))).toBe(false);
+  });
+
+  it('counts plans that are not for the chosen AC apart from items priced after inspection', () => {
+    const t = basketTotals([price(line('AMC', 'SAMC-1', { type: 'WINDOW', tonnage: 1 })), price(line('SERVICE', 'SVC-PCB'))]);
+    expect(t.notForAcCount).toBe(1);
+    expect(t.unpricedCount).toBe(1);
+  });
+
   it('prices products at their listed price', () => {
     expect(unit(line('PRODUCT', 'nlbvy46fALr4txUIZfqr'))).toBe(33990);
   });

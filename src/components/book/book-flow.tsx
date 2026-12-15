@@ -126,7 +126,8 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
   }, [query, catalog, has, add, router, pathname]);
 
   const priced = useMemo(() => basket.lines.map((l) => priceLine(l, catalog, [])), [basket, catalog]);
-  const unavailable = priced.some((p) => p.status === 'unavailable');
+  // A line that is no longer offered, or an AMC plan chosen for an AC type it does not cover, stops the request.
+  const unavailable = priced.some((p) => p.status === 'unavailable' || (p.status === 'ok' && p.notForAc === true));
   const errors = { ...submit.fields, ...localErrors };
 
   // Errors: focus the first highlighted field on the step being shown.
