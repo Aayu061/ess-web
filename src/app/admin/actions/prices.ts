@@ -75,11 +75,11 @@ async function save<Row>(
 }
 
 /** "Save" on a service row. */
-export function saveServicePrice(code: string, input: unknown): Promise<PriceActionState<AdminServicePrice>> {
+export async function saveServicePrice(code: string, input: unknown): Promise<PriceActionState<AdminServicePrice>> {
   return save<AdminServicePrice>('services', code, input, checkServicePrice, PRICE_MESSAGES.serviceName);
 }
 
 /** "Save" on an AMC plan card. */
-export function savePlanPrice(code: string, input: unknown): Promise<PriceActionState<AdminPlanPrice>> {
+export async function savePlanPrice(code: string, input: unknown): Promise<PriceActionState<AdminPlanPrice>> {
   return save<AdminPlanPrice>('amc', code, input, checkPlanPrice, PRICE_MESSAGES.planName);
 }

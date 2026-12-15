@@ -430,7 +430,9 @@ describe('PriceEditor', () => {
     expect(updateTag).toHaveBeenCalledWith('catalog');
 
     adminRequest.mockResolvedValueOnce(saved);
-    fireEvent.click(g.getByRole('button', { name: 'Save' }));
+    // The row leaves its "saving" state just after the status line appears: wait for the Save button to be back.
+    const again = await waitFor(() => g.getByRole('button', { name: 'Save' }));
+    fireEvent.click(again);
     await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(2));
     expect((adminRequest.mock.calls[1][2] as { expectedUpdatedAt: string }).expectedUpdatedAt).toBe('2026-12-15T10:00:00.999999+00:00');
   });
