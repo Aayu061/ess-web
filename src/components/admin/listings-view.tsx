@@ -34,13 +34,30 @@ const titleOf = (rev: RevisionView): string => {
   return typeof current === 'string' && current.trim() ? current : rev.productId;
 };
 
-/** The Listings list below its heading: Waiting for review / Drafts / Rejected, kept in the address (?tab=). */
+/** ?page= as PYS counts it (0 = newest); anything that is not a whole number from 0 up is the first page. */
+const pageOf = (raw: string | string[] | undefined): number => {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return v !== undefined && /^\d{1,6}$/.test(v) ? Number(v) : 0;
+};
+
+/**
+ * The Listings list below its heading: Waiting for review / Drafts / Rejected, kept in the address (?tab=). PYS sends
+ * 100 per page, newest first; Newer / Older move between pages (?page=), so nothing is ever cut off.
+ */
 export async function ListingsScreen({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const tab = listingTab((await searchParams).tab);
+  const params = await searchParams;
+  const tab = listingTab(params.tab);
+  const page = pageOf(params.page);
   const status = LISTING_TABS.find((t) => t.key === tab)!.status;
-  const result = await loadAdmin(adminRequest<{ revisions: RevisionView[] }>('GET', `/listings?status=${status}`), `${LIST}?tab=${tab}`);
-  if (!result.ok) return <PysUnreachable retryHref={`${LIST}?tab=${tab}`} />;
+  const tabHref = tab === 'review' ? LIST : `${LIST}?tab=${tab}`;
+  const pageHref = (n: number) => (n === 0 ? tabHref : `${tabHref}${tab === 'review' ? '?' : '&'}page=${n}`);
+  const result = await loadAdmin(
+    adminRequest<{ revisions: RevisionView[]; hasMore?: boolean }>('GET', `/listings?status=${status}${page > 0 ? `&page=${page}` : ''}`),
+    pageHref(page),
+  );
+  if (!result.ok) return <PysUnreachable retryHref={pageHref(page)} />;
   const revisions = result.data.revisions;
+  const hasMore = result.data.hasMore === true;
   return (
     <div className="flex flex-col gap-5">
       <StatusTabs
@@ -69,6 +86,25 @@ export async function ListingsScreen({ searchParams }: { searchParams: Promise<S
             </li>
           ))}
         </ul>
+      )}
+      {(page > 0 || hasMore) && (
+        <nav aria-label="Listing pages" className="flex flex-wrap items-center justify-between gap-3 text-ink">
+          {page > 0 ? (
+            <Link href={pageHref(page - 1)} className={linkStyles}>
+              Newer
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-sm text-muted">Page {page + 1}</span>
+          {hasMore ? (
+            <Link href={pageHref(page + 1)} className={linkStyles}>
+              Older
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
       )}
     </div>
   );
