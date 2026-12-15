@@ -62,6 +62,7 @@ const content = {
 // admin area changes what GET /content (the public site) answers. legal.* is not seeded, like PYS:
 // the site shows its built-in wording until a legal text is saved and published.
 const clone = (v) => (v === null || v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const sentByClientId = new Map();
 const contentBlocks = new Map(
   Object.entries(content).map(([key, s]) => [
     key,
@@ -69,7 +70,13 @@ const contentBlocks = new Map(
   ]),
 );
 /** The public read (essSite.service getContent): published text only. */
-const publicContent = (keys) =>
+// S14 R1: like PYS getContent, the code-defined block marketplace.handover (what sellers are told) is always served.
+const HANDOVER_BLOCK = { version: 1, body: { includeEmail: false, fields: ['name', 'phone', 'area', 'city', 'pincode', 'message', 'intakeNumber', 'lines'] }, publishedAt: null };
+const publicContent = (keys) => ({
+  ...(keys.includes('marketplace.handover') ? { 'marketplace.handover': HANDOVER_BLOCK } : {}),
+  ...publicContentFromStore(keys.filter((k) => k !== 'marketplace.handover')),
+});
+const publicContentFromStore = (keys) =>
   Object.fromEntries(
     keys
       .map((k) => [k, contentBlocks.get(k)])
@@ -1566,9 +1573,20 @@ http
           return [];
         });
         if (details.length) return fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', details);
+        // Like PYS (S14 R1): the same clientRequestId with the same content answers 200 with the first answer; with
+        // other content it is refused 409 REQUEST_ALREADY_SENT, with no enquiry data.
+        const { clientRequestId } = input;
+        const fingerprint = JSON.stringify({ ...input, clientRequestId: undefined, externalReferenceId: undefined, consent: undefined, meta: undefined });
+        const seen = clientRequestId ? sentByClientId.get(clientRequestId) : undefined;
+        if (seen) {
+          if (seen.fingerprint === fingerprint) return ok(res, seen.answer, 200);
+          return fail(res, 409, 'REQUEST_ALREADY_SENT', 'This form was already sent. Please reload the page and try again.');
+        }
         seq += 1;
         const trackingCode = input.kind === 'PRODUCT_ENQUIRY' ? 'ESS-ENQR-DEV3' : 'ESS-LOCL-DEV2';
-        return ok(res, { intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, status: 'PENDING_REVIEW' }, 201);
+        const answer = { intakeNumber: `WEB-2026-LOCAL${seq}`, trackingCode, status: 'PENDING_REVIEW' };
+        if (clientRequestId) sentByClientId.set(clientRequestId, { fingerprint, answer });
+        return ok(res, answer, 201);
       }
       if (req.method === 'POST' && path === '/track') {
         // Test values: ESS-LOCL-DEV2 + 9876543210 finds the sample; 9999999999 is locked out.

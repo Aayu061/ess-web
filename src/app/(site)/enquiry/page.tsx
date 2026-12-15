@@ -6,7 +6,8 @@ import { Container } from '@/components/site/container';
 import { EnquiryFlow } from '@/components/enquiry/enquiry-flow';
 import { Skeleton } from '@/components/ui/skeleton';
 import { redirect } from 'next/navigation';
-import { FALLBACK_HERO, FALLBACK_IDENTITY, getProducts, getSiteBasics } from '@/lib/data';
+import { FALLBACK_HERO, FALLBACK_IDENTITY, getContentBlocks, getProducts, getSiteBasics } from '@/lib/data';
+import { HANDOVER_BLOCK_KEY, handoverIncludesEmail } from '@/lib/handover';
 import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = {
@@ -19,11 +20,13 @@ export const metadata: Metadata = {
 export default async function EnquiryPage() {
   // Closed shop: the AC enquiry list has nothing to list (next.config.ts redirects first; this is the second line).
   if (!SHOP_OPEN) redirect('/shop');
-  const [products, basics] = await Promise.all([
+  const [products, basics, handover] = await Promise.all([
     getProducts()
       .then((list) => ({ list, known: true }))
       .catch(() => ({ list: [], known: false })),
     getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO })),
+    // What the sellers are told comes from PYS; if it cannot be read, the consent names the email as shared.
+    getContentBlocks([HANDOVER_BLOCK_KEY]).then((b) => b[HANDOVER_BLOCK_KEY]).catch(() => undefined),
   ]);
   return (
     <>
@@ -34,7 +37,7 @@ export default async function EnquiryPage() {
       />
       <Container className="max-w-[880px] py-8 sm:py-12">
         <Suspense fallback={<Skeleton className="h-96 rounded-[30px]" />}>
-          <EnquiryFlow products={products.list} productsKnown={products.known} phone={basics.identity.phone} />
+          <EnquiryFlow products={products.list} productsKnown={products.known} phone={basics.identity.phone} shareEmail={handoverIncludesEmail(handover)} />
         </Suspense>
       </Container>
       <PageNotes ids={['acPrice']} />

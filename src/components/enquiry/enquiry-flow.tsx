@@ -16,6 +16,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { basketTotals, priceLine } from '@/lib/basket-pricing';
 import { cn } from '@/lib/cn';
 import { formatInr, gstBreakupText } from '@/lib/format';
+import { consentSellers } from '@/lib/handover';
 import type { Product } from '@/lib/pys/types';
 
 const NO_CATALOG = { services: [], amcPlans: [] };
@@ -24,7 +25,18 @@ const NO_CATALOG = { services: [], amcPlans: [] };
  * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
  * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
  */
-export function EnquiryFlow({ products, productsKnown = true, phone }: { products: Product[]; productsKnown?: boolean; phone: string }) {
+export function EnquiryFlow({
+  products,
+  productsKnown = true,
+  phone,
+  shareEmail = true,
+}: {
+  products: Product[];
+  productsKnown?: boolean;
+  phone: string;
+  /** Whether PYS passes the customer's email to sellers; unknown means yes, so the consent names it (S14 R1). */
+  shareEmail?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
@@ -39,6 +51,7 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
   const [pinNote, setPinNote] = useState<{ tone: 'yes' | 'no'; text: string } | null>(null);
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState<ConsentValue>(EMPTY_CONSENT);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const prefilled = useRef(false);
   const done = useRef<HTMLDivElement>(null);
@@ -59,10 +72,12 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
   const totals = basketTotals(priced);
   const unavailable = totals.unavailable > 0;
   const f = submit.fields;
+  // The consent names the sellers of the lines still in the enquiry, so it follows every removal.
+  const sellers = useMemo(() => consentSellers(basket.lines, products), [basket.lines, products]);
 
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [submit.fields]);
+  }, [submit.fields, consentError]);
 
   useEffect(() => {
     if (submit.state !== 'done') return;
@@ -80,6 +95,11 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
   }
 
   async function send() {
+    // Send stays focusable without consent (aria-disabled); pressing it explains what is missing and sends nothing.
+    if (!consent.privacy) {
+      setConsentError('Please tick this box so we can handle your request.');
+      return;
+    }
     const sentLines = basket.lines;
     const fields = await submit.send((ref) => ({
       kind: 'PRODUCT_ENQUIRY',
@@ -262,7 +282,7 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} />
+            <ConsentFields value={consent} onChange={(v) => { setConsent(v); if (v.privacy) setConsentError(null); }} error={f['consent.privacy'] ?? (consent.privacy ? undefined : (consentError ?? undefined))} sellers={sellers} shareEmail={shareEmail} sellersUnknown={!productsKnown && basket.lines.length > 0} />
           </div>
         </div>
         {submit.error && (
@@ -270,7 +290,7 @@ export function EnquiryFlow({ products, productsKnown = true, phone }: { product
             {submit.error}
           </p>
         )}
-        <Button size="lg" className="mt-6" onClick={() => void send()} disabled={sending || unavailable}>
+        <Button size="lg" className="mt-6 aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => void send()} disabled={sending || unavailable} aria-disabled={!consent.privacy ? true : undefined}>
           {sending ? 'Sending… this can take up to a minute' : 'Send enquiry'}
         </Button>
         <p className="mt-4 text-sm text-muted">

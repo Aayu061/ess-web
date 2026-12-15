@@ -94,7 +94,10 @@ describe('EnquiryFlow', () => {
     flow();
     type(/^Your name/, 'Asha Rao');
     type(/^Mobile number/, '98765 43210');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send enquiry' })));
+    // S14 R1 (F5-06): Send is aria-disabled until the consent box is ticked; pressing it sends nothing and explains why.
+    const send = screen.getByRole('button', { name: 'Send enquiry' }) as HTMLButtonElement;
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fireEvent.click(send));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText('Please tick this box so we can handle your request.')).toBeTruthy();
   });

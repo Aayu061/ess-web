@@ -4,10 +4,64 @@ import { FALLBACK_IDENTITY } from '@/lib/data';
 import { NOTICE_VERSION } from '@/lib/request-schema';
 
 describe('S12 / E1: the privacy notice shown is the version recorded with consent', () => {
-  it('built-in text: the page date, the consent stamp and the notice version are one value', () => {
+  it('built-in text: the consent stamp and the notice version are one value; the page shows a real date, never the placeholder (S14 R1)', () => {
     expect(NOTICE_VERSION).toBe(PRIVACY_NOTICE_VERSION);
-    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toBe(PRIVACY_NOTICE_VERSION);
     expect(privacyNoticeVersion(null)).toBe(PRIVACY_NOTICE_VERSION);
+    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('S14 R1 wording is in: no placeholder left on either page, and the notice version is a real date', () => {
+    expect(PRIVACY_NOTICE_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const doc of ['privacy', 'terms'] as const) {
+      const all = JSON.stringify(legalBody(doc, null, FALLBACK_IDENTITY));
+      expect(all).not.toMatch(/PENDING-OWNER-WORDING|wording pending/i);
+    }
+  });
+
+  it('M-4: the built-in privacy page date IS the version recorded with consent', () => {
+    expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toBe(PRIVACY_NOTICE_VERSION);
+  });
+
+  it('privacy: sharing an enquiry with sellers says what goes, what never goes, and how to withdraw (D-EMAIL = no)', () => {
+    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    for (const fact of ['name, mobile number, area, city and PIN code', 'your message', 'only the ACs that seller sells', 'with your consent', 'withdraw']) {
+      expect(text).toContain(fact);
+    }
+    // What the hand-over never carries (PYS handover.ts; HANDOVER_INCLUDE_EMAIL = false).
+    expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
+  });
+
+  it('privacy: ESS keeps its own responsibility; the seller answers for its own later use; withdrawal has a defined follow-up (ChatGPT 14 Dec)', () => {
+    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    expect(text).toMatch(/We remain responsible for how we collect, use and share your details/);
+    expect(text).toMatch(/The seller is responsible for its own use of them after that/);
+    expect(text).toMatch(/must handle them as the law requires/);
+    expect(text).toMatch(/tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them/);
+    expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
+  });
+
+  it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', () => {
+    const section = legalBody('terms', null, FALLBACK_IDENTITY).sections.find((s) => /other sellers/i.test(s.heading));
+    expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
+  });
+
+  it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', () => {
+    const terms = legalBody('terms', null, FALLBACK_IDENTITY);
+    const all = JSON.stringify(terms);
+    expect(all).toMatch(/we are not the seller/);
+    expect(all).toMatch(/warranty and returns are between you and the seller/);
+    expect(all).toMatch(/You do not pay through this website/);
+    // IT Rules 2021 r.3(2) as amended 10 Feb 2026 (G.S.R. 120(E)): 24 hours / 7 days, stricter than E-Commerce 48 h / one month.
+    expect(all).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
+    expect(all).not.toMatch(/48 hours|one month|15 days/);
+  });
+
+  it('privacy keeps data-rights requests (30 days) distinct from complaints (24 hours / 7 days) (ChatGPT round 3)', () => {
+    const all = JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY));
+    expect(all).toMatch(/We will reply to a request about your data within 30 days/);
+    expect(all).toMatch(/acknowledge a complaint within 24 hours and resolve it within 7 days/);
   });
 
   it('published admin text: the page date and the recorded version are its "Last updated" date', () => {
@@ -18,7 +72,7 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
 
   it('published text without a date (or incomplete text): both fall back to the built-in version', () => {
     for (const block of [{ title: 'P', sections: [{ heading: 'A', paragraphs: ['b'] }] }, { title: 'P', sections: [] }, 'nonsense']) {
-      expect(legalBody('privacy', block, FALLBACK_IDENTITY).updatedOn).toBe(privacyNoticeVersion(block));
+      expect(legalBody('privacy', block, FALLBACK_IDENTITY).updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(privacyNoticeVersion(block)).toBe(PRIVACY_NOTICE_VERSION);
     }
   });
@@ -43,6 +97,19 @@ describe('legalBody', () => {
     expect(JSON.stringify(legalBody('privacy', null, named))).toContain('Priya Shah');
   });
 
+  it('never says "our grievance officer" twice, with or without a name (ChatGPT round 2, 14 Dec)', () => {
+    const named = { ...FALLBACK_IDENTITY, grievanceOfficer: { ...FALLBACK_IDENTITY.grievanceOfficer, name: 'Deepak Bapu Panchal' } };
+    for (const identity of [FALLBACK_IDENTITY, named]) {
+      for (const doc of ['privacy', 'terms'] as const) {
+        expect(JSON.stringify(legalBody(doc, null, identity))).not.toMatch(/our grievance officer our grievance officer/i);
+      }
+    }
+    expect(JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY))).toContain('contact our grievance officer at extremess0121@gmail.com');
+    expect(JSON.stringify(legalBody('terms', null, FALLBACK_IDENTITY))).toContain('Contact our grievance officer at extremess0121@gmail.com');
+    expect(JSON.stringify(legalBody('privacy', null, named))).toContain('contact our grievance officer Deepak Bapu Panchal at');
+    expect(JSON.stringify(legalBody('terms', null, named))).toContain('Contact our grievance officer Deepak Bapu Panchal at');
+  });
+
   it('puts the warranty from the business details into the terms', () => {
     expect(JSON.stringify(legalBody('terms', null, FALLBACK_IDENTITY))).toContain('45-day warranty on our work');
   });
@@ -60,7 +127,7 @@ describe('legalBody', () => {
     expect(headings).toContain('Your website account');
     expect(headings).toContain('Your choices and rights');
     expect(headings.some((h) => /backup/i.test(h))).toBe(false); // S04 is not running for live records
-    expect(privacy.updatedOn).toBe('2026-11-28');
+    expect(privacy.updatedOn).toBe('2026-12-14'); // v4: S14 R1 seller sharing added (v3 was 28 Nov 2026)
     const all = JSON.stringify(privacy);
     for (const fact of [
       '6-digit code', '10 minutes', 'stops working after 5 wrong tries', 'keyed one-way fingerprint', 'locked for 24 hours',
@@ -68,7 +135,7 @@ describe('legalBody', () => {
       'visits used and left', 'first name of the technician', 'switch off your website account',
       // v3 additions checked against the code (S12-PRIVACY-NOTICE-v3-DRAFT.md, section C)
       'UPI QR code', 'last 4 characters', 'deleted within about 2 days', 'deleted after 30 days', 'Mumbai, India',
-      'United States', 'currently 6 years', 'reply within 30 days', 'withdraw your consent', 'parent or guardian',
+      'United States', 'currently 6 years', 'within 30 days', 'withdraw your consent', 'parent or guardian',
     ]) {
       expect(all).toContain(fact);
     }

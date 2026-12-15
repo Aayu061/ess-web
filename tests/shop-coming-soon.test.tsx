@@ -184,7 +184,7 @@ describe('contact form prefill', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({ kind: 'CONTACT', message: 'New AC Enquiry\n\n1.5 ton split for a bedroom' });
     // Nothing new is collected: the same fields as any contact message.
-    expect(Object.keys(body).sort()).toEqual(['consent', 'contact', 'elapsedMs', 'hp', 'kind', 'message', 'ref']);
+    expect(Object.keys(body).sort()).toEqual(['clientRequestId', 'consent', 'contact', 'elapsedMs', 'hp', 'kind', 'message', 'ref']);
     vi.unstubAllGlobals();
     window.history.replaceState(null, '', '/');
   });
