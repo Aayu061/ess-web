@@ -399,6 +399,22 @@ describe('screens', () => {
     expect(adminRequest).toHaveBeenLastCalledWith('GET', '/listings?status=SUBMITTED', undefined);
   });
 
+  it('Listings: pages of 100 with Newer / Older links kept in the address (?page=), tab kept', async () => {
+    adminRequest.mockResolvedValue({ revisions: [revision()], page: 1, hasMore: true });
+    await screenOf(ListingsScreen({ searchParams: Promise.resolve({ tab: 'drafts', page: '1' }) }));
+    expect(adminRequest).toHaveBeenLastCalledWith('GET', '/listings?status=DRAFT&page=1', undefined);
+    const pager = screen.getByRole('navigation', { name: 'Listing pages' });
+    expect(within(pager).getByRole('link', { name: 'Newer' }).getAttribute('href')).toBe('/admin/listings?tab=drafts');
+    expect(within(pager).getByRole('link', { name: 'Older' }).getAttribute('href')).toBe('/admin/listings?tab=drafts&page=2');
+    expect(within(pager).getByText('Page 2')).toBeTruthy();
+    cleanup();
+    // first page, nothing older (an older PYS that sends no hasMore counts as "no more"): no pager at all
+    adminRequest.mockResolvedValue({ revisions: [revision()] });
+    await screenOf(ListingsScreen({ searchParams: Promise.resolve({ page: 'x' }) }));
+    expect(adminRequest).toHaveBeenLastCalledWith('GET', '/listings?status=SUBMITTED', undefined);
+    expect(screen.queryByRole('navigation', { name: 'Listing pages' })).toBeNull();
+  });
+
   it('Listing page: a submitted listing opens the review; an unknown listing is "not found"', async () => {
     adminRequest.mockResolvedValueOnce(revision());
     await screenOf(ListingDetailScreen({ params: Promise.resolve({ id: REV_ID }), searchParams: Promise.resolve({}) }));

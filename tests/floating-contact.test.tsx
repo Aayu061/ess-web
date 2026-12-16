@@ -162,6 +162,36 @@ describe('FloatingContact', () => {
     expect(stack.className).not.toContain('md:flex');
   });
 
+  it('on a page without its own buttons (the open shop), still steps aside on phones over a [data-float-aside] area', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<div data-float-aside id="toolbar"></div>';
+    // Here the Book pill shows at first, so Next's <Link> observes too: use the observer that watches the toolbar.
+    let watcher: ((e: unknown[]) => void) | null = null;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private cb: (e: unknown[]) => void) {}
+        observe(el: Element) {
+          if (el.id === 'toolbar') watcher = this.cb;
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    await renderContact();
+    const toolbar = document.getElementById('toolbar');
+    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
+    const fire = (entries: unknown[]) => act(() => watcher?.(entries));
+    expect(watcher).not.toBeNull();
+    fire([{ target: toolbar, isIntersecting: true, boundingClientRect: { top: 450 } }]);
+    expect(screen.queryByTestId('floating-book')).toBeNull();
+    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(stack.className).toContain('md:flex');
+    fire([{ target: toolbar, isIntersecting: false, boundingClientRect: { top: -200 } }]);
+    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
   it('other pages keep their behaviour near the footer (no footer rule)', async () => {
     pathname = '/services';
     document.body.innerHTML = '<footer><a href="/legal/terms">Terms</a></footer>';

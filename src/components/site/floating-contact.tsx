@@ -32,16 +32,18 @@ export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: 
 
   useEffect(() => {
     const targets = [...document.querySelectorAll('#hero-book, [data-page-cta]')];
-    if (targets.length === 0) return;
+    // A page may have no first-screen buttons but still mark areas to keep clear (the open shop's toolbar).
+    if (targets.length === 0 && !document.querySelector('[data-float-aside]')) return;
     // The page's own button groups. The first one counts as "showing" until it has scrolled past (above the screen):
     // a short phone shows the heading before the buttons. Any later group counts while it is on screen, so the
     // floating buttons never sit on top of the page's own Call / WhatsApp / message buttons. On these pages the site
     // footer counts too: while it is on screen the floating buttons step aside, so its links (Privacy notice, Terms…)
     // are never under them; the footer has the phone number and email itself.
-    const footer = PAGES_WITH_OWN_CTA.includes(pathname) ? document.querySelector('footer') : null;
+    const footer = targets.length > 0 && PAGES_WITH_OWN_CTA.includes(pathname) ? document.querySelector('footer') : null;
     if (footer) targets.push(footer);
-    // Text-heavy sections marked [data-float-aside] (the coming-soon /shop's "What's coming" cards): on phones only,
-    // the floating buttons also step aside while one is on screen, so they never pass over its headings or text.
+    // Areas marked [data-float-aside] (the coming-soon /shop's "What's coming" cards; the open shop's toolbar and
+    // filter chips): on phones only, the floating buttons also step aside while one is on screen, so they never pass
+    // over its text or sit on its controls.
     const asides = [...document.querySelectorAll('[data-float-aside]')];
     const showing = new Map<Element, boolean>();
     const io = new IntersectionObserver((entries) => {
