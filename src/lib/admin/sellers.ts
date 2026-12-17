@@ -301,6 +301,8 @@ export const sellerUserStateLabel = (state: SellerUserState): string => SELLER_U
 export const SELLER_USER_MESSAGES = {
   linkNote: 'Send this link to the seller by WhatsApp. It works once and expires in 24 hours. It will not be shown again.',
   revokeConfirm: "Remove this user's access? They are signed out at once.",
+  reissueConfirm: 'Make a new link for this user? Their current password and sessions stop working.',
+  loadFailed: "We couldn't load this seller's users. Reload the page to try again.",
   name: 'Enter the full name (2 to 120 characters).',
   email: 'Enter a valid email address.',
   role: 'Choose a role.',

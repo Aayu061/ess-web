@@ -36,17 +36,19 @@ async function SellerUsersSection({ params }: { params: Params }) {
     Promise.all([adminRequest<AdminSeller>('GET', `/sellers/${id}`), adminRequest<{ users: SellerUserView[] }>('GET', `/sellers/${id}/users`)]),
     page,
   );
+  // The same element in the same place whether or not the list loaded: after an invite or reissue the page refreshes,
+  // and a failed refresh must not unmount SellerUsers (the one-time link lives in its state).
   if (!result.ok) {
     return (
-      <p role="alert" className="mt-6 font-semibold text-heat-text">
-        We couldn&apos;t load this seller&apos;s users. Reload the page to try again.
-      </p>
+      <div className="mt-6 max-w-4xl">
+        <SellerUsers sellerId={id} users={[]} canInvite={false} loadFailed />
+      </div>
     );
   }
   const [seller, { users }] = result.data;
   return (
     <div className="mt-6 max-w-4xl">
-      <SellerUsers sellerId={seller.id} users={users} canInvite={canInviteSellerUser(seller, me.data.roles, users)} />
+      <SellerUsers sellerId={id} users={users} canInvite={canInviteSellerUser(seller, me.data.roles, users)} />
     </div>
   );
 }

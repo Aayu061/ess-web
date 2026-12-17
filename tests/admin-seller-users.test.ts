@@ -156,12 +156,42 @@ describe('invite', () => {
 });
 
 describe('reissue and revoke', () => {
-  it('reissue shows the new link', async () => {
+  it('reissue asks first (the password and sessions stop working), then shows the new link with the focus on it', async () => {
     adminRequest.mockResolvedValue({ user: user({ state: 'INVITED' }), setPasswordLink: LINK, expiresAt: '2026-12-18T10:00:00Z' });
     ui([user({ state: 'NOT_DELIVERED' })]);
     fireEvent.click(screen.getByRole('button', { name: /Reissue access for Meera Shah/ }));
-    await screen.findByRole('region', { name: 'One-time link' });
+    const confirm = screen.getByRole('group', { name: 'Confirm: reissue access' });
+    expect(within(confirm).getByText('Make a new link for this user? Their current password and sessions stop working.')).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('group', { name: 'Confirm: reissue access' })).toBeNull();
+    expect(adminRequest).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reissue access for Meera Shah/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, make a new link' }));
+    const region = await screen.findByRole('region', { name: 'One-time link' });
     expect(adminRequest).toHaveBeenCalledWith('POST', `/sellers/${SELLER}/users/${U1}/reissue`, undefined);
+    await waitFor(() => expect(document.activeElement).toBe(within(region).getByLabelText('One-time link')));
+    expect(screen.queryByRole('group', { name: 'Confirm: reissue access' })).toBeNull();
+  });
+
+  it('the Remove and Reissue buttons are plain buttons (no aria-pressed)', () => {
+    ui([user()]);
+    fireEvent.click(screen.getByRole('button', { name: /Remove access for Meera Shah/ }));
+    for (const b of screen.getAllByRole('button')) expect(b.hasAttribute('aria-pressed')).toBe(false);
+  });
+
+  it('a list that fails to load on the refresh keeps the link on screen and says so (T5-1)', async () => {
+    adminRequest.mockResolvedValue({ user: user({ state: 'INVITED' }), setPasswordLink: LINK, expiresAt: '2026-12-18T10:00:00Z' });
+    const view = ui([user({ state: 'NOT_DELIVERED' })]);
+    fireEvent.click(screen.getByRole('button', { name: /Reissue access for Meera Shah/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, make a new link' }));
+    await screen.findByRole('region', { name: 'One-time link' });
+    // The page re-renders after router.refresh(); this time the list could not be read.
+    view.rerender(createElement(SellerUsers, { sellerId: SELLER, users: [], canInvite: false, loadFailed: true }));
+    expect((within(screen.getByRole('region', { name: 'One-time link' })).getByLabelText('One-time link') as HTMLInputElement).value).toBe(LINK);
+    expect(screen.getByText("We couldn't load this seller's users. Reload the page to try again.")).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Invite a user' })).toBeNull();
   });
 
   it('revoke asks first and sends nothing until confirmed', async () => {

@@ -1657,6 +1657,7 @@ const SELLER_ACTORS = {
   'dev-seller-first': { name: 'Test Member', email: 'member@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true },
   'dev-seller-expired': { name: 'Test Member', email: 'late@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true, expired: true },
   'dev-seller-suspended': { name: 'Test Owner', email: 'frosty@example.com', role: 'OWNER', seller: { id: FROSTY_ID, code: 'FROSTY', name: 'Frosty Cool', status: 'SUSPENDED' }, mustChangePassword: false },
+  'dev-seller-pending': { name: 'Test Owner', email: 'waiting@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'PENDING_REVIEW' }, mustChangePassword: false },
 };
 
 function sellerRoute(req, res, path, body) {
@@ -1673,11 +1674,80 @@ function sellerRoute(req, res, path, body) {
   if (req.method === 'POST' && path === '/password') {
     if (body.length > 2048) return fail(res, 413, 'PAYLOAD_TOO_LARGE', 'That request is too large.');
     const { password } = JSON.parse(body || '{}');
+    // Like PYS: the first password only (409 once it is set).
+    if (!actor.mustChangePassword) return fail(res, 409, 'PASSWORD_ALREADY_SET', 'Your password is already set.');
     if (typeof password !== 'string' || [...password].length < 10 || [...password].length > 72) return fail(res, 400, 'BAD_REQUEST', 'Password must be 10 to 72 characters.');
+    if (Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'BAD_REQUEST', 'This password is too long. Some characters count as more than one.');
     if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
     return ok(res, { ok: true });
   }
   return fail(res, 404, 'NOT_FOUND', 'Not found');
+}
+
+// ---------------------------------------------------------------- seller users (S14 R2.1, in memory)
+// Like PYS adminSellers.ts + sellerUsers.service: ESS Admin only; at most 3 users that are not removed, only for an
+// ACTIVE seller; invite and reissue answer a made-up one-time link (it opens the local /seller/welcome page, where
+// Continue then fails: there is no real Supabase here). The link is never logged.
+const sellerUsers = new Map(); // sellerId -> [{ id, profileId, name, email, role, grantedAt, revokedAt, mustChangePassword, accessExpiresAt }]
+const SELLER_USER_STATE = (u) =>
+  u.revokedAt ? 'REVOKED' : !u.mustChangePassword ? 'ACTIVE' : !u.accessExpiresAt ? 'NOT_DELIVERED' : Date.parse(u.accessExpiresAt) < Date.now() ? 'EXPIRED' : 'INVITED';
+const sellerUserView = (u) => ({ ...u, state: SELLER_USER_STATE(u) });
+const sellerUserLink = (sellerId, u) => {
+  u.mustChangePassword = true;
+  u.accessExpiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  return { user: sellerUserView(u), setPasswordLink: `http://localhost:3000/seller/welcome?token_hash=${randomBytes(28).toString('hex')}&type=recovery`, expiresAt: u.accessExpiresAt };
+};
+
+function sellerUsersRoute(path, method, rawBody, actor) {
+  const m = /^\/sellers\/([^/]+)\/users(?:\/([^/]+)(?:\/(reissue))?)?$/.exec(path);
+  if (!m) return null;
+  if (!actor.roles.includes('ESS_ADMIN')) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can do this.' };
+  const [, rawSeller, rawUser, sub] = m;
+  const sellerId = decodeURIComponent(rawSeller);
+  if (!UUID_RE.test(sellerId)) return issues([['id', 'Invalid UUID', 'invalid_format']]);
+  const seller = sellerRows.find((r) => r.id === sellerId);
+  if (!seller) return { status: 404, code: 'NOT_FOUND', message: 'Seller not found' };
+  const users = sellerUsers.get(sellerId) ?? [];
+  sellerUsers.set(sellerId, users);
+  if (!rawUser) {
+    if (method === 'GET') return { data: { users: users.map(sellerUserView) } };
+    if (method !== 'POST') return null;
+    let body;
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch {
+      return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+    }
+    const extra = Object.keys(body).filter((k) => !['email', 'fullName', 'role'].includes(k));
+    if (extra.length) return issues([['', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys']]);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const bad = [];
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad.push(['email', 'Invalid email address']);
+    if (typeof body.fullName !== 'string' || body.fullName.trim().length < 2) bad.push(['fullName', 'Too small: expected string to have >=2 characters']);
+    if (!['OWNER', 'MEMBER'].includes(body.role)) bad.push(['role', 'Invalid option']);
+    if (bad.length) return issues(bad);
+    if (seller.status !== 'ACTIVE') return { status: 409, code: 'CONFLICT', message: 'Only an active seller can have users.' };
+    if (email.endsWith('@ess.test') || email.startsWith('test-admin') || email.startsWith('test-staff')) {
+      return { status: 409, code: 'CONFLICT', message: 'This email belongs to PYS or ESS staff and cannot be a seller user.' };
+    }
+    const pending = users.find((u) => u.email === email && !u.revokedAt);
+    if (pending && !pending.mustChangePassword) return { status: 409, code: 'CONFLICT', message: 'This person is already a user of a seller.' };
+    if (pending) return { status: 201, data: sellerUserLink(sellerId, pending) };
+    if (users.filter((u) => !u.revokedAt).length >= 3) return { status: 409, code: 'CONFLICT', message: 'This seller already has 3 users.' };
+    const u = { id: randomUUID(), profileId: randomUUID(), name: body.fullName.trim(), email, role: body.role, grantedAt: new Date().toISOString(), revokedAt: null, mustChangePassword: true, accessExpiresAt: null };
+    users.push(u);
+    return { status: 201, data: sellerUserLink(sellerId, u) };
+  }
+  const userId = decodeURIComponent(rawUser);
+  if (!UUID_RE.test(userId)) return issues([['userId', 'Invalid UUID', 'invalid_format']]);
+  const u = users.find((x) => x.id === userId && !x.revokedAt);
+  if (!u) return { status: 404, code: 'NOT_FOUND', message: 'Seller user not found' };
+  if (sub === 'reissue' && method === 'POST') return { data: sellerUserLink(sellerId, u) };
+  if (!sub && method === 'DELETE') {
+    u.revokedAt = new Date().toISOString();
+    return { data: { user: sellerUserView(u) } };
+  }
+  return null;
 }
 
 /** Like PYS requireEssRole: the person's token decides who is acting. */
@@ -1719,7 +1789,7 @@ function adminRoute(req, res, path, url, body) {
   if (areaChange) return areaChange.data ? ok(res, areaChange.data) : fail(res, areaChange.status, areaChange.code, areaChange.message, areaChange.details);
   const userChange = usersRoute(path, req.method, body, actor);
   if (userChange) return userChange.data ? ok(res, userChange.data, userChange.status) : fail(res, userChange.status, userChange.code, userChange.message, userChange.details);
-  const sellerChange = sellerFromRequestRoute(path, req.method, body, actor) ?? sellersRoute(path, req.method, body, actor);
+  const sellerChange = sellerUsersRoute(path, req.method, body, actor) ?? sellerFromRequestRoute(path, req.method, body, actor) ?? sellersRoute(path, req.method, body, actor);
   if (sellerChange) return sellerChange.data ? ok(res, sellerChange.data, sellerChange.status) : fail(res, sellerChange.status, sellerChange.code, sellerChange.message, sellerChange.details);
   const listingChange = listingsRoute(path, req.method, body, actor, url);
   if (listingChange) {

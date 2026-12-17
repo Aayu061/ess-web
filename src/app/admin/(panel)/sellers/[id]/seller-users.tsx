@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { inviteSellerUser, reissueSellerAccess, revokeSellerUser, type SellerUserActionState } from '@/app/admin/actions/seller-users';
 import { Button } from '@/components/ui/button';
@@ -32,23 +32,34 @@ interface ShownLink {
 
 const ROLE_LABEL: Record<SellerUserRole, string> = { OWNER: 'Owner', MEMBER: 'Member' };
 
+/** Which confirm is open: Reissue access (ends the password and sessions) or Remove access. */
+type Confirming = { id: string; action: 'reissue' | 'revoke' } | null;
+
 /**
  * Seller users on the admin seller page (ESS Admin only; the page does not render this for anyone else).
- * Invite, Reissue access and Remove access. The link PYS returns is shown once, with a Copy button.
+ * Invite, Reissue access and Remove access (both ask first). The link PYS returns is shown once, with a Copy button.
+ * `loadFailed`: the list could not be read (for example on the refresh after an invite). The page still renders this
+ * component in the same place, so a link that is on screen stays on screen.
  */
-export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; users: SellerUserView[]; canInvite: boolean }) {
+export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: { sellerId: string; users: SellerUserView[]; canInvite: boolean; loadFailed?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<SellerUserRole>('MEMBER');
   const [fields, setFields] = useState<SellerUserFieldErrors>({});
   const [showRemoved, setShowRemoved] = useState(false);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirming>(null);
   const [link, setLink] = useState<ShownLink | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState<'done' | 'failed' | null>(null);
   const [result, setResult] = useState<Note | null>(null);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
+
+  // A new link takes the focus (and is selected), so a screen reader user hears it at once.
+  useEffect(() => {
+    if (link) linkInput.current?.focus();
+  }, [link]);
 
   const removed = users.filter((u) => u.state === 'REVOKED');
   const shown = showRemoved ? users : users.filter((u) => u.state !== 'REVOKED');
@@ -103,7 +114,7 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
       return;
     }
     setFields({});
-    setConfirmingId(null);
+    setConfirming(null);
     run(
       () => inviteSellerUser(sellerId, check.body),
       (state) => {
@@ -117,10 +128,12 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
   }
 
   function reissue(user: SellerUserView) {
-    setConfirmingId(null);
     run(
       () => reissueSellerAccess(sellerId, user.id),
-      (state) => showLink(state),
+      (state) => {
+        setConfirming(null);
+        showLink(state);
+      },
     );
   }
 
@@ -128,7 +141,7 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
     run(
       () => revokeSellerUser(sellerId, user.id),
       () => {
-        setConfirmingId(null);
+        setConfirming(null);
         if (link?.userId === user.id) setLink(null);
         setResult({ tone: 'done', text: `${user.name ?? user.email ?? 'The user'} was removed.` });
       },
@@ -150,7 +163,11 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
       <h2 className="text-xl font-bold">Seller users</h2>
       <p className="text-muted">Up to 3 people can sign in for this seller. You send each one a link; they set their own password.</p>
 
-      {shown.length === 0 ? (
+      {loadFailed ? (
+        <p role="alert" className="font-semibold text-heat-text">
+          {SELLER_USER_MESSAGES.loadFailed}
+        </p>
+      ) : shown.length === 0 ? (
         <p className="text-muted">No users yet.</p>
       ) : (
         <ul aria-label="Users" className="flex flex-col rounded-2xl border border-line">
@@ -166,22 +183,35 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
               </div>
               {u.state !== 'REVOKED' && (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="glass" size="sm" disabled={pending} aria-label={`Reissue access for ${u.name ?? u.email ?? 'this user'}`} onClick={() => reissue(u)}>
+                  <Button variant="glass" size="sm" disabled={pending} aria-label={`Reissue access for ${u.name ?? u.email ?? 'this user'}`} onClick={() => setConfirming({ id: u.id, action: 'reissue' })}>
                     Reissue access
                   </Button>
-                  <Button variant="glass" size="sm" disabled={pending} aria-label={`Remove access for ${u.name ?? u.email ?? 'this user'}`} aria-pressed={confirmingId === u.id || undefined} onClick={() => setConfirmingId(u.id)}>
+                  <Button variant="glass" size="sm" disabled={pending} aria-label={`Remove access for ${u.name ?? u.email ?? 'this user'}`} onClick={() => setConfirming({ id: u.id, action: 'revoke' })}>
                     Remove access
                   </Button>
                 </div>
               )}
-              {confirmingId === u.id && (
+              {confirming?.id === u.id && confirming.action === 'reissue' && (
+                <div role="group" aria-label="Confirm: reissue access" className="rounded-2xl border border-heat/40 bg-heat/8 p-3">
+                  <p className="font-semibold">{SELLER_USER_MESSAGES.reissueConfirm}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <PendingButton type="button" size="sm" pending={pending} pendingLabel="Making the link…" onClick={() => reissue(u)}>
+                      Yes, make a new link
+                    </PendingButton>
+                    <Button variant="glass" size="sm" disabled={pending} onClick={() => setConfirming(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {confirming?.id === u.id && confirming.action === 'revoke' && (
                 <div role="group" aria-label="Confirm: remove access" className="rounded-2xl border border-heat/40 bg-heat/8 p-3">
                   <p className="font-semibold">{SELLER_USER_MESSAGES.revokeConfirm}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <PendingButton type="button" size="sm" pending={pending} pendingLabel="Removing…" onClick={() => revoke(u)}>
                       Yes, remove access
                     </PendingButton>
-                    <Button variant="glass" size="sm" disabled={pending} onClick={() => setConfirmingId(null)}>
+                    <Button variant="glass" size="sm" disabled={pending} onClick={() => setConfirming(null)}>
                       Cancel
                     </Button>
                   </div>
@@ -207,7 +237,7 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
           <label htmlFor="seller-user-link" className="text-sm font-semibold text-muted">
             One-time link
           </label>
-          <input id="seller-user-link" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="min-h-12 w-full rounded-2xl border border-line bg-surface/85 px-3 text-sm" />
+          <input ref={linkInput} id="seller-user-link" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="min-h-12 w-full rounded-2xl border border-line bg-surface/85 px-3 text-sm" />
           <p>{SELLER_USER_MESSAGES.linkNote}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={copy}>
@@ -230,7 +260,7 @@ export function SellerUsers({ sellerId, users, canInvite }: { sellerId: string; 
         </div>
       )}
 
-      {canInvite && (
+      {canInvite && !loadFailed && (
         <form onSubmit={invite} noValidate aria-label="Invite a user" className="flex flex-col gap-4 rounded-2xl border border-line p-3">
           <h3 className="text-lg font-bold">Invite a user</h3>
           <div className="grid gap-4 md:grid-cols-2">
