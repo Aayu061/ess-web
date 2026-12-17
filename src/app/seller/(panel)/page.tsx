@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
-import { NOT_AVAILABLE } from '@/lib/seller/messages';
+import { NOT_AVAILABLE, SELLER_NOT_ACTIVE, SELLER_SUSPENDED } from '@/lib/seller/messages';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest, type SellerMe } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -24,15 +24,27 @@ async function load(): Promise<Result> {
   }
 }
 
+/** A message view: the page still has its one heading. */
+function MessageView({ children }: { children: string }) {
+  return (
+    <>
+      <h1 className="text-2xl font-bold text-ink">Seller area</h1>
+      <Alert>{children}</Alert>
+    </>
+  );
+}
+
 export default async function SellerHomePage() {
   const result = await load();
   if ('redirectTo' in result) redirect(result.redirectTo);
-  if ('message' in result) return <Alert>{result.message}</Alert>;
+  if ('message' in result) return <MessageView>{result.message}</MessageView>;
 
   const { me } = result;
   if (me.mustChangePassword) redirect(SELLER_PASSWORD_STEP);
-  // A suspended seller sees the banner and nothing else.
-  if (me.seller.status === 'SUSPENDED') return <Alert>Your seller account is suspended.</Alert>;
+  // A seller that is not ACTIVE (suspended, waiting for review, refused) sees the banner and nothing else.
+  if (me.seller.status !== 'ACTIVE') {
+    return <MessageView>{me.seller.status === 'SUSPENDED' ? SELLER_SUSPENDED : SELLER_NOT_ACTIVE}</MessageView>;
+  }
 
   return (
     <>

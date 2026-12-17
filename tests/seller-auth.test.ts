@@ -15,13 +15,19 @@ vi.mock('next/headers', () => ({ cookies: async () => cookieStore }));
 vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), connection: async () => undefined }));
 
 class Redirected extends Error {
-  constructor(public url: string) {
+  constructor(
+    public url: string,
+    public type?: string,
+  ) {
     super(`redirect ${url}`);
   }
 }
+const redirects: Array<{ url: string; type?: string }> = [];
 vi.mock('next/navigation', () => ({
-  redirect: (url: string) => {
-    throw new Redirected(url);
+  RedirectType: { push: 'push', replace: 'replace' },
+  redirect: (url: string, type?: string) => {
+    redirects.push({ url, type });
+    throw new Redirected(url, type);
   },
 }));
 
@@ -76,6 +82,7 @@ function signedIn() {
 }
 
 beforeEach(() => {
+  redirects.length = 0;
   jar.clear();
   vi.clearAllMocks();
   vi.resetModules();
@@ -109,6 +116,8 @@ describe('verifyWelcomeLink', () => {
     expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: HASH, type: 'recovery' });
     expect(url).toBe('/seller/welcome?step=password');
     expect(url).not.toContain(HASH);
+    // replace, not push: the spent token's address does not stay one Back step away (T4-1).
+    expect(redirects.at(-1)).toEqual({ url: '/seller/welcome?step=password', type: 'replace' });
   });
 
   it('ignores next, redirect and redirect_to, and never follows an absolute or // target', async () => {
@@ -184,7 +193,7 @@ describe('setSellerPassword', () => {
   it('refuses a short, long or one-character password without calling PYS', async () => {
     signedIn();
     const { setSellerPassword } = await actions();
-    for (const pw of ['short', 'aaaaaaaaaaaa', 'x'.repeat(73)]) {
+    for (const pw of ['short', 'aaaaaaaaaaaa', 'x'.repeat(73), 'é'.repeat(40)]) {
       const state = await setSellerPassword({}, form({ password: pw, confirm: pw }));
       expect(state.error).toBeTruthy();
     }
@@ -211,6 +220,14 @@ describe('setSellerPassword', () => {
     expect((await setSellerPassword({}, form({ password: 'blue-tiger-42', confirm: 'blue-tiger-42' }))).error).toBe('The seller area is not available yet.');
   });
 
+  it('I-2: PYS 409 PASSWORD_ALREADY_SET gives the fixed message', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue(pysFail(409, 'PASSWORD_ALREADY_SET', 'Your password is already set.'));
+    const { setSellerPassword } = await actions();
+    expect(await setSellerPassword({}, form({ password: 'blue-tiger-42', confirm: 'blue-tiger-42' }))).toEqual({ error: 'Your password is already set.' });
+    expect(logged()).toBe('[]');
+  });
+
   it('sends a person with no session back to sign in', async () => {
     const { setSellerPassword } = await actions();
     expect(await redirectOf(setSellerPassword({}, form({ password: 'blue-tiger-42', confirm: 'blue-tiger-42' })))).toBe('/seller/login?expired=1');
@@ -231,6 +248,14 @@ describe('sellerSignIn', () => {
     const unknown = await sellerSignIn({}, form({ email: 'nobody@example.com', password: 'wrong-password' }));
     expect(wrong).toEqual({ error: 'Email or password is wrong.' });
     expect(unknown).toEqual(wrong);
+  });
+
+  it('a thrown sign-in call is treated as "could not reach the service" (T4-4)', async () => {
+    const { sellerSignIn } = await actions();
+    auth.signInWithPassword.mockRejectedValue(new Error('fetch failed for pw-pw-pw-pw-1'));
+    const state = await sellerSignIn({}, form({ email: 'a@b.example', password: 'pw-pw-pw-pw-1' }));
+    expect(state).toEqual({ error: 'We could not reach the sign-in service. Please try again in a minute.' });
+    expect(logged()).toBe('[]');
   });
 
   it('goes to /seller, or a safe /seller page it was asked to', async () => {
@@ -279,6 +304,24 @@ describe('/seller home', () => {
     expect(await redirectOf(home())).toBe('/seller/login?expired=1');
   });
 
+  it('M-3: shows only the "not active" banner for a seller waiting for review or refused', async () => {
+    signedIn();
+    for (const status of ['PENDING_REVIEW', 'REJECTED']) {
+      fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, seller: { ...ME.seller, status } } }));
+      const html = await text();
+      expect(html).toContain('Your seller account is not active.');
+      expect(html).toMatch(/<h1[^>]*>Seller area<\/h1>/);
+      expect(html).not.toContain('CoolCo Appliances');
+      expect(html).not.toContain('coming soon');
+    }
+  });
+
+  it('every message view has a heading (T4-6)', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue(pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'));
+    expect(await text()).toMatch(/<h1[^>]*>Seller area<\/h1>/);
+  });
+
   it('shows only the banner for a suspended seller', async () => {
     signedIn();
     fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, seller: { ...ME.seller, status: 'SUSPENDED' } } }));
@@ -313,8 +356,26 @@ describe('/seller/welcome page', () => {
     expect(await welcome({ token_hash: 'nope', type: 'recovery' })).not.toContain('nope');
   });
 
+  it('the page without a link says the link was sent, not emailed (M-4)', async () => {
+    const html = await welcome({});
+    expect(html).toContain('Open the link ESS sent you to set up your account.');
+    expect(html).not.toContain('emailed');
+  });
+
+  it('I-2: the password step is only for a first password; anyone else goes to /seller', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue(json(200, { success: true, data: ME })); // password already set
+    const Page = (await import('@/app/seller/(auth)/welcome/page')).default;
+    expect(await redirectOf(Page({ searchParams: Promise.resolve({ step: 'password' }) }))).toBe('/seller');
+    for (const answer of [pysFail(403, 'ACCESS_EXPIRED', 'x'), pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'), pysFail(500, 'INTERNAL_SERVER_ERROR', 'x')]) {
+      fetchMock.mockResolvedValue(answer);
+      expect(await redirectOf(Page({ searchParams: Promise.resolve({ step: 'password' }) }))).toBe('/seller');
+    }
+  });
+
   it('shows the password form on the password step to a signed-in person, and sends others to sign in', async () => {
     signedIn();
+    fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, mustChangePassword: true } }));
     expect(await welcome({ step: 'password' })).toContain('Choose your password');
     auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
     vi.resetModules();
@@ -352,8 +413,18 @@ describe('proxy for /seller', () => {
     expect((await call('/seller')).headers.get('location')).toBeNull();
   });
 
-  it('does not touch Supabase for the invite link page', async () => {
+  it('does not touch Supabase for the invite link page, sign-in or sign-out', async () => {
     await call(`/seller/welcome?token_hash=${HASH}&type=recovery`);
+    await call('/seller/login');
+    await call('/seller/sign-out', 'POST');
     expect(auth.getUser).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the session on the password step (T4-2), without sending anyone away', async () => {
+    signedIn();
+    const res = await call('/seller/welcome?step=password');
+    expect(auth.getUser).toHaveBeenCalled();
+    expect(res.headers.get('location')).toBeNull();
+    expectLocked(res);
   });
 });

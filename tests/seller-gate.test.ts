@@ -34,7 +34,8 @@ describe('safeSellerNext', () => {
   });
 
   it('drops everything else', () => {
-    for (const bad of ['https://evil.example/seller', '//evil.example', '/admin', '/shop', '/seller\\evil', '/seller/login', '/seller/welcome?token_hash=abc', '/seller/sign-out', '', null, undefined, 5]) {
+    for (const bad of ['https://evil.example/seller', '//evil.example', '/admin', '/shop', '/seller\\evil', '/seller/login', '/seller/welcome?token_hash=abc', '/seller/sign-out', '', null, undefined, 5,
+      '/seller/../admin', '/seller/%2e%2e/admin', '/seller/%2E%2E/admin', '/seller/.%2e/admin', '/seller/%2fadmin', '/seller/%5cevil']) {
       expect(safeSellerNext(bad)).toBeNull();
     }
   });
@@ -45,5 +46,13 @@ describe('seller response headers', () => {
     expect(SELLER_RESPONSE_HEADERS['Cache-Control']).toBe('no-store');
     expect(SELLER_RESPONSE_HEADERS['Referrer-Policy']).toBe('no-referrer');
     expect(SELLER_RESPONSE_HEADERS['X-Robots-Tag']).toContain('noindex');
+  });
+});
+
+describe('passwordProblem counts bytes as well as characters (T4-5)', () => {
+  it('refuses more than 72 bytes with the plain reason, and accepts exactly 72', async () => {
+    const { passwordProblem } = await import('@/lib/seller/messages');
+    expect(passwordProblem('é'.repeat(40))).toBe('This password is too long. Some characters count as more than one.');
+    expect(passwordProblem('ab'.repeat(36))).toBeNull();
   });
 });

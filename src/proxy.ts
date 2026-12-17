@@ -6,7 +6,7 @@ import { DEV_TOKEN_COOKIE, devLoginEnabled, isDevToken } from '@/lib/admin/dev-l
 import { supabaseCookieOptions } from '@/lib/admin/supabase-cookies';
 import { supabaseConfig } from '@/lib/env';
 import { closedShopRedirect } from '@/lib/shop-mode';
-import { SELLER_RESPONSE_HEADERS, isOpenSellerPage, isSellerPath, sellerGate } from '@/lib/seller/gate';
+import { SELLER_RESPONSE_HEADERS, isSellerPath, sellerGate, skipsSessionRefresh } from '@/lib/seller/gate';
 
 /**
  * Real 404 for mistyped service and AC addresses (/services/x, /shop/x). With Cache Components a
@@ -109,16 +109,17 @@ async function adminProxy(request: NextRequest): Promise<NextResponse> {
 /**
  * /seller: the same Supabase session refresh as /admin, then let the person in or send them to sign in. Every answer
  * (pages, redirects, sign-out) is never cached, sends no referrer (the invite link's address must not leak) and is
- * not indexed. Open pages (sign-in, the invite link page, sign-out) need no session check, so the link's token is only
- * ever seen by the page itself. Server Actions and PYS check the session again; this is only the first gate.
+ * not indexed. Sign-in, sign-out and the invite link page while it holds the token skip Supabase here, so the link's
+ * token is only ever seen by the page itself; the password step (/seller/welcome?step=password) is refreshed like any
+ * other page. Server Actions and PYS check the session again; this is only the first gate.
  */
 async function sellerProxy(request: NextRequest): Promise<NextResponse> {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
   const withHeaders = (res: NextResponse) => {
     for (const [key, value] of Object.entries(SELLER_RESPONSE_HEADERS)) res.headers.set(key, value);
     return res;
   };
-  if (isOpenSellerPage(pathname)) return withHeaders(NextResponse.next());
+  if (skipsSessionRefresh(pathname, searchParams.has('token_hash'))) return withHeaders(NextResponse.next());
 
   let response = NextResponse.next({ request });
   let hasSession = false;

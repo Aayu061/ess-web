@@ -1,10 +1,11 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { RedirectType, redirect } from 'next/navigation';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
 import { SELLER_PASSWORD_STEP, safeSellerNext } from '@/lib/seller/gate';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest } from '@/lib/seller/pys-seller';
-import { LINK_PROBLEM, NOT_SET_UP, TOKEN_HASH_PATTERN, passwordProblem } from '@/lib/seller/messages';
+import { LINK_PROBLEM, NOT_SET_UP, PASSWORD_ALREADY_SET, TOKEN_HASH_PATTERN, passwordProblem } from '@/lib/seller/messages';
+import { PysError } from '@/lib/pys/client';
 
 // Nothing here logs or rethrows what a person typed or what the invite link held: no console
 // calls, fixed messages only (checked by a test).
@@ -36,7 +37,8 @@ export async function verifyWelcomeLink(_prev: SellerFormState, formData: FormDa
     failed = true;
   }
   if (failed) return { error: LINK_PROBLEM };
-  redirect(SELLER_PASSWORD_STEP);
+  // replace, not push: the spent token's address does not stay one Back step away.
+  redirect(SELLER_PASSWORD_STEP, RedirectType.replace);
 }
 
 export async function sellerSignIn(_prev: SellerFormState, formData: FormData): Promise<SellerFormState> {
@@ -46,8 +48,15 @@ export async function sellerSignIn(_prev: SellerFormState, formData: FormData): 
   const supabase = await createSupabaseServer();
   if (!supabase) return { error: NOT_SET_UP };
 
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.user) {
+  let data: { user: unknown } | null = null;
+  let error: unknown = null;
+  try {
+    ({ data, error } = await supabase.auth.signInWithPassword({ email, password }));
+  } catch {
+    // A thrown error (network) is treated like "could not reach the service" (status 0).
+    error = { status: 0 };
+  }
+  if (error || !data?.user) {
     // Never say whether the email has an account.
     const status = (error as { status?: number } | null)?.status ?? 400;
     if (status === 429) return { error: 'Too many tries. Please wait a few minutes and try again.' };
@@ -66,19 +75,21 @@ export async function setSellerPassword(_prev: SellerFormState, formData: FormDa
   if (problem) return { error: problem };
   if (password !== confirm) return { error: 'The two passwords do not match.' };
 
-  let outcome: 'ok' | 'sign-in' | 'disabled' | 'expired' | 'rejected' | 'failed' = 'ok';
+  let outcome: 'ok' | 'sign-in' | 'disabled' | 'expired' | 'already' | 'rejected' | 'failed' = 'ok';
   try {
     await sellerRequest('POST', '/password', { password });
   } catch (err) {
     if (err instanceof SellerAuthError) outcome = 'sign-in';
     else if (err instanceof SellerDisabledError) outcome = 'disabled';
     else if (err instanceof SellerForbiddenError) outcome = err.code === 'ACCESS_EXPIRED' ? 'expired' : 'failed';
+    else if (err instanceof PysError && err.status === 409 && err.code === 'PASSWORD_ALREADY_SET') outcome = 'already';
     else if ((err as { status?: number } | null)?.status === 400) outcome = 'rejected';
     else outcome = 'failed';
   }
   if (outcome === 'sign-in') redirect('/seller/login?expired=1');
   if (outcome === 'disabled') return { error: 'The seller area is not available yet.' };
   if (outcome === 'expired') return { error: 'Your first-access link has expired. Ask ESS to send a new one.' };
+  if (outcome === 'already') return { error: PASSWORD_ALREADY_SET };
   if (outcome === 'rejected') return { error: 'Please choose a different password. Use 10 to 72 characters, not all the same.' };
   if (outcome === 'failed') return { error: 'We could not save your password. Please try again in a minute.' };
   redirect('/seller');

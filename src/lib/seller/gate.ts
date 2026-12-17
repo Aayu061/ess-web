@@ -22,12 +22,25 @@ export function isOpenSellerPage(pathname: string): boolean {
 
 /**
  * A "go here after signing in" address, only if it is a /seller page on this site. Anything else
- * (another site, a public page, "//host", an open page such as sign-in) is dropped.
+ * (another site, a public page, "//host", an open page such as sign-in, a dot-segment such as
+ * "/seller/../admin", plain or percent-encoded) is dropped.
  */
 export function safeSellerNext(next: unknown): string | null {
   if (typeof next !== 'string' || !isSellerPath(next) || next.includes('\\') || next.startsWith('//')) return null;
+  if (next.includes('..') || /%2e|%2f|%5c/i.test(next)) return null;
   if (OPEN_PAGES.includes(next.split('?')[0])) return null;
   return next;
+}
+
+/**
+ * Whether the proxy may skip the Supabase session refresh for this request. Only where no session is needed AND the
+ * address may hold the invite token: sign-in, sign-out, and the invite link page while it carries token_hash (the token
+ * is then seen by the page alone). Every other /seller request, including /seller/welcome?step=password, refreshes the
+ * session in the proxy, where the new cookies can be saved (a server component cannot save them).
+ */
+export function skipsSessionRefresh(pathname: string, hasTokenHash: boolean): boolean {
+  if (pathname === SELLER_LOGIN_PATH || pathname === SELLER_SIGN_OUT_PATH) return true;
+  return pathname === SELLER_WELCOME_PATH && hasTokenHash;
 }
 
 export function sellerGate(pathname: string, hasSession: boolean): { redirect: string } | null {
