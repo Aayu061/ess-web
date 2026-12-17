@@ -2,11 +2,54 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { SellerDetailScreen } from '@/components/admin/sellers-view';
+import { loadAdmin } from '@/lib/admin/guard';
+import { isEssAdmin } from '@/lib/admin/nav';
+import { adminRequest, getMe } from '@/lib/admin/pys-admin';
+import { canInviteSellerUser, sellerHref, type AdminSeller, type SellerUserView } from '@/lib/admin/sellers';
+import { SellerUsers } from './seller-users';
 
 export const metadata: Metadata = { title: 'Seller' };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * The seller's users, for ESS Admin only (PYS refuses everyone else). Read per request, never cached.
+ * Only the list is read here: an invite or reissue link exists only in the browser after the button is pressed.
+ */
+async function SellerUsersSection({ params }: { params: Params }) {
+  const raw = (await params).id;
+  const id = (() => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  })();
+  if (!UUID.test(id)) return null;
+  const page = sellerHref(id);
+  const me = await loadAdmin(getMe(), page);
+  if (!me.ok || !isEssAdmin(me.data.roles)) return null;
+  const result = await loadAdmin(
+    Promise.all([adminRequest<AdminSeller>('GET', `/sellers/${id}`), adminRequest<{ users: SellerUserView[] }>('GET', `/sellers/${id}/users`)]),
+    page,
+  );
+  if (!result.ok) {
+    return (
+      <p role="alert" className="mt-6 font-semibold text-heat-text">
+        We couldn&apos;t load this seller&apos;s users. Reload the page to try again.
+      </p>
+    );
+  }
+  const [seller, { users }] = result.data;
+  return (
+    <div className="mt-6 max-w-4xl">
+      <SellerUsers sellerId={seller.id} users={users} canInvite={canInviteSellerUser(seller, me.data.roles, users)} />
+    </div>
+  );
+}
 
 /** /admin/sellers/<id>: one seller, read per request inside <Suspense>; an unknown id shows the admin "not found". */
 export default function AdminSellerPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -23,6 +66,7 @@ export default function AdminSellerPage({ params, searchParams }: { params: Para
         }
       >
         <SellerDetailScreen params={params} searchParams={searchParams} />
+        <SellerUsersSection params={params} />
       </Suspense>
     </>
   );
