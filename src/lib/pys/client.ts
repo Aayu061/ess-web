@@ -50,8 +50,8 @@ const API_PREFIX = '/api/v1/ess';
 const retryable = (status: number) => status >= 500 || status === 408;
 /** PYS answers 409 REQUEST_IN_PROGRESS while it is still storing the same idempotent write. */
 const inProgress = (e: PysError) => e.status === 409 && e.code === 'REQUEST_IN_PROGRESS';
-/** A deliberate 503 from a PYS that is awake (customer accounts switched off): the same answer every time. */
-const deliberate = (e: PysError) => e.status === 503 && e.code === 'PORTAL_OFF';
+/** A deliberate 503 from a PYS that is awake (customer accounts or the seller area switched off): the same answer every time. */
+const deliberate = (e: PysError) => e.status === 503 && (e.code === 'PORTAL_OFF' || e.code === 'SELLER_PORTAL_DISABLED');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function pysRequest<T>(method: Method, path: string, opts: PysRequestOptions = {}): Promise<T> {

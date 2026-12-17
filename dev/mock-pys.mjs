@@ -1648,6 +1648,38 @@ function sellersRoute(path, method, rawBody, actor) {
   return null;
 }
 
+// ---------------------------------------------------------------- seller area (/ess/seller/*)  S14 R2.1
+// Dev only. Tokens: dev-seller-token (OWNER of an ACTIVE seller), dev-seller-first (must still choose a first password),
+// dev-seller-expired (first-access window over), dev-seller-suspended (SUSPENDED seller). Set MOCK_SELLER_PORTAL=off to
+// get PYS's 503 SELLER_PORTAL_DISABLED. A password change here is not stored (the mock only checks the rules).
+const SELLER_ACTORS = {
+  'dev-seller-token': { name: 'Test Owner', email: 'owner@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: false },
+  'dev-seller-first': { name: 'Test Member', email: 'member@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true },
+  'dev-seller-expired': { name: 'Test Member', email: 'late@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true, expired: true },
+  'dev-seller-suspended': { name: 'Test Owner', email: 'frosty@example.com', role: 'OWNER', seller: { id: FROSTY_ID, code: 'FROSTY', name: 'Frosty Cool', status: 'SUSPENDED' }, mustChangePassword: false },
+};
+
+function sellerRoute(req, res, path, body) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
+  const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
+  if (!token) return fail(res, 401, 'UNAUTHORIZED', 'Please sign in to the seller area.');
+  const actor = SELLER_ACTORS[token];
+  if (!actor) return fail(res, 401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.');
+  if (actor.expired) return fail(res, 403, 'ACCESS_EXPIRED', 'Your first-access link has expired. Ask ESS to send a new one.');
+  if (req.method === 'GET' && path === '/me') {
+    return ok(res, { ...actor, expired: undefined });
+  }
+  if (req.method === 'POST' && path === '/password') {
+    if (body.length > 2048) return fail(res, 413, 'PAYLOAD_TOO_LARGE', 'That request is too large.');
+    const { password } = JSON.parse(body || '{}');
+    if (typeof password !== 'string' || [...password].length < 10 || [...password].length > 72) return fail(res, 400, 'BAD_REQUEST', 'Password must be 10 to 72 characters.');
+    if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
+    return ok(res, { ok: true });
+  }
+  return fail(res, 404, 'NOT_FOUND', 'Not found');
+}
+
 /** Like PYS requireEssRole: the person's token decides who is acting. */
 function adminRoute(req, res, path, url, body) {
   res.setHeader('Cache-Control', 'no-store');
@@ -1717,6 +1749,7 @@ http
       if (!verify(req, body)) return fail(res, 401, 'INVALID_SIGNATURE', 'Request signature is missing or invalid');
       const url = new URL(req.url, 'http://x');
       const path = url.pathname.replace('/api/v1/ess', '');
+      if (path.startsWith('/seller/')) return sellerRoute(req, res, path.slice('/seller'.length), body);
       if (path.startsWith('/admin/')) return adminRoute(req, res, path.slice('/admin'.length), url, body);
       if (portalRoute(req, res, path, url, body, ok, fail)) return;
 

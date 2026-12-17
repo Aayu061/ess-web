@@ -1,0 +1,45 @@
+/**
+ * Who may open which /seller page (used by the proxy before any seller page renders).
+ * Pure: no cookies or network here, so the rules are easy to test.
+ */
+
+export const SELLER_SIGN_OUT_PATH = '/seller/sign-out';
+export const SELLER_LOGIN_PATH = '/seller/login';
+export const SELLER_WELCOME_PATH = '/seller/welcome';
+/** Where a seller user who still has to choose a first password is sent. */
+export const SELLER_PASSWORD_STEP = '/seller/welcome?step=password';
+
+/** Pages anyone can open: signing in, the invite link / first password page, and signing out. */
+const OPEN_PAGES = [SELLER_LOGIN_PATH, SELLER_WELCOME_PATH, SELLER_SIGN_OUT_PATH];
+
+export function isSellerPath(pathname: string): boolean {
+  return pathname === '/seller' || pathname.startsWith('/seller/');
+}
+
+export function isOpenSellerPage(pathname: string): boolean {
+  return OPEN_PAGES.includes(pathname);
+}
+
+/**
+ * A "go here after signing in" address, only if it is a /seller page on this site. Anything else
+ * (another site, a public page, "//host", an open page such as sign-in) is dropped.
+ */
+export function safeSellerNext(next: unknown): string | null {
+  if (typeof next !== 'string' || !isSellerPath(next) || next.includes('\\') || next.startsWith('//')) return null;
+  if (OPEN_PAGES.includes(next.split('?')[0])) return null;
+  return next;
+}
+
+export function sellerGate(pathname: string, hasSession: boolean): { redirect: string } | null {
+  if (!isSellerPath(pathname) || isOpenSellerPage(pathname)) return null;
+  if (hasSession) return null;
+  const next = safeSellerNext(pathname);
+  return { redirect: next ? `${SELLER_LOGIN_PATH}?${new URLSearchParams({ next })}` : SELLER_LOGIN_PATH };
+}
+
+/** Headers on every /seller answer: never stored, never leaks the address (invite link) as a referrer, never indexed. */
+export const SELLER_RESPONSE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
