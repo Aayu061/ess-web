@@ -259,3 +259,79 @@ export function pysSellerFields(map: Record<string, string>): { fields: SellerFi
 }
 
 export const sellerHref = (id: string) => `/admin/sellers/${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------- seller users (S14 R2.1)
+
+export type SellerUserState = 'ACTIVE' | 'INVITED' | 'NOT_DELIVERED' | 'EXPIRED' | 'REVOKED';
+export type SellerUserRole = 'OWNER' | 'MEMBER';
+
+/** PYS SellerUserView (GET /sellers/:id/users and the answer of every seller-user write). */
+export interface SellerUserView {
+  id: string;
+  profileId: string;
+  name: string | null;
+  email: string | null;
+  role: SellerUserRole;
+  grantedAt: string;
+  revokedAt: string | null;
+  mustChangePassword: boolean;
+  accessExpiresAt: string | null;
+  state: SellerUserState;
+}
+
+/** PYS answer of an invite or a reissue. The link is shown once, in the browser's memory only. */
+export interface SellerUserLinkAnswer {
+  user: SellerUserView;
+  setPasswordLink: string;
+  expiresAt: string;
+}
+
+export const MAX_SELLER_USERS = 3;
+
+export const SELLER_USER_STATE_LABELS: Record<SellerUserState, string> = {
+  ACTIVE: 'Active',
+  INVITED: 'Invited, waiting for first sign-in',
+  NOT_DELIVERED: 'Invitation not delivered: press Reissue access',
+  EXPIRED: 'Link expired: press Reissue access',
+  REVOKED: 'Removed',
+};
+
+export const sellerUserStateLabel = (state: SellerUserState): string => SELLER_USER_STATE_LABELS[state] ?? state;
+
+export const SELLER_USER_MESSAGES = {
+  linkNote: 'Send this link to the seller by WhatsApp. It works once and expires in 24 hours. It will not be shown again.',
+  revokeConfirm: "Remove this user's access? They are signed out at once.",
+  reissueConfirm: 'Make a new link for this user? Their current password and sessions stop working.',
+  loadFailed: "We couldn't load this seller's users. Reload the page to try again.",
+  name: 'Enter the full name (2 to 120 characters).',
+  email: 'Enter a valid email address.',
+  role: 'Choose a role.',
+  notSaved: 'PYS could not do this. Please check it and try again.',
+  gone: 'This seller or user is no longer in PYS. Reload the page.',
+  unreachable: SELLER_MESSAGES.unreachable,
+  notAllowed: 'PYS did not allow this.',
+} as const;
+
+/** Users that still count against the limit of 3 (removed users do not). */
+export const activeSellerUserCount = (users: readonly Pick<SellerUserView, 'state'>[]) => users.filter((u) => u.state !== 'REVOKED').length;
+
+/** The invite form is for ESS Admin only, on an ACTIVE seller with fewer than 3 users. PYS checks all of it again. */
+export function canInviteSellerUser(seller: Pick<AdminSeller, 'status'>, roles: readonly string[], users: readonly Pick<SellerUserView, 'state'>[]): boolean {
+  return roles.includes('ESS_ADMIN') && seller.status === 'ACTIVE' && activeSellerUserCount(users) < MAX_SELLER_USERS;
+}
+
+export type SellerUserFieldErrors = Partial<Record<'email' | 'fullName' | 'role', string>>;
+
+/** PYS sellerUserInviteSchema body (strict): checked in the browser and again in the server action. */
+export function toSellerUserInviteBody(raw: unknown): { ok: true; body: { email: string; fullName: string; role: SellerUserRole } } | { ok: false; fields: SellerUserFieldErrors } {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const email = str(r.email).trim().toLowerCase();
+  const fullName = str(r.fullName).trim();
+  const role = r.role;
+  const fields: SellerUserFieldErrors = {};
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = SELLER_USER_MESSAGES.email;
+  if (fullName.length < 2 || fullName.length > 120) fields.fullName = SELLER_USER_MESSAGES.name;
+  if (role !== 'OWNER' && role !== 'MEMBER') fields.role = SELLER_USER_MESSAGES.role;
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, body: { email, fullName, role: role as SellerUserRole } };
+}

@@ -6,6 +6,7 @@ import { DEV_TOKEN_COOKIE, devLoginEnabled, isDevToken } from '@/lib/admin/dev-l
 import { supabaseCookieOptions } from '@/lib/admin/supabase-cookies';
 import { supabaseConfig } from '@/lib/env';
 import { closedShopRedirect } from '@/lib/shop-mode';
+import { SELLER_RESPONSE_HEADERS, isSellerPath, sellerGate, skipsSessionRefresh } from '@/lib/seller/gate';
 
 /**
  * Real 404 for mistyped service and AC addresses (/services/x, /shop/x). With Cache Components a
@@ -105,8 +106,54 @@ async function adminProxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+/**
+ * /seller: the same Supabase session refresh as /admin, then let the person in or send them to sign in. Every answer
+ * (pages, redirects, sign-out) is never cached, sends no referrer (the invite link's address must not leak) and is
+ * not indexed. Sign-in, sign-out and the invite link page while it holds the token skip Supabase here, so the link's
+ * token is only ever seen by the page itself; the password step (/seller/welcome?step=password) is refreshed like any
+ * other page. Server Actions and PYS check the session again; this is only the first gate.
+ */
+async function sellerProxy(request: NextRequest): Promise<NextResponse> {
+  const { pathname, searchParams } = request.nextUrl;
+  const withHeaders = (res: NextResponse) => {
+    for (const [key, value] of Object.entries(SELLER_RESPONSE_HEADERS)) res.headers.set(key, value);
+    return res;
+  };
+  if (skipsSessionRefresh(pathname, searchParams.has('token_hash'))) return withHeaders(NextResponse.next());
+
+  let response = NextResponse.next({ request });
+  let hasSession = false;
+  const config = supabaseConfig();
+  if (config) {
+    const supabase = createServerClient(config.url, config.anonKey, {
+      cookieOptions: supabaseCookieOptions(),
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(list, headers) {
+          for (const { name, value } of list) request.cookies.set(name, value);
+          response = NextResponse.next({ request });
+          for (const { name, value, options } of list) response.cookies.set(name, value, options);
+          for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+        },
+      },
+    });
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    hasSession = Boolean(user);
+  }
+  const destination = sellerGate(pathname, hasSession)?.redirect;
+  if (destination) {
+    const redirect = NextResponse.redirect(new URL(destination, request.url));
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    response = redirect;
+  }
+  return withHeaders(response);
+}
+
 export async function proxy(request: NextRequest) {
   if (isAdminPath(request.nextUrl.pathname)) return adminProxy(request);
+  if (isSellerPath(request.nextUrl.pathname)) return sellerProxy(request);
 
   if (request.nextUrl.pathname === '/shop') {
     const clean = closedShopRedirect(request.nextUrl);
@@ -125,5 +172,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/services/:code', '/shop', '/shop/:id', '/admin/:path*'],
+  matcher: ['/services/:code', '/shop', '/shop/:id', '/admin/:path*', '/seller/:path*'],
 };
