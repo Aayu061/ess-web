@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type Dispatch, type FormEvent, type MutableRefObject, type ReactNode, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
 import { inviteSellerUser, reissueSellerAccess, revokeSellerUser, type SellerUserActionState } from '@/app/admin/actions/seller-users';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,9 @@ import { cn } from '@/lib/cn';
 
 type Note = { tone: 'done' | 'problem'; text: string };
 
-/** The one-time link, kept in this component's memory only. Never in an address, cookie, storage or log. */
+/** The one-time link, kept in browser memory only (see SellerUserLinkProvider). Never in an address, cookie, storage or log. */
 interface ShownLink {
+  sellerId: string;
   userId: string;
   name: string;
   email: string;
@@ -31,6 +32,35 @@ interface ShownLink {
 }
 
 const ROLE_LABEL: Record<SellerUserRole, string> = { OWNER: 'Owner', MEMBER: 'Member' };
+
+interface LinkHolder {
+  link: ShownLink | null;
+  setLink: Dispatch<SetStateAction<ShownLink | null>>;
+  /** The link that already took the focus, so a section mounted again does not take the focus a second time. */
+  focusedRef: MutableRefObject<ShownLink | null>;
+}
+
+const LinkContext = createContext<LinkHolder | null>(null);
+
+/**
+ * F-1 (S14 R2.2): holds the one-time link ABOVE the part of the seller page that loads per request and is rendered again
+ * after every router.refresh(). The page puts this outside its <Suspense>, so whatever the refresh does to the Seller
+ * users section (shows it again as a new instance, or for a moment not at all), the link stays until Done is pressed.
+ * Memory only, like before: no address, cookie, storage or log.
+ */
+export function SellerUserLinkProvider({ children }: { children: ReactNode }) {
+  const [link, setLink] = useState<ShownLink | null>(null);
+  const focusedRef = useRef<ShownLink | null>(null);
+  return <LinkContext.Provider value={{ link, setLink, focusedRef }}>{children}</LinkContext.Provider>;
+}
+
+/** The page's holder, or (with no holder above, as in a test of this component alone) this component's own memory. */
+function useLinkHolder(): LinkHolder {
+  const holder = useContext(LinkContext);
+  const [link, setLink] = useState<ShownLink | null>(null);
+  const focusedRef = useRef<ShownLink | null>(null);
+  return holder ?? { link, setLink, focusedRef };
+}
 
 /** Which confirm is open: Reissue access (ends the password and sessions) or Remove access. */
 type Confirming = { id: string; action: 'reissue' | 'revoke' } | null;
@@ -49,17 +79,23 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
   const [fields, setFields] = useState<SellerUserFieldErrors>({});
   const [showRemoved, setShowRemoved] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
-  const [link, setLink] = useState<ShownLink | null>(null);
+  const { link: heldLink, setLink, focusedRef } = useLinkHolder();
+  // Only this seller's link (the holder lives on one seller's page; this is a second guard).
+  const link = heldLink?.sellerId === sellerId ? heldLink : null;
   const linkInput = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState<'done' | 'failed' | null>(null);
   const [result, setResult] = useState<Note | null>(null);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
 
-  // A new link takes the focus (and is selected), so a screen reader user hears it at once.
+  // A new link takes the focus (and is selected), so a screen reader user hears it at once. Once per link: a section
+  // shown again by a refresh does not pull the focus back from wherever the admin is now.
   useEffect(() => {
-    if (link) linkInput.current?.focus();
-  }, [link]);
+    if (link && focusedRef.current !== link) {
+      focusedRef.current = link;
+      linkInput.current?.focus();
+    }
+  }, [link, focusedRef]);
 
   const removed = users.filter((u) => u.state === 'REVOKED');
   const shown = showRemoved ? users : users.filter((u) => u.state !== 'REVOKED');
@@ -96,6 +132,7 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
     if (!state.user || !state.link) return;
     // The role comes from PYS's answer: a retried half-finished invite keeps the stored role.
     setLink({
+      sellerId,
       userId: state.user.id,
       name: state.user.name ?? state.user.email ?? 'This user',
       email: state.user.email ?? '',

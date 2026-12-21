@@ -26,7 +26,7 @@ function useCheckedAction(action: (prev: SellerFormState, fd: FormData) => Promi
   return { state, pending, formAction, guard };
 }
 
-export function SellerLoginForm({ configured, next, expired = false }: { configured: boolean; next: string | null; expired?: boolean }) {
+export function SellerLoginForm({ configured, next, expired = false, notice = null }: { configured: boolean; next: string | null; expired?: boolean; notice?: string | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -50,7 +50,12 @@ export function SellerLoginForm({ configured, next, expired = false }: { configu
       ) : (
         <form action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-4">
           {next && <input type="hidden" name="next" value={next} />}
-          {expired && (
+          {notice && (
+            <p role="status" className="rounded-2xl bg-cool/10 px-4 py-3 text-sm font-semibold text-ink">
+              {notice}
+            </p>
+          )}
+          {expired && !notice && (
             <p role="status" className="rounded-2xl bg-cool/10 px-4 py-3 text-sm font-semibold text-ink">
               Please sign in again.
             </p>

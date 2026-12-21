@@ -10,6 +10,13 @@ import { sellerRequest } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Listing' };
 
+/**
+ * N-1: this page reads the request (sign-in cookie, address, PYS) on every visit and often sends the person on, so there
+ * is no instant shell to show for it: it waits for its data (instant = false, as the shop product page does). The seller
+ * layout's <Suspense> stays the loading boundary; Next's dev check for an instant navigation shell does not apply.
+ */
+export const instant = false;
+
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

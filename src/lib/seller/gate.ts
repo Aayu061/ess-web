@@ -8,6 +8,8 @@ export const SELLER_LOGIN_PATH = '/seller/login';
 export const SELLER_WELCOME_PATH = '/seller/welcome';
 /** Where a seller user who still has to choose a first password is sent. */
 export const SELLER_PASSWORD_STEP = '/seller/welcome?step=password';
+/** Where a seller goes after saving the first password (saving ends the session on purpose): sign in, with the fixed notice. */
+export const SELLER_PASSWORD_SAVED_LOGIN = `${SELLER_LOGIN_PATH}?notice=password-saved`;
 
 /** Pages anyone can open: signing in, the invite link / first password page, and signing out. */
 const OPEN_PAGES = [SELLER_LOGIN_PATH, SELLER_WELCOME_PATH, SELLER_SIGN_OUT_PATH];

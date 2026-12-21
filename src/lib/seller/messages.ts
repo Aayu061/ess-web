@@ -7,6 +7,19 @@ export const PASSWORD_ALREADY_SET = 'Your password is already set.';
 export const SELLER_SUSPENDED = 'Your seller account is suspended.';
 export const SELLER_NOT_ACTIVE = 'Your seller account is not active.';
 export const PASSWORD_TOO_MANY_BYTES = 'This password is too long. Some characters count as more than one.';
+export const PASSWORD_SAVED = 'Your password is saved. Please sign in.';
+
+/**
+ * Notices the sign-in page can show, by a fixed flag in its address (?notice=<flag>). Only a flag listed here shows
+ * anything, and only its own fixed sentence: the address never carries the text, so it cannot be made to say something else.
+ */
+const SIGN_IN_NOTICES = { 'password-saved': PASSWORD_SAVED } as const;
+export type SignInNotice = keyof typeof SIGN_IN_NOTICES;
+export const PASSWORD_SAVED_NOTICE: SignInNotice = 'password-saved';
+
+export function signInNoticeText(flag: unknown): string | null {
+  return typeof flag === 'string' && Object.hasOwn(SIGN_IN_NOTICES, flag) ? SIGN_IN_NOTICES[flag as SignInNotice] : null;
+}
 
 /** What Supabase's recovery token hash looks like; anything else is never sent to Supabase. */
 export const TOKEN_HASH_PATTERN = /^[a-f0-9]{20,128}$/;

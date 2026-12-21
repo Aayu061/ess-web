@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createElement } from 'react';
+import { Suspense, createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 // The real server actions run; only PYS (adminRequest), Next's cache/navigation calls are faked.
 const adminRequest = vi.fn<(method: string, path: string, body?: unknown) => Promise<unknown>>();
@@ -20,7 +20,10 @@ import { PysError } from '@/lib/pys/client';
 import { AdminAuthError } from '@/lib/admin/pys-admin';
 import { canInviteSellerUser, sellerUserStateLabel, type SellerUserView } from '@/lib/admin/sellers';
 import { inviteSellerUser, reissueSellerAccess, revokeSellerUser } from '@/app/admin/actions/seller-users';
-import { SellerUsers } from '@/app/admin/(panel)/sellers/[id]/seller-users';
+import * as sellerUsersModule from '@/app/admin/(panel)/sellers/[id]/seller-users';
+import AdminSellerPage from '@/app/admin/(panel)/sellers/[id]/page';
+
+const { SellerUsers, SellerUserLinkProvider } = sellerUsersModule;
 
 const SELLER = '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11';
 const U1 = '11111111-1111-4111-8111-111111111111';
@@ -206,6 +209,57 @@ describe('reissue and revoke', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, remove access' }));
     await screen.findByText('Meera Shah was removed.');
     expect(adminRequest).toHaveBeenCalledWith('DELETE', `/sellers/${SELLER}/users/${U1}`, undefined);
+  });
+});
+
+describe('F-1: the one-time link stays on screen until Done', () => {
+  // The page re-renders the Seller users section after router.refresh(). On the first invite the list goes from
+  // "No users yet" to one row, and the section can be swapped out and mounted again (a new key here). The link holder
+  // sits above it, outside the page's <Suspense>, as on the page (checked by the next test).
+  const section = (key: string, users: SellerUserView[]) =>
+    createElement(SellerUserLinkProvider, null, createElement(SellerUsers, { key, sellerId: SELLER, users, canInvite: true }));
+
+  it('first invite: the section is mounted again by the refresh, the link stays, and goes only after Done', async () => {
+    adminRequest.mockResolvedValue({ user: user({ state: 'INVITED' }), setPasswordLink: LINK, expiresAt: '2026-12-18T10:00:00Z' });
+    const view = render(section('empty', []));
+    expect(screen.getByText('No users yet.')).toBeTruthy();
+    type('Full name', 'Meera Shah');
+    type('Email', 'meera@acme.example');
+    fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
+    await screen.findByRole('region', { name: 'One-time link' });
+    expect(router.refresh).toHaveBeenCalled();
+
+    // The refresh answer: one row now, and the section is a new instance.
+    view.rerender(section('one-row', [user({ state: 'INVITED' })]));
+    expect(screen.getByText('Meera Shah')).toBeTruthy();
+    const region = screen.getByRole('region', { name: 'One-time link' });
+    expect((within(region).getByLabelText('One-time link') as HTMLInputElement).value).toBe(LINK);
+    // The link took the focus once, when it was made; a section shown again does not pull the focus back.
+    expect(document.activeElement).not.toBe(within(region).getByLabelText('One-time link'));
+
+    // Another refresh (for example a second one) still keeps it.
+    view.rerender(section('one-row-again', [user({ state: 'INVITED' })]));
+    expect(screen.getByRole('region', { name: 'One-time link' })).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole('region', { name: 'One-time link' })).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
+    view.rerender(section('after-done', [user({ state: 'INVITED' })]));
+    expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
+  });
+
+  it('the seller page holds the link above the part that loads and refreshes (outside its <Suspense>)', () => {
+    const tree = AdminSellerPage({ params: Promise.resolve({ id: SELLER }), searchParams: Promise.resolve({}) }) as ReactElement;
+    // Walk the page's element tree and record the element types above the <Suspense> boundary.
+    const above: unknown[][] = [];
+    const walk = (node: ReactNode, path: unknown[]) => {
+      if (Array.isArray(node)) return node.forEach((n) => walk(n, path));
+      if (!isValidElement(node)) return;
+      if (node.type === Suspense) above.push(path);
+      walk((node.props as { children?: ReactNode }).children, [...path, node.type]);
+    };
+    walk(tree, []);
+    expect(above).toHaveLength(1);
+    expect(above[0]).toContain(SellerUserLinkProvider);
   });
 });
 
