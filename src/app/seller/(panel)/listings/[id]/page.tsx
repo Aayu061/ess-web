@@ -1,0 +1,67 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ListingStatusBadge } from '@/components/admin/listing-review';
+import { WithdrawButton } from '@/components/seller/listing-controls';
+import { ListingForm } from '@/components/seller/listing-form';
+import { ListingSummary, ReadOnlyNotice, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, isOpen, sellerListingActions, sellerProductHref, type SellerRevision } from '@/lib/seller/listings';
+import { sellerRequest } from '@/lib/seller/pys-seller';
+
+export const metadata: Metadata = { title: 'Listing' };
+
+type Params = Promise<{ id: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const titleOf = (rev: SellerRevision) => {
+  const name = rev.payload.name ?? rev.live?.name;
+  return typeof name === 'string' && name.trim() ? name : rev.kind === 'NEW' ? 'New listing' : 'Change';
+};
+
+/**
+ * /seller/listings/<id>: the seller's own draft opens its form (save, send for review, withdraw); a listing waiting for
+ * review shows what changes and Withdraw; anything else, and any ESS draft, is read-only. Another seller's id is 404.
+ */
+export default async function SellerListingPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
+  const id = (await params).id;
+  if (!UUID.test(id)) notFound();
+  const added = (await searchParams).added === '1';
+  const result = await loadSellerPage(() => orNull(sellerRequest<SellerRevision>('GET', `/listings/${id}`)));
+  if (!result.ok) return <SellerMessage title="Listing">{result.message}</SellerMessage>;
+  const rev = result.data;
+  if (!rev) notFound();
+
+  const actions = sellerListingActions(rev, result.notice === null);
+  const essDraft = rev.authorKind === 'STAFF' && isOpen(rev.status);
+
+  return (
+    <>
+      <Link href={rev.kind === 'CHANGE' ? sellerProductHref(rev.productId) : SELLER_PRODUCTS_PATH} className={linkStyles}>
+        {rev.kind === 'CHANGE' ? 'Back to the product' : 'Your products'}
+      </Link>
+      <header className="flex flex-col gap-2">
+        <h1 className="text-2xl font-bold break-words text-ink">{titleOf(rev)}</h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
+          <ListingStatusBadge status={rev.status} />
+          <span>{rev.kind === 'NEW' ? 'New listing' : 'Change to a live product'}</span>
+        </div>
+      </header>
+      <ReadOnlyNotice notice={result.notice} />
+      {essDraft && (
+        <p role="note" className="glass rounded-[24px] p-4 font-semibold text-ink sm:p-5">
+          {SELLER_LISTING_TEXT.essDraft}
+        </p>
+      )}
+      {actions.includes('edit') ? (
+        <ListingForm mode="draft" revision={rev} added={added} sellerCode={result.me.seller.code} sellerName={result.me.seller.name} />
+      ) : (
+        <>
+          <ListingSummary revision={rev} />
+          {actions.includes('withdraw') && <WithdrawButton id={rev.id} />}
+        </>
+      )}
+    </>
+  );
+}

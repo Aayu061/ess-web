@@ -428,3 +428,37 @@ describe('proxy for /seller', () => {
     expectLocked(res);
   });
 });
+
+describe('local test sign-in for the seller area (mock PYS only)', () => {
+  const call = async (path: string) => {
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    return proxy(new NextRequest(`https://ess.example${path}`, { headers: { cookie: 'ess-seller-dev=dev-seller-token' } }));
+  };
+
+  it('counts only outside production with PYS on this computer', async () => {
+    jar.set('ess-seller-dev', 'dev-seller-token');
+    vi.stubEnv('PYS_API_URL', 'http://localhost:4010');
+    const { getSellerSession } = await import('@/lib/seller/session');
+    expect(await getSellerSession()).toEqual({ accessToken: 'dev-seller-token' });
+    expect((await call('/seller/products')).headers.get('location')).toBeNull();
+  });
+
+  it('is ignored with a real PYS, in production, or with any other value', async () => {
+    jar.set('ess-seller-dev', 'dev-seller-token');
+    vi.stubEnv('PYS_API_URL', 'https://pys.test');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
+    expect((await call('/seller/products')).headers.get('location')).toContain('/seller/login');
+
+    vi.resetModules();
+    vi.stubEnv('PYS_API_URL', 'http://localhost:4010');
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
+    expect((await call('/seller/products')).headers.get('location')).toContain('/seller/login');
+
+    vi.resetModules();
+    vi.stubEnv('NODE_ENV', 'development');
+    jar.set('ess-seller-dev', 'dev-admin-token');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import Image from 'next/image';
 import { ProductArt } from '@/components/shop/product-art';
-import { isPhotoFile, isUploadedPhoto, photoSrc } from '@/lib/product-photo';
+import { isEssUploadedPhoto, isPhotoFile, isUploadedPhoto, photoSrc } from '@/lib/product-photo';
 
 /**
  * The photos stored with the site (public/images/products), from GET /api/admin/photos. `photos`
@@ -20,7 +20,8 @@ export function usePhotoList(): { photos: string[] | null; uploaded: string[]; f
       .then((body) => {
         if (!live) return;
         setPhotos(Array.isArray(body.photos) ? body.photos.filter(isPhotoFile) : []);
-        setUploaded(Array.isArray(body.uploaded) ? body.uploaded.filter(isUploadedPhoto) : []);
+        // ESS's own date folders only: the admin picker never offers a photo from a seller's folder.
+        setUploaded(Array.isArray(body.uploaded) ? body.uploaded.filter(isEssUploadedPhoto) : []);
       })
       .catch(() => {
         if (live) setFailed(true);
@@ -36,18 +37,29 @@ export function usePhotoList(): { photos: string[] | null; uploaded: string[]; f
 const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Ask this site for a one-time link, then send the file straight to storage. Returns the photo's address. */
-async function uploadPhoto(file: File): Promise<string> {
-  if (!UPLOAD_TYPES.includes(file.type)) throw new Error('Use a JPEG, PNG or WebP photo.');
-  if (file.size > UPLOAD_MAX_BYTES) throw new Error('The photo must be smaller than 5 MB.');
+/** A one-time upload link: `signedUrl` to PUT the file to, `publicUrl` where it will be; or a message. */
+export type UploadLinkAnswer = { signedUrl?: string; publicUrl?: string; error?: string };
+export type GetUploadLink = (contentType: string, sizeBytes: number) => Promise<UploadLinkAnswer>;
+
+/** The admin's link (POST /api/admin/photos/upload-link): into an ESS date folder only. */
+async function adminUploadLink(contentType: string, sizeBytes: number): Promise<UploadLinkAnswer> {
   const res = await fetch('/api/admin/photos/upload-link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
+    body: JSON.stringify({ contentType, sizeBytes }),
     cache: 'no-store',
   });
-  const link = (await res.json().catch(() => ({}))) as { signedUrl?: string; publicUrl?: string; error?: string };
-  if (!res.ok || !link.signedUrl || !isUploadedPhoto(link.publicUrl)) throw new Error(link.error ?? 'The upload could not be prepared. Please try again.');
+  const link = (await res.json().catch(() => ({}))) as UploadLinkAnswer;
+  if (!res.ok || !isEssUploadedPhoto(link.publicUrl)) return { error: link.error ?? 'The upload could not be prepared. Please try again.' };
+  return link;
+}
+
+/** Ask for a one-time link, then send the file straight to storage. Returns the photo's address. */
+async function uploadPhoto(file: File, getLink: GetUploadLink): Promise<string> {
+  if (!UPLOAD_TYPES.includes(file.type)) throw new Error('Use a JPEG, PNG or WebP photo.');
+  if (file.size > UPLOAD_MAX_BYTES) throw new Error('The photo must be smaller than 5 MB.');
+  const link = await getLink(file.type, file.size);
+  if (!link.signedUrl || !isUploadedPhoto(link.publicUrl)) throw new Error(link.error ?? 'The upload could not be prepared. Please try again.');
   const put = await fetch(link.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type, 'x-upsert': 'false' }, body: file });
   if (!put.ok) throw new Error('The photo could not be uploaded. Please try again.');
   return link.publicUrl;
@@ -71,6 +83,8 @@ export function PhotoPicker({
   value,
   onChange,
   error,
+  getUploadLink = adminUploadLink,
+  hint,
 }: {
   photos: readonly string[] | null;
   /** Photos uploaded from the admin (addresses), newest first. */
@@ -85,6 +99,10 @@ export function PhotoPicker({
   value: string;
   onChange: (file: string) => void;
   error?: string;
+  /** Where an upload link comes from (the admin's by default; the seller area passes its own). */
+  getUploadLink?: GetUploadLink;
+  /** Words under "Photo" instead of the default ones. */
+  hint?: string;
 }) {
   const id = useId();
   const [uploadState, setUploadState] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
@@ -100,7 +118,7 @@ export function PhotoPicker({
         Photo
       </p>
       <p id={hintId} className="text-sm text-muted">
-        {!siteFiles ? 'Upload a JPEG, PNG or WebP photo up to 5 MB, or choose one uploaded earlier. Only uploaded photos can be approved.' : onUploaded ? 'Photos stored with the website and photos you uploaded. Upload a JPEG, PNG or WebP photo up to 5 MB.' : 'Photos stored with the website. New photos are added to the website by a code change.'}
+        {hint ?? (!siteFiles ? 'Upload a JPEG, PNG or WebP photo up to 5 MB, or choose one uploaded earlier. Only uploaded photos can be approved.' : onUploaded ? 'Photos stored with the website and photos you uploaded. Upload a JPEG, PNG or WebP photo up to 5 MB.' : 'Photos stored with the website. New photos are added to the website by a code change.')}
       </p>
       <div
         role="radiogroup"
@@ -160,7 +178,7 @@ export function PhotoPicker({
                 if (!file) return;
                 setUploadState({ busy: true, message: null });
                 try {
-                  const url = await uploadPhoto(file);
+                  const url = await uploadPhoto(file, getUploadLink);
                   onUploaded(url);
                   onChange(url);
                   setUploadState({ busy: false, message: 'Photo uploaded and chosen. Save the product to use it.' });

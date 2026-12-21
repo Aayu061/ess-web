@@ -2,6 +2,7 @@ import 'server-only';
 import { connection } from 'next/server';
 import { PysError, pysRequest } from '@/lib/pys/client';
 import { getSellerSession } from './session';
+import { accountText, conflictText } from './messages';
 
 /**
  * Calls to the PYS seller API (/api/v1/ess/seller). Each call is signed by this server AND carries
@@ -24,15 +25,43 @@ export class SellerAuthError extends Error {
   }
 }
 
-/** PYS refused the person: `code` is PASSWORD_CHANGE_REQUIRED, ACCESS_EXPIRED or the generic 403 code. */
+/**
+ * PYS refused the person: `code` is PASSWORD_CHANGE_REQUIRED, ACCESS_EXPIRED or the generic 403 code. `account` is set
+ * only to one of the fixed R2.1 sentences for a seller that is not active ("Your seller account is suspended." / "…is
+ * not active."): any other text from PYS is dropped.
+ */
 export class SellerForbiddenError extends Error {
+  public readonly account: string | null;
   constructor(
     public readonly code: string,
+    account?: string | null,
     options?: ErrorOptions,
   ) {
     super("You don't have access to this.", options);
     this.name = 'SellerForbiddenError';
+    this.account = accountText(account);
   }
+}
+
+/** PYS refused the input (422). `fields`: PYS's sentence per field ("payload.imageUrl" → "Use a photo you uploaded …"). */
+export class SellerValidationError extends Error {
+  constructor(
+    public readonly fields: Record<string, string>,
+    options?: ErrorOptions,
+  ) {
+    super('Please check the highlighted details.', options);
+    this.name = 'SellerValidationError';
+  }
+}
+
+/** One message per field, as PYS's 422 details list them. */
+function fieldErrors(details: unknown): Record<string, string> {
+  if (!Array.isArray(details)) return {};
+  const out: Record<string, string> = {};
+  for (const d of details as Array<{ field?: unknown; message?: unknown }>) {
+    if (typeof d?.field === 'string' && typeof d.message === 'string') out[d.field] ??= d.message;
+  }
+  return out;
 }
 
 export interface SellerMe {
@@ -60,8 +89,11 @@ export async function sellerRequest<T>(method: Method, path: string, body?: unkn
     if (err instanceof PysError) {
       if (err.status === 503 && err.code === 'SELLER_PORTAL_DISABLED') throw new SellerDisabledError();
       if (err.status === 401 && err.code !== 'INVALID_SIGNATURE') throw new SellerAuthError();
-      if (err.status === 403 && err.code !== 'INSUFFICIENT_SCOPE') throw new SellerForbiddenError(err.code);
-      // Keep only status and code: the original error text must not travel (it could echo input).
+      if (err.status === 403 && err.code !== 'INSUFFICIENT_SCOPE') throw new SellerForbiddenError(err.code, err.message);
+      if (err.status === 422) throw new SellerValidationError(fieldErrors(err.details));
+      // A conflict keeps only one of PYS's fixed sentences (TAKEN_DOWN_BY_ESS, "ESS is preparing a change …"); otherwise
+      // keep only status and code: the original error text must not travel (it could echo input).
+      if (err.status === 409) throw new PysError(409, err.code, conflictText(err.code, err.message));
       throw new PysError(err.status, err.code, 'The seller service could not complete this request.');
     }
     throw err;

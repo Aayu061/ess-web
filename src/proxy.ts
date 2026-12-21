@@ -7,6 +7,7 @@ import { supabaseCookieOptions } from '@/lib/admin/supabase-cookies';
 import { supabaseConfig } from '@/lib/env';
 import { closedShopRedirect } from '@/lib/shop-mode';
 import { SELLER_RESPONSE_HEADERS, isSellerPath, sellerGate, skipsSessionRefresh } from '@/lib/seller/gate';
+import { SELLER_DEV_COOKIE, isSellerDevToken } from '@/lib/seller/dev-login';
 
 /**
  * Real 404 for mistyped service and AC addresses (/services/x, /shop/x). With Cache Components a
@@ -124,7 +125,10 @@ async function sellerProxy(request: NextRequest): Promise<NextResponse> {
   let response = NextResponse.next({ request });
   let hasSession = false;
   const config = supabaseConfig();
-  if (config) {
+  if (devLoginEnabled() && isSellerDevToken(request.cookies.get(SELLER_DEV_COOKIE)?.value)) {
+    // Local test sign-in against the mock PYS only (lib/seller/dev-login.ts); never on the live site.
+    hasSession = true;
+  } else if (config) {
     const supabase = createServerClient(config.url, config.anonKey, {
       cookieOptions: supabaseCookieOptions(),
       cookies: {
