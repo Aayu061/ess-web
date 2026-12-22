@@ -127,7 +127,7 @@ export function ProductForm(props: Props) {
       setNotice(PRODUCT_MESSAGES.changedElsewhere);
     }
   }
-  const { photos, uploaded, failed, addUploaded } = usePhotoList();
+  const { photos, uploaded, failed, addUploaded, removeUploaded } = usePhotoList();
   // A second submit while one is on its way is ignored: the buttons are disabled once React has
   // re-rendered, and this ref covers a click that lands before that.
   const inFlight = useRef(false);
@@ -391,7 +391,7 @@ export function ProductForm(props: Props) {
         </Section>
 
         <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
-          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} failed={failed} siteFiles={false} emptyLabel="No photo yet" value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
+          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} onDeleted={removeUploaded} failed={failed} siteFiles={false} emptyLabel="No photo yet" value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
         </div>
 
         <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">

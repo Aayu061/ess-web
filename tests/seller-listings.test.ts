@@ -336,6 +336,12 @@ describe('the seller listing form', () => {
     expect(formatValue('spaceType', 'Bedroom')).toBe('Bedroom');
   });
 
+  it('the seller form has no Delete on photos, only Change photo', () => {
+    render(createElement(ListingForm, { mode: 'draft', sellerCode: 'COOLCO', revision: revision({ status: 'DRAFT', kind: 'NEW', payload: { name: 'New AC', imageUrl: OWN_PHOTO }, before: null, live: null }) }));
+    expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
+    expect(screen.getByText('Change photo')).toBeTruthy();
+  });
+
   it('listing form has no display order, no approve or reject', () => {
     render(createElement(ListingForm, { mode: 'create', sellerCode: 'COOLCO' }));
     expect(screen.queryByLabelText(/order/i)).toBeNull();

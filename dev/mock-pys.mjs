@@ -700,6 +700,8 @@ const LISTING_FIELDS = [
 ];
 const LISTING_CATEGORIES = ['new_ac', 'residential', 'commercial', 'industrial'];
 const PHOTO_BUCKET_PATH = '/storage/v1/object/public/ess-product-photos/';
+// Photos "uploaded earlier" from the admin; deleting one takes it off this list.
+const uploadedPhotos = ['2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png'];
 const revisions = [];
 let revisionStamp = 0;
 // Like a database timestamp: microseconds and an offset, so the screens must send it back verbatim.
@@ -1983,7 +1985,20 @@ function adminRoute(req, res, path, url, body) {
   // One photo "uploaded earlier", so a listing can be sent for review here (uploading itself needs real storage, and
   // the made-up project address below does not load as a picture).
   if (req.method === 'GET' && path === '/product-photos') {
-    return ok(res, { photos: [{ publicUrl: 'https://mockmockmockmockmock.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png' }] });
+    return ok(res, { photos: uploadedPhotos.map((p) => ({ publicUrl: `https://mockmockmockmockmock.supabase.co${PHOTO_BUCKET_PATH}${p}` })) });
+  }
+  if (req.method === 'POST' && path === '/product-photos/delete') {
+    let photo;
+    try { photo = JSON.parse(body || '{}').path; } catch { photo = null; }
+    if (typeof photo !== 'string' || !/^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo)) return fail(res, 400, 'BAD_REQUEST', 'Invalid photo path');
+    const uses = (url) => typeof url === 'string' && url.endsWith(PHOTO_BUCKET_PATH + photo);
+    if (productList.some((p) => uses(p.imageUrl)) || revisions.some((r) => ['DRAFT', 'SUBMITTED'].includes(r.status) && uses(r.payload.imageUrl))) {
+      return fail(res, 409, 'PHOTO_IN_USE', 'This photo is used by a product or a draft, so it cannot be deleted.');
+    }
+    // Already gone counts as deleted, like PYS.
+    const at = uploadedPhotos.indexOf(photo);
+    if (at >= 0) uploadedPhotos.splice(at, 1);
+    return ok(res, { deleted: true, path: photo });
   }
   const priceChange = pricesRoute(path, req.method, body, actor);
   if (priceChange) return priceChange.data ? ok(res, priceChange.data) : fail(res, priceChange.status, priceChange.code, priceChange.message, priceChange.details);

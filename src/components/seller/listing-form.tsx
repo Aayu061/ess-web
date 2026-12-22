@@ -379,6 +379,7 @@ export function ListingForm(props: Props) {
             photos={[]}
             uploaded={uploaded}
             onUploaded={(url) => setUploaded((list) => (list.includes(url) ? list : [url, ...list]))}
+            savedAs="listing"
             siteFiles={false}
             emptyLabel="No photo yet"
             hint={SELLER_LISTING_TEXT.photoHint}

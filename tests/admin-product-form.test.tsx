@@ -127,6 +127,14 @@ beforeEach(() => {
   createChangeDraftAction.mockImplementation(async () => ({}));
   router.replace.mockClear();
   router.refresh.mockClear();
+  // jsdom has no modal dialogs: the open attribute is enough to show or hide the box
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
   answers.clear();
   answers.set('/me', { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Test Admin', email: 'a@example.com' });
   fetchMock.mockClear();
@@ -194,6 +202,17 @@ describe('ProductForm (new listing)', () => {
     expect(await screen.findByRole('radio', { name: UPLOADED_NAME })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/photos', expect.objectContaining({ cache: 'no-store' }));
     expect(screen.getByRole('radio', { name: 'No photo yet' })).toBeTruthy();
+  });
+
+  it('an admin can delete an uploaded photo, and it leaves the list', async () => {
+    render(<ProductForm mode="create" sellers={SELLERS} />);
+    await screen.findByRole('radio', { name: UPLOADED_NAME });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete uploaded photo (2026-12-10)' }));
+    await act(async () => {
+      fireEvent.click(screen.getByText('Delete photo', { selector: 'button' }));
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/photos', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ url: UPLOADED }) }));
+    expect(screen.queryByRole('radio', { name: UPLOADED_NAME })).toBeNull();
   });
 
   it('offers only uploaded photos (PYS bucket) and the drawn AC, never the site-folder photos', async () => {
