@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { putBackAction, setDisplayOrderAction, setStockAction, takeDownAction, type ListingActionState } from '@/app/admin/actions/listings';
-import { LISTING_MESSAGES, historyHref, listingHref } from '@/lib/admin/listings';
+import { LISTING_MESSAGES, TAKEN_DOWN_LABEL, historyHref, listingHref } from '@/lib/admin/listings';
 import { editHref } from '@/lib/admin/product-form';
 import type { AdminProduct } from '@/lib/admin/types';
 import { cn } from '@/lib/cn';
@@ -101,6 +101,9 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
       },
     );
   };
+  // S14 R2.2b: the seller hid it. ESS can take that over, so the seller can no longer put it back; it stays hidden throughout.
+  const sellerHid = !shown && !p.isPublished && p.takenDownBy === 'SELLER';
+  const takeOver = () => run(() => takeDownAction(p.id), () => `${p.name} is now taken down by ESS. The seller cannot put it back.`);
   const saveStock = () => {
     const n = wholeNumber(stock);
     if (n === null) return setNote({ tone: 'problem', text: LISTING_MESSAGES.stock });
@@ -128,6 +131,7 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
         <CellLabel>On the website</CellLabel>
         <span className="inline-flex flex-wrap items-center gap-2">
           <ShownBadge shown={shown} />
+          {sellerHid && <span className="text-sm text-muted">{TAKEN_DOWN_LABEL.SELLER}</span>}
           {p.pendingRevision && (
             <Link
               href={listingHref(p.pendingRevision.id)}
@@ -159,6 +163,11 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
                 onClick={toggle}
               >
                 {shown ? 'Take down' : 'Put back'}
+              </PendingButton>
+            )}
+            {staff && sellerHid && (
+              <PendingButton type="button" variant="glass" size="sm" pending={busy} pendingLabel="Saving…" aria-label={busy ? undefined : `Keep down as ESS: ${p.name}`} onClick={takeOver}>
+                Keep down as ESS
               </PendingButton>
             )}
           </div>

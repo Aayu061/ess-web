@@ -16,7 +16,7 @@ import { PhotoPicker } from '@/components/admin/photo-picker';
 import { ProductCard } from '@/components/shop/product-card';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
-import { LISTING_MESSAGES, draftFormValues, listingFormValues, submitMissing, type LiveListing } from '@/lib/admin/listings';
+import { LISTING_MESSAGES, draftFormValues, listingFormValues, submitMissing, type ListingPayload, type LiveListing } from '@/lib/admin/listings';
 import {
   CATEGORY_OPTIONS,
   EMPTY_PRODUCT_FORM,
@@ -32,6 +32,7 @@ import {
 import { isSellerPhoto, isUploadedPhoto } from '@/lib/product-photo';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
 import { SELLER_LISTING_TEXT, type SellerRevision } from '@/lib/seller/listings';
+import { WithdrawDialog } from './withdraw-dialog';
 
 /**
  * The seller's listing form (S14 R2.2): a copy of the admin product form (components/admin/product-form.tsx), not a
@@ -42,7 +43,8 @@ import { SELLER_LISTING_TEXT, type SellerRevision } from '@/lib/seller/listings'
  */
 
 /** `sellerCode`: the session seller's code (a photo for review must be in its folder); `sellerName`: for the preview card. */
-type Common = { sellerCode: string; sellerName?: string };
+/** `reuse`: the details of a finished listing to start a new draft from (S14 R2.2b); that listing itself is never changed. */
+type Common = { sellerCode: string; sellerName?: string; reuse?: ListingPayload };
 type Props = Common &
   (
     | { mode: 'create'; productId?: undefined; live?: undefined; revision?: undefined; added?: undefined }
@@ -89,10 +91,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** What the form starts from, and what a change is compared with (the live listing). */
 function startOf(props: Props): { start: ProductFormValues; base: ProductFormValues | null; source: unknown } {
-  if (props.mode === 'create') return { start: EMPTY_PRODUCT_FORM, base: null, source: null };
+  const reuse = props.reuse as Record<string, unknown> | undefined;
+  if (props.mode === 'create') return { start: reuse ? listingFormValues(reuse) : EMPTY_PRODUCT_FORM, base: null, source: reuse ?? null };
   if (props.mode === 'change') {
     const live = listingFormValues(props.live as Record<string, unknown>);
-    return { start: live, base: live, source: props.live };
+    // compared with the live listing, so a reused detail that is live already is not sent again
+    return reuse ? { start: listingFormValues({ ...props.live, ...reuse }), base: live, source: [props.live, reuse] } : { start: live, base: live, source: props.live };
   }
   const rev = props.revision;
   return { start: draftFormValues(rev), base: rev.kind === 'CHANGE' && rev.live ? listingFormValues(rev.live as Record<string, unknown>) : null, source: rev };
@@ -109,6 +113,7 @@ export function ListingForm(props: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [reloadable, setReloadable] = useState(false);
   const [notice, setNotice] = useState<string | null>(props.mode === 'draft' && props.added ? LISTING_MESSAGES.saved : null);
+  const [asking, setAsking] = useState(false);
   // The photos this form can offer: the current one (if it is an uploaded photo) and any uploaded here.
   const [uploaded, setUploaded] = useState<string[]>(() => (isUploadedPhoto(initial.start.photo) ? [initial.start.photo] : []));
   const stampRef = useRef(props.mode === 'draft' ? props.revision.updatedAt : '');
@@ -279,7 +284,8 @@ export function ListingForm(props: Props) {
     ? CATEGORY_OPTIONS
     : [...CATEGORY_OPTIONS, { value: values.category, label: values.category }];
   const busy = pending || withdrawing;
-  const preview = previewProduct(values, null);
+  const liveNow = props.mode === 'change' ? props.live : props.revision?.live;
+  const preview = previewProduct(values, null, liveNow?.stock);
   const card = props.sellerName ? { ...preview, seller: { ...preview.seller, code: sellerCode, name: props.sellerName, legalName: props.sellerName, isFirstParty: false } } : preview;
 
   return (
@@ -293,6 +299,11 @@ export function ListingForm(props: Props) {
         <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink">
           Your changes are saved as a draft. Nothing goes on the website until ESS approves it.
         </p>
+        {props.reuse && (
+          <p role="note" className="rounded-2xl bg-cool/12 px-4 py-3 text-sm font-semibold text-ink">
+            {SELLER_LISTING_TEXT.reused}
+          </p>
+        )}
 
         <Section title="The AC">
           <div className="sm:col-span-2">{text('name', 'Name', { required: true, maxLength: 200, hint: 'As customers see it, e.g. Daikin 1.5 Ton 5 Star Inverter Split AC.' })}</div>
@@ -368,6 +379,7 @@ export function ListingForm(props: Props) {
             photos={[]}
             uploaded={uploaded}
             onUploaded={(url) => setUploaded((list) => (list.includes(url) ? list : [url, ...list]))}
+            savedAs="listing"
             siteFiles={false}
             emptyLabel="No photo yet"
             hint={SELLER_LISTING_TEXT.photoHint}
@@ -405,7 +417,7 @@ export function ListingForm(props: Props) {
                 <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
                   Save and send for review
                 </Button>
-                <Button type="button" variant="glass" disabled={busy} onClick={withdraw}>
+                <Button type="button" variant="glass" disabled={busy} onClick={() => setAsking(true)}>
                   Withdraw
                 </Button>
               </>
@@ -413,6 +425,15 @@ export function ListingForm(props: Props) {
           </div>
         </div>
       </form>
+
+      <WithdrawDialog
+        open={asking}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void withdraw();
+        }}
+      />
 
       <section aria-label="Preview" className="flex flex-col gap-3">
         <h2 className="text-lg font-bold text-ink">Preview</h2>

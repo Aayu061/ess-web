@@ -700,6 +700,8 @@ const LISTING_FIELDS = [
 ];
 const LISTING_CATEGORIES = ['new_ac', 'residential', 'commercial', 'industrial'];
 const PHOTO_BUCKET_PATH = '/storage/v1/object/public/ess-product-photos/';
+// Photos "uploaded earlier" from the admin; deleting one takes it off this list.
+const uploadedPhotos = ['2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png'];
 const revisions = [];
 let revisionStamp = 0;
 // Like a database timestamp: microseconds and an offset, so the screens must send it back verbatim.
@@ -723,7 +725,7 @@ function revisionView(r, forSeller = false) {
     kind: r.kind, status: r.status, authorKind, payload: r.payload, before, live, createdBy: r.createdBy,
     createdByName: forSeller && authorKind === 'STAFF' ? 'ESS team' : personName(r.createdBy),
     submittedAt: r.submittedAt ?? null, submittedBy: r.submittedBy ?? null, reviewedAt: r.reviewedAt ?? null, reviewedBy: r.reviewedBy ?? null,
-    reviewedByName: r.reviewedBy ? (forSeller ? 'ESS team' : personName(r.reviewedBy)) : null, reviewReason: r.reviewReason ?? null, createdAt: r.createdAt, updatedAt: r.updatedAt, baseUpdatedAt: r.baseUpdatedAt ?? null,
+    reviewedByName: r.reviewedBy ? (forSeller ? 'ESS team' : personName(r.reviewedBy)) : null, reviewReason: r.reviewReason ?? null, closedByEss: r.status === 'WITHDRAWN' && Boolean(r.reviewedAt), createdAt: r.createdAt, updatedAt: r.updatedAt, baseUpdatedAt: r.baseUpdatedAt ?? null,
   };
 }
 
@@ -765,11 +767,11 @@ function listingsRoute(path, method, rawBody, actor, url) {
   const [, area, rawId, sub] = m;
   const isListings = area === 'listings';
   const known =
-    (isListings && ((!rawId && (method === 'GET' || method === 'POST')) || (rawId && !sub && (method === 'GET' || method === 'PATCH')) || (rawId && ['submit', 'withdraw', 'approve', 'reject'].includes(sub) && method === 'POST'))) ||
+    (isListings && ((!rawId && (method === 'GET' || method === 'POST')) || (rawId && !sub && (method === 'GET' || method === 'PATCH')) || (rawId && ['submit', 'withdraw', 'approve', 'reject', 'close'].includes(sub) && method === 'POST'))) ||
     (!isListings && rawId && ((sub === 'revisions' && method === 'POST') || (sub === 'history' && method === 'GET') || (sub === 'stock' && method === 'PUT') || (['take-down', 'put-back'].includes(sub) && method === 'POST') || (sub === 'display-order' && method === 'PUT')));
   if (!known) return null;
   if (!staff) return { status: 403, code: 'FORBIDDEN', message: 'No access.' };
-  const needsAdmin = (isListings && (sub === 'approve' || sub === 'reject')) || sub === 'display-order';
+  const needsAdmin = (isListings && ['approve', 'reject', 'close'].includes(sub)) || sub === 'display-order';
   if (needsAdmin && !admin) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can do this.' };
   const bad = (field, message, code = 'custom') => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field, message, code }] });
   const conflict = (message) => ({ status: 409, code: 'CONFLICT', message });
@@ -843,7 +845,7 @@ function listingsRoute(path, method, rawBody, actor, url) {
   if (!r) return gone('Listing');
   if (method === 'GET') return { data: revisionView(r) };
   let body = {};
-  if (method === 'PATCH' || sub === 'approve' || sub === 'reject') {
+  if (method === 'PATCH' || ['approve', 'reject', 'close'].includes(sub)) {
     try { body = JSON.parse(rawBody || '{}'); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
   }
   const stampOk = typeof body.expectedUpdatedAt === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(body.expectedUpdatedAt);
@@ -875,9 +877,16 @@ function listingsRoute(path, method, rawBody, actor, url) {
     if (r.status !== 'DRAFT' && r.status !== 'SUBMITTED') return conflict('This listing can no longer be withdrawn');
     return save({ status: 'WITHDRAWN' });
   }
-  // approve / reject (ESS Admin)
+  // approve / reject / close (ESS Admin)
   if (!stampOk) return bad('expectedUpdatedAt', 'Use the timestamp the listing was loaded with', 'invalid_format');
-  if (sub === 'reject' && !(typeof body.reason === 'string' && body.reason.trim() !== '' && body.reason.length <= 500)) return bad('reason', 'A reason is required', 'required');
+  if ((sub === 'reject' || sub === 'close') && !(typeof body.reason === 'string' && body.reason.trim() !== '' && body.reason.length <= 500)) return bad('reason', 'A reason is required', 'required');
+  if (sub === 'close') {
+    if (r.authorKind !== 'SELLER') return conflict('This draft belongs to ESS. Withdraw it instead.');
+    if (r.status === 'SUBMITTED') return conflict('The seller sent this listing for review. Approve or reject it.');
+    if (r.status !== 'DRAFT') return conflict('This listing is already finished.');
+    if (r.updatedAt !== body.expectedUpdatedAt) return conflict('This listing changed. Reload it and try again.');
+    return save({ status: 'WITHDRAWN', reviewedAt: new Date().toISOString(), reviewedBy: actor.profileId, reviewReason: body.reason.trim() });
+  }
   if (r.status !== 'SUBMITTED') return conflict('This listing is not waiting for review');
   if (r.updatedAt !== body.expectedUpdatedAt) return conflict('This listing changed, review it again');
   const now = new Date().toISOString();
@@ -1698,7 +1707,7 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
   const [, area, rawId, sub] = m;
   const known =
     (area === 'listings' && ((!rawId && ['GET', 'POST'].includes(method)) || (rawId && !sub && ['GET', 'PATCH'].includes(method)) || (rawId && ['submit', 'withdraw'].includes(sub) && method === 'POST'))) ||
-    (area === 'products' && ((!rawId && method === 'GET') || (rawId && ((sub === 'history' && method === 'GET') || (sub === 'revisions' && method === 'POST') || (sub === 'stock' && method === 'PUT') || (['take-down', 'put-back'].includes(sub) && method === 'POST'))))) ||
+    (area === 'products' && ((!rawId && method === 'GET') || (rawId && ((!sub && method === 'GET') || (sub === 'history' && method === 'GET') || (sub === 'revisions' && method === 'POST') || (sub === 'stock' && method === 'PUT') || (['take-down', 'put-back'].includes(sub) && method === 'POST'))))) ||
     (area === 'product-photos' && rawId === 'upload-link' && !sub && method === 'POST');
   if (!known) return null;
   if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
@@ -1734,21 +1743,24 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
     return { status: 201, data: { path: objectPath, signedUrl: `${host}/storage/v1/object/upload/sign/ess-product-photos/${objectPath}?token=mock`, publicUrl: `${host}${PHOTO_BUCKET_PATH}${objectPath}` } };
   }
 
-  if (area === 'products' && !rawId) {
-    const mine = sortedProducts().filter(own).sort((a, b) => a.name.localeCompare(b.name));
+  const paged = (rows, size) => {
+    const page = Number(url.searchParams.get('page') ?? 0);
+    return { rows: rows.slice(page * size, (page + 1) * size), page, hasMore: rows.length > (page + 1) * size };
+  };
+  const summaryOf = (p) => {
+    const open = openRevision(p.id);
+    // the latest decision by ESS: approved, rejected, or a draft it closed (WITHDRAWN with a reviewer)
+    const last = revisions.filter((r) => r.productId === p.id && r.reviewedAt).sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1))[0];
     return {
-      data: {
-        products: mine.map((p) => {
-          const open = openRevision(p.id);
-          const last = revisions.filter((r) => r.productId === p.id && r.reviewedAt && (r.status === 'APPROVED' || r.status === 'REJECTED')).sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1))[0];
-          return {
-            productId: p.id, name: p.name, price: p.price, stock: p.stock, isPublished: p.isPublished !== false, takenDownBy: p.isPublished === false ? (p.takenDownBy ?? 'STAFF') : null,
-            openRevision: open ? { id: open.id, status: open.status, authorKind: open.authorKind ?? 'STAFF' } : null,
-            lastRejection: last?.status === 'REJECTED' ? { reason: last.reviewReason ?? null, at: last.reviewedAt } : null,
-          };
-        }),
-      },
+      productId: p.id, name: p.name, price: p.price, stock: p.stock, isPublished: p.isPublished !== false, takenDownBy: p.isPublished === false ? (p.takenDownBy ?? 'STAFF') : null,
+      openRevision: open ? { id: open.id, status: open.status, authorKind: open.authorKind ?? 'STAFF' } : null,
+      lastRejection: last?.status === 'REJECTED' ? { reason: last.reviewReason ?? null, at: last.reviewedAt } : null,
+      lastClosed: last?.status === 'WITHDRAWN' ? { id: last.id, reason: last.reviewReason ?? null, at: last.reviewedAt } : null,
     };
+  };
+  if (area === 'products' && !rawId) {
+    const { rows, ...at } = paged(sortedProducts().filter(own).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), 50);
+    return { data: { products: rows.map(summaryOf), ...at } };
   }
 
   if (area === 'products') {
@@ -1756,6 +1768,7 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
     if (productId.length < 1 || productId.length > 100) return bad('id', 'Invalid id', 'too_big');
     const p = productById(productId);
     if (!own(p)) return gone('Product');
+    if (!sub) return { data: { product: summaryOf(p) } };
     if (sub === 'history') {
       const list = revisions.filter((r) => r.productId === productId && r.sellerId === sellerId).slice().reverse().map(view);
       return list.length ? { data: { revisions: list } } : gone('Product');
@@ -1795,9 +1808,11 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
   if (!rawId && method === 'GET') {
     const status = url.searchParams.get('status');
     if (status && !['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'WITHDRAWN'].includes(status)) return bad('status', 'Invalid option', 'invalid_value');
-    const unknown = [...url.searchParams.keys()].filter((k) => !['status', 'page'].includes(k));
+    const unknown = [...url.searchParams.keys()].filter((k) => !['status', 'page', 'view'].includes(k));
     if (unknown.length) return bad(unknown[0], 'Unrecognized key', 'unrecognized_keys');
-    return { data: { revisions: revisions.filter((r) => r.sellerId === sellerId && (!status || r.status === status)).slice().reverse().map(view), page: 0, hasMore: false } };
+    const fresh = url.searchParams.get('view') === 'new';
+    const { rows, ...at } = paged(revisions.filter((r) => r.sellerId === sellerId && (!status || r.status === status) && (!fresh || (r.kind === 'NEW' && r.status !== 'APPROVED'))).slice().reverse(), 100);
+    return { data: { revisions: rows.map(view), ...at } };
   }
   if (!rawId) {
     const refused = strict(['payload']);
@@ -1970,7 +1985,21 @@ function adminRoute(req, res, path, url, body) {
   // One photo "uploaded earlier", so a listing can be sent for review here (uploading itself needs real storage, and
   // the made-up project address below does not load as a picture).
   if (req.method === 'GET' && path === '/product-photos') {
-    return ok(res, { photos: [{ publicUrl: 'https://mockmockmockmockmock.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-14/0b5f3c1e-7a2d-4c8e-9f10-2a3b4c5d6e7f.png' }] });
+    return ok(res, { photos: uploadedPhotos.map((p) => ({ publicUrl: `https://mockmockmockmockmock.supabase.co${PHOTO_BUCKET_PATH}${p}` })) });
+  }
+  if (req.method === 'POST' && path === '/product-photos/delete') {
+    let photo;
+    try { photo = JSON.parse(body || '{}').path; } catch { photo = null; }
+    if (typeof photo !== 'string' || !/^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo)) return fail(res, 400, 'BAD_REQUEST', 'Invalid photo path');
+    const uses = (url) => typeof url === 'string' && url.endsWith(PHOTO_BUCKET_PATH + photo);
+    const listed = (statuses) => revisions.some((r) => statuses.includes(r.status) && uses(r.payload.imageUrl));
+    if (productList.some((p) => uses(p.imageUrl))) return fail(res, 409, 'PHOTO_IN_USE', "This photo is used by a product. Change the product's photo first.");
+    if (listed(['DRAFT', 'SUBMITTED'])) return fail(res, 409, 'PHOTO_IN_USE', 'This photo is used by a listing. Change or close that listing first.');
+    if (listed(['APPROVED']) || revisions.some((r) => r.status === 'APPROVED' && uses(r.before?.imageUrl))) return fail(res, 409, 'PHOTO_IN_USE', 'This photo belongs to an approved listing and is kept for the record.');
+    // Already gone counts as deleted, like PYS.
+    const at = uploadedPhotos.indexOf(photo);
+    if (at >= 0) uploadedPhotos.splice(at, 1);
+    return ok(res, { deleted: true, path: photo });
   }
   const priceChange = pricesRoute(path, req.method, body, actor);
   if (priceChange) return priceChange.data ? ok(res, priceChange.data) : fail(res, priceChange.status, priceChange.code, priceChange.message, priceChange.details);

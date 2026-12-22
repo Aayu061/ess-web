@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListingStatusBadge } from '@/components/admin/listing-review';
+import { ButtonLink } from '@/components/ui/button';
 import { WithdrawButton } from '@/components/seller/listing-controls';
 import { ListingForm } from '@/components/seller/listing-form';
-import { ListingSummary, ReadOnlyNotice, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
-import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, isOpen, sellerListingActions, sellerProductHref, type SellerRevision } from '@/lib/seller/listings';
+import { ClosedNotice, ListingSummary, ReadOnlyNotice, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, canReuse, isOpen, isRevisionId, sellerListingActions, sellerProductHref, sellerReuseHref, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Listing' };
@@ -20,8 +21,6 @@ export const instant = false;
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const titleOf = (rev: SellerRevision) => {
   const name = rev.payload.name ?? rev.live?.name;
   return typeof name === 'string' && name.trim() ? name : rev.kind === 'NEW' ? 'New listing' : 'Change';
@@ -33,7 +32,7 @@ const titleOf = (rev: SellerRevision) => {
  */
 export default async function SellerListingPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const id = (await params).id;
-  if (!UUID.test(id)) notFound();
+  if (!isRevisionId(id)) notFound();
   const added = (await searchParams).added === '1';
   const result = await loadSellerPage(() => orNull(sellerRequest<SellerRevision>('GET', `/listings/${id}`)));
   if (!result.ok) return <SellerMessage title="Listing">{result.message}</SellerMessage>;
@@ -51,7 +50,7 @@ export default async function SellerListingPage({ params, searchParams }: { para
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold break-words text-ink">{titleOf(rev)}</h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
-          <ListingStatusBadge status={rev.status} />
+          <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
           <span>{rev.kind === 'NEW' ? 'New listing' : 'Change to a live product'}</span>
         </div>
       </header>
@@ -61,12 +60,20 @@ export default async function SellerListingPage({ params, searchParams }: { para
           {SELLER_LISTING_TEXT.essDraft}
         </p>
       )}
+      {rev.closedByEss && <ClosedNotice reason={rev.reviewReason} />}
       {actions.includes('edit') ? (
         <ListingForm mode="draft" revision={rev} added={added} sellerCode={result.me.seller.code} sellerName={result.me.seller.name} />
       ) : (
         <>
           <ListingSummary revision={rev} />
           {actions.includes('withdraw') && <WithdrawButton id={rev.id} />}
+          {canReuse(rev, result.notice === null) && (
+            <div>
+              <ButtonLink href={sellerReuseHref(rev)} size="sm">
+                Use these details in a new draft
+              </ButtonLink>
+            </div>
+          )}
         </>
       )}
     </>

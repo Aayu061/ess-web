@@ -75,6 +75,7 @@ function failure(err: unknown, saved?: SellerRevision): SellerListingState {
     // sellerRequest kept only a fixed sentence (TAKEN_DOWN_BY_ESS, "ESS is preparing a change …", …).
     if (err.status === 409) return { conflict: true, error: err.message, ...keep };
     if (err.status === 400) return { error: LISTING_MESSAGES.notSaved, ...keep };
+    if (err.code === 'PHOTO_CHECK_UNAVAILABLE') return { error: LISTING_MESSAGES.photoCheck, ...keep };
   }
   return { error: LISTING_MESSAGES.unreachable, ...keep };
 }

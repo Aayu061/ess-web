@@ -16,6 +16,7 @@ import { Field, Input } from '@/components/ui/field';
 import { LISTING_MESSAGES } from '@/lib/admin/listings';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
 import { SELLER_LISTING_TEXT, type AuthorKind } from '@/lib/seller/listings';
+import { WithdrawDialog } from './withdraw-dialog';
 
 type Note = { tone: 'done' | 'problem'; text: string; reload?: boolean };
 
@@ -156,16 +157,25 @@ export function ProductControls({ productId, stock, isPublished, takenDownBy }: 
   );
 }
 
-/** Withdraw a listing waiting for review (the seller's own). */
+/** Withdraw a listing waiting for review (the seller's own). Asks first. */
 export function WithdrawButton({ id }: { id: string }) {
   const { run, note, pending, refresh } = useSellerRun();
+  const [asking, setAsking] = useState(false);
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <Button type="button" variant="glass" disabled={pending} onClick={() => run(() => withdrawSellerListingAction(id), () => LISTING_MESSAGES.withdrawn)}>
+        <Button type="button" variant="glass" disabled={pending} onClick={() => setAsking(true)}>
           Withdraw
         </Button>
       </div>
+      <WithdrawDialog
+        open={asking}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          run(() => withdrawSellerListingAction(id), () => LISTING_MESSAGES.withdrawn);
+        }}
+      />
       <NoteLine note={note} onReload={refresh} />
     </div>
   );

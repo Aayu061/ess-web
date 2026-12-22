@@ -1,8 +1,8 @@
-import Image from 'next/image';
 import { cn } from '@/lib/cn';
 import type { Product } from '@/lib/pys/types';
 import { kindOf, type AcKind } from '@/lib/ac-kind';
 import { isUploadedPhoto } from '@/lib/product-photo';
+import { PhotoImage } from './photo-image';
 
 /**
  * Only the product photos stored with this site (public/images/products/) are shown. Stock photos
@@ -81,14 +81,17 @@ export function ProductArt({
   className?: string;
   imageClassName?: string;
 }) {
+  const drawing = (
+    <svg viewBox="0 0 300 200" role="img" aria-label={product.name} className={cn('absolute inset-0 size-full', imageClassName)}>
+      <Drawing kind={kindOf(product.name)} />
+    </svg>
+  );
   return (
     <div className={cn('relative overflow-hidden', hasRealPhoto(product) ? 'bg-white' : 'bg-[linear-gradient(160deg,#eaf6fd,#d8ecf8)]', className)}>
       {hasRealPhoto(product) ? (
-        <Image src={product.imageUrl!} alt={product.name} fill sizes={sizes} className={cn('object-contain p-3', imageClassName)} />
+        <PhotoImage src={product.imageUrl!} alt={product.name} fill sizes={sizes} className={cn('object-contain p-3', imageClassName)} fallback={drawing} />
       ) : (
-        <svg viewBox="0 0 300 200" role="img" aria-label={product.name} className={cn('absolute inset-0 size-full', imageClassName)}>
-          <Drawing kind={kindOf(product.name)} />
-        </svg>
+        drawing
       )}
     </div>
   );
