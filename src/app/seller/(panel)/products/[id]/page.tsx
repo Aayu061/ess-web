@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProductControls } from '@/components/seller/listing-controls';
 import { ListingForm } from '@/components/seller/listing-form';
-import { LiveDetails, ReadOnlyNotice, SellerHistory, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { ClosedNotice, LiveDetails, ReadOnlyNotice, SellerHistory, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
 import { formatInr } from '@/lib/format';
-import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, productLabels, sellerChangeHref, sellerListingHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
+import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, canReuse, isRevisionId, productLabels, sellerChangeHref, sellerListingHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Product' };
@@ -30,22 +30,26 @@ const decode = (id: string) => {
 
 /**
  * /seller/products/<id>: the live version, stock, take down / put back, start a change (?change=1 opens the form) and
- * the approval history. PYS has no "one product" read for sellers, so the list is read and the product found in it:
- * another seller's id is simply not there (not found). The live details come with the history (each revision carries
+ * the approval history. Another seller's id is 404 on PYS (not found here). ?from=<listing id> fills the change form with
+ * a finished change of this product ("Use these details in a new draft"). The live details come with the history (each revision carries
  * the live listing). A product ESS took down has no Put back; an ESS draft in progress offers no change.
  */
 export default async function SellerProductPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const id = decode((await params).id);
-  const wantsChange = (await searchParams).change === '1';
+  const search = await searchParams;
+  const wantsChange = search.change === '1';
+  const from = search.from;
+  if (from !== undefined && !isRevisionId(from)) notFound();
   const result = await loadSellerPage(async () => {
-    const [list, history] = await Promise.all([
-      sellerRequest<{ products: ProductSummary[] }>('GET', '/products'),
+    const [one, history, earlier] = await Promise.all([
+      orNull(sellerRequest<{ product: ProductSummary }>('GET', `/products/${encodeURIComponent(id)}`)),
       orNull(sellerRequest<{ revisions: SellerRevision[] }>('GET', `/products/${encodeURIComponent(id)}/history`)),
+      from ? orNull(sellerRequest<SellerRevision>('GET', `/listings/${from}`)) : null,
     ]);
-    return { product: list.products.find((p) => p.productId === id) ?? null, revisions: history?.revisions ?? [] };
+    return { product: one?.product ?? null, revisions: history?.revisions ?? [], earlier };
   });
   if (!result.ok) return <SellerMessage title="Product">{result.message}</SellerMessage>;
-  const { product, revisions } = result.data;
+  const { product, revisions, earlier } = result.data;
   if (!product) notFound();
 
   const active = result.notice === null;
@@ -54,6 +58,7 @@ export default async function SellerProductPage({ params, searchParams }: { para
   const essDraft = open?.authorKind === 'STAFF';
   const canChange = active && !open && live !== null;
   const name = product.name ?? product.productId;
+  if (from && canChange && !(earlier && earlier.kind === 'CHANGE' && earlier.productId === product.productId && canReuse(earlier, active))) notFound();
 
   return (
     <>
@@ -82,12 +87,20 @@ export default async function SellerProductPage({ params, searchParams }: { para
         </div>
       )}
 
+      {!open && product.lastClosed && !wantsChange && (
+        <ClosedNotice reason={product.lastClosed.reason}>
+          <Link href={sellerListingHref(product.lastClosed.id)} className={linkStyles}>
+            Open the closed draft
+          </Link>
+        </ClosedNotice>
+      )}
+
       {canChange && wantsChange ? (
         <section aria-labelledby="change-heading" className="flex flex-col gap-3">
           <h2 id="change-heading" className="text-lg font-bold text-ink">
             Start a change
           </h2>
-          <ListingForm mode="change" productId={product.productId} live={live} sellerCode={result.me.seller.code} sellerName={result.me.seller.name} />
+          <ListingForm mode="change" productId={product.productId} live={live} reuse={earlier?.payload} sellerCode={result.me.seller.code} sellerName={result.me.seller.name} />
         </section>
       ) : (
         <>
@@ -104,7 +117,7 @@ export default async function SellerProductPage({ params, searchParams }: { para
               </Link>
             </div>
           )}
-          {live && <LiveDetails live={live} />}
+          {live && <LiveDetails live={live} isPublished={product.isPublished} takenDownBy={product.takenDownBy} />}
         </>
       )}
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ButtonLink } from '@/components/ui/button';
-import { ReadOnlyNotice, SellerMessage, SellerNewListings, SellerProductsTable, loadSellerPage } from '@/components/seller/listings-view';
-import { SELLER_NEW_LISTING_PATH, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
+import { Pager, ReadOnlyNotice, SellerMessage, SellerNewListings, SellerProductsTable, loadSellerPage } from '@/components/seller/listings-view';
+import { SELLER_NEW_LISTING_PATH, pageNumber, sellerProductsHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Products' };
@@ -13,22 +13,30 @@ export const metadata: Metadata = { title: 'Products' };
  */
 export const instant = false;
 
-const HIDDEN_NEW: ReadonlyArray<SellerRevision['status']> = ['APPROVED', 'WITHDRAWN'];
-
 /**
  * /seller/products: the seller's live products (taken-down ones too) with price, stock and status, and the new
- * listings that are not live yet. Read per request; a seller that is not active sees the same list, read-only.
+ * listings that are not live. PYS sends both lists in pages (?page= and ?new=), so nothing is cut off. Read per request;
+ * a seller that is not active sees the same lists, read-only.
  */
-export default async function SellerProductsPage() {
+export default async function SellerProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const search = await searchParams;
+  const page = pageNumber(search.page);
+  const newPage = pageNumber(search.new);
   const result = await loadSellerPage(async () => {
     const [products, listings] = await Promise.all([
-      sellerRequest<{ products: ProductSummary[] }>('GET', '/products'),
-      sellerRequest<{ revisions: SellerRevision[] }>('GET', '/listings?page=0'),
+      sellerRequest<{ products: ProductSummary[]; hasMore?: boolean }>('GET', `/products?page=${page}`),
+      sellerRequest<{ revisions: SellerRevision[]; hasMore?: boolean }>('GET', `/listings?view=new&page=${newPage}`),
     ]);
-    return { products: products.products, fresh: listings.revisions.filter((r) => r.kind === 'NEW' && !HIDDEN_NEW.includes(r.status)) };
+    return {
+      products: products.products,
+      moreProducts: products.hasMore === true,
+      // PYS filters (view=new); checked again so an older PYS never shows a live listing here
+      fresh: listings.revisions.filter((r) => r.kind === 'NEW' && r.status !== 'APPROVED'),
+      moreNew: listings.hasMore === true,
+    };
   });
   if (!result.ok) return <SellerMessage title="Your products">{result.message}</SellerMessage>;
-  const { products, fresh } = result.data;
+  const { products, moreProducts, fresh, moreNew } = result.data;
   const active = result.notice === null;
 
   return (
@@ -44,18 +52,22 @@ export default async function SellerProductsPage() {
       <ReadOnlyNotice notice={result.notice} />
       {products.length > 0 ? (
         <SellerProductsTable products={products} />
+      ) : page > 0 ? (
+        <p className="text-muted">There are no products on this page.</p>
       ) : (
         <div className="glass rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">No live products yet</p>
           <p className="mt-1 text-muted">A listing shows here once ESS approves it.</p>
         </div>
       )}
-      {fresh.length > 0 && (
+      <Pager label="Product pages" page={page} hasMore={moreProducts} href={(n) => sellerProductsHref(n, newPage)} />
+      {(fresh.length > 0 || newPage > 0) && (
         <section aria-labelledby="new-heading" className="flex flex-col gap-3">
           <h2 id="new-heading" className="text-lg font-bold text-ink">
             New listings
           </h2>
-          <SellerNewListings revisions={fresh} />
+          {fresh.length > 0 ? <SellerNewListings revisions={fresh} /> : <p className="text-muted">There are no new listings on this page.</p>}
+          <Pager label="New listing pages" page={newPage} hasMore={moreNew} href={(n) => sellerProductsHref(page, n)} back="Newer" next="Older" />
         </section>
       )}
     </>

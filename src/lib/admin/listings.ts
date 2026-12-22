@@ -6,7 +6,7 @@
  */
 import { formatInr } from '@/lib/format';
 import { parseRupees } from './money';
-import { toProductInput, type ProductField, type ProductFieldErrors, type ProductFormValues } from './product-form';
+import { CATEGORY_OPTIONS, toProductInput, type ProductField, type ProductFieldErrors, type ProductFormValues } from './product-form';
 import { photoChoiceOf } from '@/lib/product-photo';
 import type { AdminSeller } from './sellers';
 
@@ -97,6 +97,8 @@ export interface RevisionView {
   reviewedBy: string | null;
   reviewedByName: string | null;
   reviewReason: string | null;
+  /** S14 R2.2b: ESS closed this seller draft before it was sent (status WITHDRAWN). Absent from an older PYS. */
+  closedByEss?: boolean;
   createdAt: string;
   /** Sent back verbatim as `expectedUpdatedAt`; never re-parsed. */
   updatedAt: string;
@@ -127,6 +129,7 @@ export const LISTING_MESSAGES = {
   photoForReview: 'Upload a photo before sending for review',
   chooseSeller: 'Choose the seller this product belongs to.',
   reason: 'A reason is needed to reject a listing.',
+  closeReason: 'A reason is needed to close a draft.',
   reasonTooLong: 'Keep the reason to 500 characters or fewer.',
   changed: 'This listing changed, review it again.',
   notSaved: 'PYS could not save this. Please check it and try again.',
@@ -141,9 +144,12 @@ export const LISTING_MESSAGES = {
   withdrawn: 'Withdrawn.',
   approved: 'Approved. The change is live.',
   rejected: 'Rejected.',
+  closed: 'Closed. The seller sees the reason and can start again.',
+  photoCheck: 'The photo could not be checked just now. Please try again.',
   openDraft: 'This product already has a change waiting. Open it to continue.',
   sellerSent: 'Sent by the seller. You can approve or reject it.',
   sellerDraft: 'The seller has not sent this draft for review yet.',
+  sellerDraftClose: 'If it was left behind, you can close it. The draft and its history are kept, and the seller sees your reason.',
 } as const;
 
 /** S14 R2.2: who took a hidden product down, as the admin product page says it. */
@@ -152,22 +158,33 @@ export const TAKEN_DOWN_LABEL: Record<'STAFF' | 'SELLER', string> = {
   SELLER: 'Taken down by the seller',
 };
 
+/** The decision ESS took, for "… by <name> on <date>"; null when nobody at ESS decided. */
+export function decisionWord(rev: Pick<RevisionView, 'status' | 'closedByEss' | 'reviewedAt'>): 'Approved' | 'Rejected' | 'Closed' | null {
+  if (!rev.reviewedAt) return null;
+  if (rev.status === 'APPROVED') return 'Approved';
+  if (rev.status === 'REJECTED') return 'Rejected';
+  return rev.closedByEss ? 'Closed' : null;
+}
+
 /* ------------------------------------------------------------- what each person may do */
 
-export type ListingAction = 'edit' | 'submit' | 'withdraw' | 'approve' | 'reject';
+export type ListingAction = 'edit' | 'submit' | 'withdraw' | 'approve' | 'reject' | 'close';
 
 /**
  * What this person may do to this revision, in the order the screen shows them. Mirrors PYS:
  * a DRAFT can be edited, sent or withdrawn (ESS Staff or Admin); a SUBMITTED one can be withdrawn
  * (Staff or Admin) and only an ESS Admin approves or rejects. A finished revision offers nothing.
  * S14 R2.2: a draft the seller wrote belongs to the seller: staff never edit, send or withdraw it;
- * once it is sent, an ESS Admin approves or rejects it.
+ * once it is sent, an ESS Admin approves or rejects it. R2.2b: before that, an ESS Admin may close it with a reason.
  */
 export function listingActions(rev: Pick<RevisionView, 'status' | 'authorKind'>, roles: readonly string[]): ListingAction[] {
   const admin = roles.includes('ESS_ADMIN');
   const staff = admin || roles.includes('ESS_STAFF');
   if (!staff) return [];
-  if (rev.authorKind === 'SELLER') return rev.status === 'SUBMITTED' && admin ? ['approve', 'reject'] : [];
+  if (rev.authorKind === 'SELLER') {
+    if (!admin) return [];
+    return rev.status === 'SUBMITTED' ? ['approve', 'reject'] : rev.status === 'DRAFT' ? ['close'] : [];
+  }
   if (rev.status === 'DRAFT') return ['edit', 'submit', 'withdraw'];
   if (rev.status === 'SUBMITTED') return admin ? ['withdraw', 'approve', 'reject'] : ['withdraw'];
   return [];
@@ -196,6 +213,7 @@ export const fieldLabel = (key: string): string => (FIELD_LABELS as Record<strin
 export function formatValue(key: string, value: unknown): string {
   if (isEmpty(value)) return 'Not set';
   if ((key === 'price' || key === 'mrp') && typeof value === 'number') return formatInr(value);
+  if (key === 'category') return CATEGORY_OPTIONS.find((c) => c.value === value)?.label ?? String(value);
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.map((v) => String(v)).join('\n');
   return typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value);

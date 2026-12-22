@@ -78,7 +78,7 @@ export async function ListingsScreen({ searchParams }: { searchParams: Promise<S
                 <Link href={listingHref(rev.id)} className={`${linkStyles} min-w-0 flex-1 basis-56 break-words`}>
                   {titleOf(rev)}
                 </Link>
-                <ListingStatusBadge status={rev.status} />
+                <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
               </div>
               <p className="text-sm break-words text-muted">
                 {rev.kind === 'NEW' ? 'New listing' : 'Change'} · {rev.sellerName ?? 'Unknown seller'} · by {rev.createdByName ?? 'unknown'} · {formatDate(rev.updatedAt) ?? rev.updatedAt}
@@ -140,7 +140,7 @@ export async function ListingDetailScreen({ params, searchParams }: { params: Pr
     <>
       <h1 className="text-[clamp(26px,3.6vw,36px)] font-bold break-words text-ink">{titleOf(rev)}</h1>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
-        <ListingStatusBadge status={rev.status} />
+        <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
         <span>Seller: {rev.sellerName ?? 'Unknown'}</span>
         {rev.kind === 'CHANGE' && (
           <Link href={historyHref(rev.productId)} className={linkStyles}>

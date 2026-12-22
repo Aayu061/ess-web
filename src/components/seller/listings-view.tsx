@@ -1,14 +1,16 @@
 import 'server-only';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
 import { ChangeTable, ListingStatusBadge } from '@/components/admin/listing-review';
-import { LISTING_FIELDS, changedFields, fieldLabel, formatValue, type LiveListing } from '@/lib/admin/listings';
+import { PhotoThumb } from '@/components/admin/photo-thumb';
+import { LISTING_FIELDS, changedFields, decisionWord, fieldLabel, formatValue, type LiveListing } from '@/lib/admin/listings';
 import { cn } from '@/lib/cn';
 import { formatDate, formatInr } from '@/lib/format';
 import { PysError } from '@/lib/pys/client';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
-import { ESS_TEAM, SELLER_LISTING_TEXT, authorName, productLabels, readOnlyNotice, sellerListingHref, sellerProductHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
+import { ESS_TEAM, SELLER_LISTING_TEXT, authorName, productLabels, readOnlyNotice, sellerListingHref, sellerProductHref, type AuthorKind, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
 import { NOT_AVAILABLE } from '@/lib/seller/messages';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest, type SellerMe } from '@/lib/seller/pys-seller';
 
@@ -96,7 +98,7 @@ function Labels({ labels }: { labels: string[] }) {
           key={l}
           className={cn(
             'inline-flex rounded-full px-3 py-0.5 text-sm font-semibold break-words',
-            l === SELLER_LISTING_TEXT.live ? 'bg-cool/12 text-cool' : l === SELLER_LISTING_TEXT.changeWaiting ? 'bg-taxi/25 text-ink' : 'bg-heat/12 text-heat-text',
+            l === SELLER_LISTING_TEXT.live ? 'bg-cool/12 text-cool' : l === SELLER_LISTING_TEXT.changeWaiting ? 'bg-taxi/25 text-ink' : l === SELLER_LISTING_TEXT.draftNotSent || l === SELLER_LISTING_TEXT.essDraftLabel ? 'bg-line/60 text-ink' : 'bg-heat/12 text-heat-text',
           )}
         >
           {l}
@@ -153,7 +155,42 @@ export function SellerProductsTable({ products }: { products: readonly ProductSu
   );
 }
 
-/** New listings that are not live yet (drafts, waiting for review, rejected). */
+/** Moves between the pages of a list; nothing when there is only one. `back` and `next` are the link words. */
+export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'Next' }: { label: string; page: number; hasMore: boolean; href: (page: number) => string; back?: string; next?: string }) {
+  if (page === 0 && !hasMore) return null;
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 text-ink">
+      {page > 0 ? (
+        <Link href={href(page - 1)} className={linkStyles}>
+          {back}
+        </Link>
+      ) : (
+        <span />
+      )}
+      <span className="text-sm text-muted">Page {page + 1}</span>
+      {hasMore ? (
+        <Link href={href(page + 1)} className={linkStyles}>
+          {next}
+        </Link>
+      ) : (
+        <span />
+      )}
+    </nav>
+  );
+}
+
+/** ESS closed this seller's unsent draft: what happened and why. */
+export function ClosedNotice({ reason, children }: { reason: string | null; children?: ReactNode }) {
+  return (
+    <div role="note" className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+      <p className="font-semibold">{SELLER_LISTING_TEXT.closedDraft}</p>
+      {reason && <p className="break-words">Reason: {reason}</p>}
+      {children}
+    </div>
+  );
+}
+
+/** New listings that are not live (drafts, waiting for review, rejected, withdrawn, closed by ESS). */
 export function SellerNewListings({ revisions }: { revisions: readonly SellerRevision[] }) {
   return (
     <ul aria-label="New listings" className="flex flex-col gap-3">
@@ -164,8 +201,8 @@ export function SellerNewListings({ revisions }: { revisions: readonly SellerRev
             <Link href={sellerListingHref(rev.id)} className={cn(linkStyles, 'break-words')}>
               {name}
             </Link>
-            <ListingStatusBadge status={rev.status} />
-            {rev.status === 'REJECTED' && rev.reviewReason && <span className="break-words text-muted">Reason: {rev.reviewReason}</span>}
+            <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
+            {(rev.status === 'REJECTED' || rev.closedByEss) && rev.reviewReason && <span className="break-words text-muted">Reason: {rev.reviewReason}</span>}
             {rev.authorKind === 'STAFF' && rev.status === 'DRAFT' && <span className="text-muted">{SELLER_LISTING_TEXT.essDraft}</span>}
           </li>
         );
@@ -176,15 +213,20 @@ export function SellerNewListings({ revisions }: { revisions: readonly SellerRev
 
 /* ------------------------------------------------------------- one product */
 
-/** The live listing: every approval field that has a value, as text. */
-export function LiveDetails({ live }: { live: LiveListing }) {
+/** The product's details: every approval field that has a value. Taken down, the heading says so and says by whom. */
+export function LiveDetails({ live, isPublished, takenDownBy }: { live: LiveListing; isPublished: boolean; takenDownBy: AuthorKind | null }) {
   const values = live as Record<string, unknown>;
   const shown = LISTING_FIELDS.filter((f) => f !== 'isCustomQuote' && !(f === 'price' && live.isCustomQuote === true) && formatValue(f, values[f]) !== 'Not set');
   return (
     <section aria-labelledby="live-heading" className="glass rounded-[24px] p-4 text-ink sm:p-5">
       <h2 id="live-heading" className="text-lg font-bold">
-        On the website now
+        {isPublished ? 'On the website now' : SELLER_LISTING_TEXT.notOnWebsite}
       </h2>
+      {!isPublished && (
+        <p className="mt-1 text-muted">
+          {takenDownBy === 'SELLER' ? 'You took this product down.' : 'ESS took this product down.'} Customers cannot see it. These are its approved details.
+        </p>
+      )}
       <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
         {live.isCustomQuote === true && (
           <>
@@ -195,7 +237,9 @@ export function LiveDetails({ live }: { live: LiveListing }) {
         {shown.map((f) => (
           <div key={f} className="contents">
             <dt className="font-semibold">{fieldLabel(f)}</dt>
-            <dd className="break-words whitespace-pre-line">{formatValue(f, values[f])}</dd>
+            <dd className="break-words whitespace-pre-line">
+              {f === 'imageUrl' && typeof values[f] === 'string' ? <PhotoThumb value={values[f]} alt="Product photo" /> : formatValue(f, values[f])}
+            </dd>
           </div>
         ))}
       </dl>
@@ -221,11 +265,11 @@ export function SellerHistory({ revisions }: { revisions: readonly SellerRevisio
     <ul aria-label="History" className="flex flex-col gap-4">
       {revisions.map((rev) => {
         const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
-        const decided = rev.status === 'APPROVED' || rev.status === 'REJECTED';
+        const decision = decisionWord(rev);
         return (
           <li key={rev.id} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <ListingStatusBadge status={rev.status} />
+              <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
               <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change'}</span>
               {rev.authorKind === 'SELLER' && (
                 <Link href={sellerListingHref(rev.id)} className={linkStyles}>
@@ -236,10 +280,10 @@ export function SellerHistory({ revisions }: { revisions: readonly SellerRevisio
             <p className="text-sm break-words text-muted">
               Drafted by {authorName(rev)} on {when(rev.createdAt)}
               {rev.submittedAt ? ` · Sent for review on ${when(rev.submittedAt)}` : ''}
-              {decided && rev.reviewedAt ? ` · ${rev.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
+              {decision ? ` · ${decision} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
             </p>
             {rev.reviewReason && <p className="break-words">Reason: {rev.reviewReason}</p>}
-            {fields.length > 0 && <ChangeTable label="Fields" fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />}
+            {fields.length > 0 && <ChangeTable forSeller label="Fields" fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />}
           </li>
         );
       })}
@@ -250,19 +294,20 @@ export function SellerHistory({ revisions }: { revisions: readonly SellerRevisio
 /** A listing the seller can only look at (waiting for review, finished, or ESS's own draft): who, when, what changes. */
 export function ListingSummary({ revision: rev }: { revision: SellerRevision }) {
   const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
+  const decision = decisionWord(rev);
   return (
     <div className="flex flex-col gap-5">
       <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
         <p className="text-sm break-words text-muted">
           Drafted by {authorName(rev)} on {when(rev.createdAt)}
           {rev.submittedAt ? ` · Sent for review on ${when(rev.submittedAt)}` : ''}
-          {(rev.status === 'APPROVED' || rev.status === 'REJECTED') && rev.reviewedAt ? ` · ${rev.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
+          {decision ? ` · ${decision} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
         </p>
-        {rev.reviewReason && <p className="break-words">Reason: {rev.reviewReason}</p>}
+        {rev.reviewReason && !rev.closedByEss && <p className="break-words">Reason: {rev.reviewReason}</p>}
       </div>
       <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
         {fields.length > 0 ? (
-          <ChangeTable fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />
+          <ChangeTable forSeller fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />
         ) : (
           <p className="p-3 text-muted">Nothing is different from the live listing.</p>
         )}

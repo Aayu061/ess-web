@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   approveListingAction,
+  closeListingAction,
   rejectListingAction,
   withdrawListingAction,
   type ListingActionState,
@@ -27,25 +28,17 @@ import {
 } from '@/lib/admin/listings';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
-import { photoChoiceOf, photoSrc } from '@/lib/product-photo';
+import { PhotoThumb } from './photo-thumb';
 
-export function ListingStatusBadge({ status }: { status: RevisionStatus }) {
-  return <span className={cn('inline-flex rounded-full px-3 py-0.5 text-sm font-semibold whitespace-nowrap', STATUS_TONE[status])}>{statusLabel(status)}</span>;
+/** `closed`: ESS closed the seller's draft, which the seller did not withdraw. */
+export function ListingStatusBadge({ status, closed = false }: { status: RevisionStatus; closed?: boolean }) {
+  return <span className={cn('inline-flex rounded-full px-3 py-0.5 text-sm font-semibold whitespace-nowrap', closed ? 'bg-heat/12 text-heat-text' : STATUS_TONE[status])}>{closed ? 'Closed by ESS' : statusLabel(status)}</span>;
 }
 
-/** A photo field's value: the picture (when it is one of ours) with its address as text beneath. */
-function PhotoValue({ value, which }: { value: unknown; which: 'Current' | 'Proposed' }) {
+/** A photo field's value: the picture (or "Photo not available"), with its address beneath for ESS. */
+function PhotoValue({ value, which, address }: { value: unknown; which: 'Current' | 'Proposed'; address: boolean }) {
   if (typeof value !== 'string' || value === '') return <>{formatValue('imageUrl', value)}</>;
-  const choice = photoChoiceOf(value);
-  return (
-    <div className="space-y-1">
-      {choice && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={photoSrc(choice)} alt={`${which} product photo`} loading="lazy" className="h-28 w-40 rounded-xl border border-line bg-surface object-contain" />
-      )}
-      <p className="text-sm break-all text-muted">{value}</p>
-    </div>
-  );
+  return <PhotoThumb value={value} alt={`${which} product photo`} withAddress={address} />;
 }
 
 /**
@@ -53,8 +46,9 @@ function PhotoValue({ value, which }: { value: unknown; which: 'Current' | 'Prop
  * (line breaks kept by CSS), so script or HTML typed into a listing is shown as typed (Review Focus 5).
  * `before` null: a new listing has no current value ("New listing"); a finished change (rejected or
  * withdrawn) was not given one by PYS ("Not recorded"); callers pass `noBefore`.
+ * ESS sees a photo's address under the picture; `forSeller` leaves it out.
  */
-export function ChangeTable({ fields, before, after, label = 'What changes', noBefore = 'New listing' }: { fields: readonly string[]; before: Record<string, unknown> | null; after: ListingPayload; label?: string; noBefore?: string }) {
+export function ChangeTable({ fields, before, after, label = 'What changes', noBefore = 'New listing', forSeller = false }: { fields: readonly string[]; before: Record<string, unknown> | null; after: ListingPayload; label?: string; noBefore?: string; forSeller?: boolean }) {
   const a = after as Record<string, unknown>;
   const cell = 'px-3 py-2 align-top break-words whitespace-pre-line';
   return (
@@ -80,9 +74,9 @@ export function ChangeTable({ fields, before, after, label = 'What changes', noB
                 {fieldLabel(key)}
               </th>
               <td className={cn(cell, 'text-muted')}>
-                {!before ? noBefore : key === 'imageUrl' ? <PhotoValue value={before[key]} which="Current" /> : formatValue(key, before[key])}
+                {!before ? noBefore : key === 'imageUrl' ? <PhotoValue value={before[key]} which="Current" address={!forSeller} /> : formatValue(key, before[key])}
               </td>
-              <td className={cell}>{key === 'imageUrl' ? <PhotoValue value={a[key]} which="Proposed" /> : formatValue(key, a[key])}</td>
+              <td className={cell}>{key === 'imageUrl' ? <PhotoValue value={a[key]} which="Proposed" address={!forSeller} /> : formatValue(key, a[key])}</td>
             </tr>
           ))}
         </tbody>
@@ -138,7 +132,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
     <div className="flex flex-col gap-5">
       <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ListingStatusBadge status={rev.status} />
+          <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
           <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change to a live product'}</span>
           {rev.kind === 'CHANGE' && (
             <Link href={historyHref(rev.productId)} className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
@@ -153,6 +147,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
         {rev.reviewReason && <p className="break-words text-ink">Reason: {rev.reviewReason}</p>}
         {rev.authorKind === 'SELLER' && actions.includes('approve') && <p className="font-semibold text-ink">{LISTING_MESSAGES.sellerSent}</p>}
         {rev.authorKind === 'SELLER' && rev.status === 'DRAFT' && <p className="font-semibold text-ink">{LISTING_MESSAGES.sellerDraft}</p>}
+        {actions.includes('close') && <p className="text-ink">{LISTING_MESSAGES.sellerDraftClose}</p>}
       </div>
 
       <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
@@ -161,8 +156,8 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
 
       {actions.length > 0 && (
         <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-          {actions.includes('reject') && (
-            <Field label="Reason (needed to reject)" hint={rev.authorKind === 'SELLER' ? 'The seller sees this reason.' : 'Staff see this reason.'} error={reasonError}>
+          {(actions.includes('reject') || actions.includes('close')) && (
+            <Field label={actions.includes('close') ? 'Reason (needed to close)' : 'Reason (needed to reject)'} hint={rev.authorKind === 'SELLER' ? 'The seller sees this reason.' : 'Staff see this reason.'} error={reasonError}>
               {({ id, describedBy, invalid }) => (
                 <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
               )}
@@ -182,6 +177,16 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
                 onClick={() => run(() => rejectListingAction(rev.id, reason, rev.updatedAt), LISTING_MESSAGES.rejected)}
               >
                 Reject
+              </Button>
+            )}
+            {actions.includes('close') && (
+              <Button
+                type="button"
+                variant="glass"
+                disabled={pending || reason.trim() === ''}
+                onClick={() => run(() => closeListingAction(rev.id, reason, rev.updatedAt), LISTING_MESSAGES.closed)}
+              >
+                Close draft
               </Button>
             )}
             {actions.includes('withdraw') && (

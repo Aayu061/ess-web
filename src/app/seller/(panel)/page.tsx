@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
+import { ButtonLink } from '@/components/ui/button';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
+import { SELLER_PRODUCTS_PATH } from '@/lib/seller/listings';
 import { NOT_AVAILABLE, SELLER_NOT_ACTIVE, SELLER_SUSPENDED } from '@/lib/seller/messages';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest, type SellerMe } from '@/lib/seller/pys-seller';
 
@@ -60,7 +62,12 @@ export default async function SellerHomePage() {
         <h1 className="text-2xl font-bold text-ink">{me.seller.name}</h1>
         <p className="mt-1 text-muted">You are signed in as {me.role === 'OWNER' ? 'owner' : 'member'}.</p>
       </header>
-      <p className="text-ink">More tools for sellers are coming soon.</p>
+      <p className="text-ink">Add listings, change your products, and keep your stock up to date.</p>
+      <div>
+        <ButtonLink href={SELLER_PRODUCTS_PATH} size="sm">
+          Your products
+        </ButtonLink>
+      </div>
     </>
   );
 }

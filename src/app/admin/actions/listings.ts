@@ -79,6 +79,7 @@ function failure(err: unknown, what: string, saved?: RevisionView): ListingActio
     // PYS's own sentence ("This listing changed, review it again"), shown as it is.
     if (err.status === 409) return { conflict: true, error: err.message || LISTING_MESSAGES.changed, ...keep };
     if (err.status === 400) return { error: LISTING_MESSAGES.notSaved, ...keep };
+    if (err.code === 'PHOTO_CHECK_UNAVAILABLE') return { error: LISTING_MESSAGES.photoCheck, ...keep };
   }
   console.error(`Listing ${what} in PYS failed`, err instanceof PysError ? `${err.status} ${err.code}` : err instanceof Error ? err.name : 'unknown');
   return { error: LISTING_MESSAGES.unreachable, ...keep };
@@ -178,7 +179,7 @@ export async function saveDraftAction(
   }
 }
 
-async function post(id: unknown, verb: 'withdraw' | 'approve' | 'reject', body?: unknown, live = false): Promise<ListingActionState> {
+async function post(id: unknown, verb: 'withdraw' | 'approve' | 'reject' | 'close', body?: unknown, live = false): Promise<ListingActionState> {
   const path = revisionPath(id);
   if (!path) return goneState();
   try {
@@ -202,13 +203,22 @@ export async function approveListingAction(id: unknown, expectedUpdatedAt: unkno
   return post(id, 'approve', { expectedUpdatedAt }, true);
 }
 
-/** ESS Admin. A reason is required. */
-export async function rejectListingAction(id: unknown, reason: unknown, expectedUpdatedAt: unknown): Promise<ListingActionState> {
+async function withReason(id: unknown, verb: 'reject' | 'close', reason: unknown, expectedUpdatedAt: unknown): Promise<ListingActionState> {
   const clean = typeof reason === 'string' ? reason.trim() : '';
-  if (clean === '') return { fields: { reason: LISTING_MESSAGES.reason } };
+  if (clean === '') return { fields: { reason: verb === 'close' ? LISTING_MESSAGES.closeReason : LISTING_MESSAGES.reason } };
   if (clean.length > 500) return { fields: { reason: LISTING_MESSAGES.reasonTooLong } };
   if (!stamp(expectedUpdatedAt)) return { error: LISTING_MESSAGES.changed, conflict: true };
-  return post(id, 'reject', { reason: clean, expectedUpdatedAt });
+  return post(id, verb, { reason: clean, expectedUpdatedAt });
+}
+
+/** ESS Admin. A reason is required. */
+export async function rejectListingAction(id: unknown, reason: unknown, expectedUpdatedAt: unknown): Promise<ListingActionState> {
+  return withReason(id, 'reject', reason, expectedUpdatedAt);
+}
+
+/** ESS Admin (S14 R2.2b): closes a seller's unsent draft. A reason is required; PYS refuses if the draft changed since. */
+export async function closeListingAction(id: unknown, reason: unknown, expectedUpdatedAt: unknown): Promise<ListingActionState> {
+  return withReason(id, 'close', reason, expectedUpdatedAt);
 }
 
 /* ------------------------------------------------------------- immediate changes (no approval) */
