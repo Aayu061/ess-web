@@ -22,14 +22,31 @@ export function isPhotoFile(name: unknown): name is string {
 
 /**
  * Photos uploaded from the admin (S10) live in the PYS storage bucket "ess-product-photos", one per
- * upload, named <YYYY-MM-DD>/<uuid>.<jpg|png|webp> by PYS. Only exactly that shape on a Supabase
- * project host counts: anything else (another bucket, another site, odd names) is not a photo choice.
+ * upload, named <YYYY-MM-DD>/<uuid>.<jpg|png|webp> by PYS. S14 R2.2: a seller's own photos live in
+ * sellers/<SELLER_CODE>/<YYYY-MM-DD>/<uuid>.<jpg|png|webp> in the same bucket (the code is the seller's
+ * seller_code, ^[A-Z0-9][A-Z0-9-]{1,30}$, which never changes). Only exactly these shapes on a Supabase
+ * project host count: anything else (another bucket, another site, odd names) is not a photo choice.
  */
-const UPLOADED_PHOTO =
+const ESS_UPLOADED_PHOTO =
   /^https:\/\/[a-z0-9]{20}\.supabase\.co\/storage\/v1\/object\/public\/ess-product-photos\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+const SELLER_PHOTO =
+  /^https:\/\/[a-z0-9]{20}\.supabase\.co\/storage\/v1\/object\/public\/ess-product-photos\/sellers\/([A-Z0-9][A-Z0-9-]{1,30})\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
 
+/** An ESS photo (date folder) or a seller's own photo (sellers/<code>/date folder): the shop and review screens show both. */
 export function isUploadedPhoto(value: unknown): value is string {
-  return typeof value === 'string' && UPLOADED_PHOTO.test(value);
+  return isEssUploadedPhoto(value) || isSellerPhoto(value);
+}
+
+/** Only ESS's own date folders: the admin photo picker offers these and never a seller's folder. */
+export function isEssUploadedPhoto(value: unknown): value is string {
+  return typeof value === 'string' && ESS_UPLOADED_PHOTO.test(value);
+}
+
+/** A photo in a seller's folder; with `code`, only in that seller's own folder. */
+export function isSellerPhoto(value: unknown, code?: string): value is string {
+  if (typeof value !== 'string') return false;
+  const m = SELLER_PHOTO.exec(value);
+  return Boolean(m && (code === undefined || m[1] === code));
 }
 
 /** A value the photo picker may hold: a site photo file name or an uploaded photo address. */

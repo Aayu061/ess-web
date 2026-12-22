@@ -1,0 +1,272 @@
+import 'server-only';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { Alert } from '@/components/admin/alert';
+import { ChangeTable, ListingStatusBadge } from '@/components/admin/listing-review';
+import { LISTING_FIELDS, changedFields, fieldLabel, formatValue, type LiveListing } from '@/lib/admin/listings';
+import { cn } from '@/lib/cn';
+import { formatDate, formatInr } from '@/lib/format';
+import { PysError } from '@/lib/pys/client';
+import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
+import { ESS_TEAM, SELLER_LISTING_TEXT, authorName, productLabels, readOnlyNotice, sellerListingHref, sellerProductHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
+import { NOT_AVAILABLE } from '@/lib/seller/messages';
+import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest, type SellerMe } from '@/lib/seller/pys-seller';
+
+/**
+ * The seller's product and listing screens (S14 R2.2), rendered per request on the server. Every read goes through
+ * sellerRequest (the seller comes from the session on PYS); nothing is cached. Listing text is always shown as text.
+ */
+
+export const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
+
+/* ------------------------------------------------------------- loading */
+
+export type SellerLoad<T> = { ok: true; me: SellerMe; data: T; notice: string | null } | { ok: false; message: string };
+
+const NOT_LOADED = 'We could not load this page. Please try again in a minute.';
+
+/** A refusal while reading: a message, or where to send the person (sign-in again, the password step). */
+function readFailure(err: unknown): { message: string } | { to: string } {
+  if (err instanceof SellerDisabledError) return { message: NOT_AVAILABLE };
+  if (err instanceof SellerAuthError) return { to: `${SELLER_LOGIN_PATH}?expired=1` };
+  if (err instanceof SellerForbiddenError) {
+    if (err.code === 'PASSWORD_CHANGE_REQUIRED') return { to: SELLER_PASSWORD_STEP };
+    if (err.code === 'ACCESS_EXPIRED') return { message: 'Your first-access link has expired. Ask ESS to send a new one.' };
+    return { message: SELLER_LISTING_TEXT.noAccess };
+  }
+  return { message: NOT_LOADED };
+}
+
+/**
+ * Who is signed in (GET /me), then the page's own read. A seller that is not ACTIVE still reads (PYS answers GET with
+ * 200) and gets the R2.1 notice; a first password still to choose goes to the password step. The redirects happen
+ * outside any try, so Next can carry them out.
+ */
+export async function loadSellerPage<T>(read: () => Promise<T>): Promise<SellerLoad<T>> {
+  let result: SellerLoad<T> | { to: string };
+  try {
+    const me = await sellerRequest<SellerMe>('GET', '/me');
+    if (me.mustChangePassword) result = { to: SELLER_PASSWORD_STEP };
+    else result = { ok: true, me, data: await read(), notice: readOnlyNotice(me.seller.status) };
+  } catch (err) {
+    const failed = readFailure(err);
+    result = 'to' in failed ? failed : { ok: false, message: failed.message };
+  }
+  if ('to' in result) redirect(result.to);
+  return result;
+}
+
+/** A read that may answer 404 (another seller's id, or gone): null instead. */
+export async function orNull<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (err) {
+    if (err instanceof PysError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/** A message in place of the page: the page still has its one heading. */
+export function SellerMessage({ title, children }: { title: string; children: string }) {
+  return (
+    <>
+      <h1 className="text-2xl font-bold text-ink">{title}</h1>
+      <Alert>{children}</Alert>
+    </>
+  );
+}
+
+/** The R2.1 notice for a seller that is not active: the page is read-only. */
+export function ReadOnlyNotice({ notice }: { notice: string | null }) {
+  if (!notice) return null;
+  return (
+    <p role="note" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
+      <span>{notice}</span> You can look at your products, but not change them.
+    </p>
+  );
+}
+
+/* ------------------------------------------------------------- products list */
+
+function Labels({ labels }: { labels: string[] }) {
+  return (
+    <span className="flex flex-wrap gap-2">
+      {labels.map((l) => (
+        <span
+          key={l}
+          className={cn(
+            'inline-flex rounded-full px-3 py-0.5 text-sm font-semibold break-words',
+            l === SELLER_LISTING_TEXT.live ? 'bg-cool/12 text-cool' : l === SELLER_LISTING_TEXT.changeWaiting ? 'bg-taxi/25 text-ink' : 'bg-heat/12 text-heat-text',
+          )}
+        >
+          {l}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const price = (p: number | null) => (p === null || p === 0 ? 'Price on request' : formatInr(p));
+
+/** Small label in front of a value, only on phones (the table header says it on wide screens). */
+function CellLabel({ children }: { children: string }) {
+  return <span className="mr-2 text-sm text-muted md:hidden">{children}</span>;
+}
+
+const cell = 'align-middle max-md:block md:px-4 md:py-3';
+
+export function SellerProductsTable({ products }: { products: readonly ProductSummary[] }) {
+  return (
+    <table aria-label="Your products" className="w-full text-left text-ink max-md:block">
+      <thead className="max-md:sr-only">
+        <tr className="text-sm text-muted">
+          {['Product', 'Price', 'Stock', 'Status'].map((h) => (
+            <th key={h} scope="col" className="px-4 py-3 font-semibold">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="max-md:block">
+        {products.map((p) => (
+          <tr key={p.productId} className="border-line max-md:mb-3 max-md:block max-md:rounded-[24px] max-md:border max-md:bg-surface/85 max-md:p-4 md:border-t">
+            <td className={cell}>
+              <Link href={sellerProductHref(p.productId)} className={cn(linkStyles, 'break-words')}>
+                {p.name ?? p.productId}
+              </Link>
+            </td>
+            <td className={cn(cell, 'whitespace-nowrap tabular-nums max-md:mt-1')}>
+              <CellLabel>Price</CellLabel>
+              {price(p.price)}
+            </td>
+            <td className={cn(cell, 'tabular-nums max-md:mt-1')}>
+              <CellLabel>Stock</CellLabel>
+              {p.stock}
+            </td>
+            <td className={cn(cell, 'max-md:mt-2')}>
+              <Labels labels={productLabels(p)} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** New listings that are not live yet (drafts, waiting for review, rejected). */
+export function SellerNewListings({ revisions }: { revisions: readonly SellerRevision[] }) {
+  return (
+    <ul aria-label="New listings" className="flex flex-col gap-3">
+      {revisions.map((rev) => {
+        const name = typeof rev.payload.name === 'string' && rev.payload.name.trim() ? rev.payload.name : 'New listing';
+        return (
+          <li key={rev.id} className="glass flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[24px] p-4 text-ink">
+            <Link href={sellerListingHref(rev.id)} className={cn(linkStyles, 'break-words')}>
+              {name}
+            </Link>
+            <ListingStatusBadge status={rev.status} />
+            {rev.status === 'REJECTED' && rev.reviewReason && <span className="break-words text-muted">Reason: {rev.reviewReason}</span>}
+            {rev.authorKind === 'STAFF' && rev.status === 'DRAFT' && <span className="text-muted">{SELLER_LISTING_TEXT.essDraft}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ------------------------------------------------------------- one product */
+
+/** The live listing: every approval field that has a value, as text. */
+export function LiveDetails({ live }: { live: LiveListing }) {
+  const values = live as Record<string, unknown>;
+  const shown = LISTING_FIELDS.filter((f) => f !== 'isCustomQuote' && !(f === 'price' && live.isCustomQuote === true) && formatValue(f, values[f]) !== 'Not set');
+  return (
+    <section aria-labelledby="live-heading" className="glass rounded-[24px] p-4 text-ink sm:p-5">
+      <h2 id="live-heading" className="text-lg font-bold">
+        On the website now
+      </h2>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+        {live.isCustomQuote === true && (
+          <>
+            <dt className="font-semibold">{fieldLabel('price')}</dt>
+            <dd className="break-words">Price on request</dd>
+          </>
+        )}
+        {shown.map((f) => (
+          <div key={f} className="contents">
+            <dt className="font-semibold">{fieldLabel(f)}</dt>
+            <dd className="break-words whitespace-pre-line">{formatValue(f, values[f])}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+const when = (v: string | null) => (v ? (formatDate(v) ?? v) : null);
+
+/**
+ * Every revision of one product, newest first: who drafted it (ESS staff are always "ESS team"), when it was sent,
+ * the decision (always by "ESS team") with the reason, and what it changed.
+ */
+export function SellerHistory({ revisions }: { revisions: readonly SellerRevision[] }) {
+  if (revisions.length === 0) {
+    return (
+      <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
+        <p className="text-muted">No changes have been made to this product yet.</p>
+      </div>
+    );
+  }
+  return (
+    <ul aria-label="History" className="flex flex-col gap-4">
+      {revisions.map((rev) => {
+        const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
+        const decided = rev.status === 'APPROVED' || rev.status === 'REJECTED';
+        return (
+          <li key={rev.id} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <ListingStatusBadge status={rev.status} />
+              <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change'}</span>
+              {rev.authorKind === 'SELLER' && (
+                <Link href={sellerListingHref(rev.id)} className={linkStyles}>
+                  Open
+                </Link>
+              )}
+            </div>
+            <p className="text-sm break-words text-muted">
+              Drafted by {authorName(rev)} on {when(rev.createdAt)}
+              {rev.submittedAt ? ` · Sent for review on ${when(rev.submittedAt)}` : ''}
+              {decided && rev.reviewedAt ? ` · ${rev.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
+            </p>
+            {rev.reviewReason && <p className="break-words">Reason: {rev.reviewReason}</p>}
+            {fields.length > 0 && <ChangeTable label="Fields" fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A listing the seller can only look at (waiting for review, finished, or ESS's own draft): who, when, what changes. */
+export function ListingSummary({ revision: rev }: { revision: SellerRevision }) {
+  const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+        <p className="text-sm break-words text-muted">
+          Drafted by {authorName(rev)} on {when(rev.createdAt)}
+          {rev.submittedAt ? ` · Sent for review on ${when(rev.submittedAt)}` : ''}
+          {(rev.status === 'APPROVED' || rev.status === 'REJECTED') && rev.reviewedAt ? ` · ${rev.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${ESS_TEAM} on ${when(rev.reviewedAt)}` : ''}
+        </p>
+        {rev.reviewReason && <p className="break-words">Reason: {rev.reviewReason}</p>}
+      </div>
+      <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
+        {fields.length > 0 ? (
+          <ChangeTable fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />
+        ) : (
+          <p className="p-3 text-muted">Nothing is different from the live listing.</p>
+        )}
+      </section>
+    </div>
+  );
+}

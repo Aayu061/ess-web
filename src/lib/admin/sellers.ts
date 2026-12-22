@@ -315,9 +315,9 @@ export const SELLER_USER_MESSAGES = {
 /** Users that still count against the limit of 3 (removed users do not). */
 export const activeSellerUserCount = (users: readonly Pick<SellerUserView, 'state'>[]) => users.filter((u) => u.state !== 'REVOKED').length;
 
-/** The invite form is for ESS Admin only, on an ACTIVE seller with fewer than 3 users. PYS checks all of it again. */
-export function canInviteSellerUser(seller: Pick<AdminSeller, 'status'>, roles: readonly string[], users: readonly Pick<SellerUserView, 'state'>[]): boolean {
-  return roles.includes('ESS_ADMIN') && seller.status === 'ACTIVE' && activeSellerUserCount(users) < MAX_SELLER_USERS;
+/** The invite form is for ESS Admin only, on an ACTIVE seller (never ESS's own) with fewer than 3 users. PYS checks all of it again. */
+export function canInviteSellerUser(seller: Pick<AdminSeller, 'status' | 'isFirstParty'>, roles: readonly string[], users: readonly Pick<SellerUserView, 'state'>[]): boolean {
+  return roles.includes('ESS_ADMIN') && seller.status === 'ACTIVE' && !seller.isFirstParty && activeSellerUserCount(users) < MAX_SELLER_USERS;
 }
 
 export type SellerUserFieldErrors = Partial<Record<'email' | 'fullName' | 'role', string>>;

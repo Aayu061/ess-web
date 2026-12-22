@@ -705,11 +705,13 @@ let revisionStamp = 0;
 // Like a database timestamp: microseconds and an offset, so the screens must send it back verbatim.
 const stampNow = () => `${new Date().toISOString().slice(0, 19)}.${String(++revisionStamp).padStart(6, '0')}+00:00`;
 const openRevision = (productId) => revisions.find((r) => r.productId === productId && (r.status === 'DRAFT' || r.status === 'SUBMITTED'));
-const personName = (id) => Object.values(ACTORS).find((a) => a.profileId === id)?.name ?? null;
+const personName = (id) => [...Object.values(ACTORS), ...Object.values(SELLER_ACTORS)].find((a) => a.profileId === id)?.name ?? null;
 const liveOf = (p) => ({ ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, p[f] ?? null])), stock: p.stock, isPublished: p.isPublished !== false });
 const pickKeys = (live, keys) => Object.fromEntries(keys.map((k) => [k, live[k] ?? null]));
 
-function revisionView(r) {
+/** `forSeller`: like PYS views() in seller scope, a staff-written draft and every reviewer are "ESS team". */
+function revisionView(r, forSeller = false) {
+  const authorKind = r.authorKind ?? 'STAFF';
   const p = productById(r.productId);
   const live = p ? liveOf(p) : null;
   const open = r.status === 'DRAFT' || r.status === 'SUBMITTED';
@@ -718,9 +720,10 @@ function revisionView(r) {
   else if (open && r.kind === 'CHANGE' && live) before = pickKeys(live, Object.keys(r.payload));
   return {
     id: r.id, productId: r.productId, sellerId: r.sellerId, sellerName: sellerRows.find((x) => x.id === r.sellerId)?.tradeName ?? sellerRows.find((x) => x.id === r.sellerId)?.legalName ?? null,
-    kind: r.kind, status: r.status, payload: r.payload, before, live, createdBy: r.createdBy, createdByName: personName(r.createdBy),
+    kind: r.kind, status: r.status, authorKind, payload: r.payload, before, live, createdBy: r.createdBy,
+    createdByName: forSeller && authorKind === 'STAFF' ? 'ESS team' : personName(r.createdBy),
     submittedAt: r.submittedAt ?? null, submittedBy: r.submittedBy ?? null, reviewedAt: r.reviewedAt ?? null, reviewedBy: r.reviewedBy ?? null,
-    reviewedByName: r.reviewedBy ? personName(r.reviewedBy) : null, reviewReason: r.reviewReason ?? null, createdAt: r.createdAt, updatedAt: r.updatedAt, baseUpdatedAt: r.baseUpdatedAt ?? null,
+    reviewedByName: r.reviewedBy ? (forSeller ? 'ESS team' : personName(r.reviewedBy)) : null, reviewReason: r.reviewReason ?? null, createdAt: r.createdAt, updatedAt: r.updatedAt, baseUpdatedAt: r.baseUpdatedAt ?? null,
   };
 }
 
@@ -788,16 +791,17 @@ function listingsRoute(path, method, rawBody, actor, url) {
       try { body = JSON.parse(rawBody || '{}'); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
     }
     const touch = (fields) => { Object.assign(p, fields, { updatedAt: stampNow() }); const o = openRevision(productId); if (o && o.kind === 'CHANGE') o.baseUpdatedAt = p.updatedAt; };
-    const done = () => ({ data: { productId, stock: p.stock, inStock: p.stock > 0, isPublished: p.isPublished !== false, displayOrder: p.displayOrder, updatedAt: p.updatedAt } });
+    const done = () => ({ data: { productId, stock: p.stock, inStock: p.stock > 0, isPublished: p.isPublished !== false, displayOrder: p.displayOrder, takenDownBy: p.takenDownBy ?? null, updatedAt: p.updatedAt } });
     if (sub === 'revisions') {
       const unknown = Object.keys(body).filter((k) => k !== 'payload');
       if (unknown.length) return bad('', `Unrecognized key(s) in object: ${unknown.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys');
       const c = checkPayload(body.payload);
       if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
       if (Object.keys(c.payload).length === 0) return bad('payload', 'Change at least one field', 'required');
-      if (openRevision(productId)) return conflict('This product already has an open draft');
+      const held = openRevision(productId);
+      if (held) return conflict(held.authorKind === 'SELLER' ? 'This draft belongs to the seller. Approve or reject it.' : 'This product already has an open draft');
       const now = stampNow();
-      const r = { id: randomUUID(), productId, sellerId: p.seller?.id ?? sellerRows[0].id, kind: 'CHANGE', status: 'DRAFT', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: p.updatedAt };
+      const r = { id: randomUUID(), productId, sellerId: p.sellerId ?? p.seller?.id ?? sellerRows[0].id, kind: 'CHANGE', status: 'DRAFT', authorKind: 'STAFF', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: p.updatedAt };
       revisions.push(r);
       return { status: 201, data: revisionView(r) };
     }
@@ -811,7 +815,7 @@ function listingsRoute(path, method, rawBody, actor, url) {
       touch({ displayOrder: body.displayOrder });
       return done();
     }
-    touch({ isPublished: sub === 'put-back' });
+    touch(sub === 'put-back' ? { isPublished: true, takenDownBy: null } : { isPublished: false, takenDownBy: 'STAFF' });
     return done();
   }
 
@@ -829,7 +833,7 @@ function listingsRoute(path, method, rawBody, actor, url) {
     if (!seller) return gone('Seller');
     if (seller.status !== 'ACTIVE' && seller.status !== 'PENDING_REVIEW') return conflict('This seller is not active');
     const now = stampNow();
-    const r = { id: randomUUID(), productId: `${slugify(c.payload.name)}-${Math.random().toString(16).slice(2, 8).padEnd(6, '0')}`, sellerId: seller.id, kind: 'NEW', status: 'DRAFT', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: null };
+    const r = { id: randomUUID(), productId: `${slugify(c.payload.name)}-${Math.random().toString(16).slice(2, 8).padEnd(6, '0')}`, sellerId: seller.id, kind: 'NEW', status: 'DRAFT', authorKind: 'STAFF', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: null };
     revisions.push(r);
     return { status: 201, data: revisionView(r) };
   }
@@ -844,6 +848,7 @@ function listingsRoute(path, method, rawBody, actor, url) {
   }
   const stampOk = typeof body.expectedUpdatedAt === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(body.expectedUpdatedAt);
   const save = (fields) => { Object.assign(r, fields, { updatedAt: stampNow() }); return { data: revisionView(r) }; };
+  if (r.authorKind === 'SELLER' && (method === 'PATCH' || sub === 'submit' || sub === 'withdraw')) return conflict('This draft belongs to the seller. Approve or reject it.');
 
   if (method === 'PATCH') {
     const unknown = Object.keys(body).filter((k) => !['payload', 'expectedUpdatedAt'].includes(k));
@@ -887,8 +892,8 @@ function listingsRoute(path, method, rawBody, actor, url) {
     if (p) return conflict('A product with this id already exists');
     const seller = sellerRows.find((x) => x.id === r.sellerId);
     if (!seller || seller.status !== 'ACTIVE') return conflict('This seller is not active');
-    const created = toAdminProduct({ id: r.productId, name: r.payload.name, category: r.payload.category ?? 'new_ac', keyFeatures: [], seller: FIRST_PARTY_SELLER, displayOrder: 100 });
-    Object.assign(created, r.payload, { stock: 0, inStock: false, updatedAt: stampNow() });
+    const created = toAdminProduct({ id: r.productId, name: r.payload.name, category: r.payload.category ?? 'new_ac', keyFeatures: [], seller: seller.isFirstParty ? FIRST_PARTY_SELLER : sellerDisclosure(seller), displayOrder: 100 });
+    Object.assign(created, r.payload, { stock: 0, inStock: false, sellerId: seller.id, takenDownBy: null, updatedAt: stampNow() });
     productList.push(created);
   }
   return save({ status: 'APPROVED', reviewedAt: now, reviewedBy: actor.profileId });
@@ -1653,14 +1658,196 @@ function sellersRoute(path, method, rawBody, actor) {
 // dev-seller-expired (first-access window over), dev-seller-suspended (SUSPENDED seller). Set MOCK_SELLER_PORTAL=off to
 // get PYS's 503 SELLER_PORTAL_DISABLED. A password change here is not stored (the mock only checks the rules).
 const SELLER_ACTORS = {
-  'dev-seller-token': { name: 'Test Owner', email: 'owner@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: false },
-  'dev-seller-first': { name: 'Test Member', email: 'member@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true },
+  'dev-seller-token': { profileId: 'dev-seller-owner', name: 'Test Owner', email: 'owner@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: false },
+  'dev-seller-first': { profileId: 'dev-seller-member', name: 'Test Member', email: 'member@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true },
   'dev-seller-expired': { name: 'Test Member', email: 'late@example.com', role: 'MEMBER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'ACTIVE' }, mustChangePassword: true, expired: true },
-  'dev-seller-suspended': { name: 'Test Owner', email: 'frosty@example.com', role: 'OWNER', seller: { id: FROSTY_ID, code: 'FROSTY', name: 'Frosty Cool', status: 'SUSPENDED' }, mustChangePassword: false },
-  'dev-seller-pending': { name: 'Test Owner', email: 'waiting@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'PENDING_REVIEW' }, mustChangePassword: false },
+  'dev-seller-suspended': { profileId: 'dev-seller-frosty', name: 'Test Owner', email: 'frosty@example.com', role: 'OWNER', seller: { id: FROSTY_ID, code: 'FROSTY', name: 'Frosty Cool', status: 'SUSPENDED' }, mustChangePassword: false },
+  'dev-seller-pending': { profileId: 'dev-seller-owner', name: 'Test Owner', email: 'waiting@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'PENDING_REVIEW' }, mustChangePassword: false },
 };
 
-function sellerRoute(req, res, path, body) {
+// ---------------------------------------------------------------- seller listings and stock (/ess/seller/*)  S14 R2.2
+// Like PYS routes/ess/seller.ts + listingsService in seller scope: the seller is the session's (never the body's);
+// another seller's id is 404; a seller that is not ACTIVE may read but every write is 403; only the side that wrote a
+// draft may edit, send or withdraw it; a seller cannot put back what ESS took down (409 TAKEN_DOWN_BY_ESS). Seeded with
+// two CoolCo products: one live (with an approved history), one ESS took down; and one ESS draft on the live one.
+const sellerDisclosure = (r) => ({
+  code: r.code, name: r.tradeName || r.legalName, legalName: r.legalName, gstin: r.gstin, address: r.address, phone: r.phone, email: r.email,
+  grievanceOfficer: { name: r.grievanceOfficerName, email: r.grievanceOfficerEmail, phone: r.grievanceOfficerPhone }, returnPolicy: r.returnPolicy, isFirstParty: r.isFirstParty,
+});
+const productSellerId = (p) => p.sellerId ?? (p.seller?.isFirstParty ? ESS_SELLER_ID : null);
+{
+  const coolco = sellerRows.find((x) => x.id === COOLCO_ID);
+  const base = { category: 'residential', brand: 'CoolCo', tonnage: '1.5 TR', starRating: '3 Star', mrp: 45000, warranty: '1 year', countryOfOrigin: 'India', manufacturerName: 'CoolCo Appliances', manufacturerAddress: '4 Industrial Estate, Thane', consumerCare: '1800 200 3000', keyFeatures: ['Inverter', 'Copper coil'] };
+  const live = toAdminProduct({ id: 'coolco-split-15-a1b2c3', name: 'CoolCo 1.5 Ton 3 Star Split AC', price: 36990, inStock: true, displayOrder: 200, seller: sellerDisclosure(coolco), ...base, modelNumber: 'CC-S15' });
+  const down = toAdminProduct({ id: 'coolco-window-1-d4e5f6', name: 'CoolCo 1 Ton Window AC', price: 24990, inStock: true, displayOrder: 210, seller: sellerDisclosure(coolco), ...base, tonnage: '1 TR', modelNumber: 'CC-W10', isPublished: false });
+  Object.assign(live, { sellerId: COOLCO_ID, stock: 6, takenDownBy: null });
+  Object.assign(down, { sellerId: COOLCO_ID, stock: 2, takenDownBy: 'STAFF' });
+  productList.push(live, down);
+  const at = (h) => ago(h);
+  revisions.push(
+    { id: 'a1c2e3f4-0b1d-4e2f-8a3b-4c5d6e7f8091', productId: live.id, sellerId: COOLCO_ID, kind: 'NEW', status: 'APPROVED', authorKind: 'SELLER', payload: { name: live.name, price: 36990, ...base }, createdBy: 'dev-seller-owner', createdAt: at(200), updatedAt: at(190), submittedAt: at(199), submittedBy: 'dev-seller-owner', reviewedAt: at(190), reviewedBy: 'dev-admin', baseUpdatedAt: null },
+    { id: 'b2d3f4a5-1c2e-4f3a-9b4c-5d6e7f809102', productId: live.id, sellerId: COOLCO_ID, kind: 'CHANGE', status: 'REJECTED', authorKind: 'SELLER', payload: { price: 29990, mrp: 45000, isCustomQuote: false }, createdBy: 'dev-seller-owner', createdAt: at(100), updatedAt: at(90), submittedAt: at(99), submittedBy: 'dev-seller-owner', reviewedAt: at(90), reviewedBy: 'dev-admin', reviewReason: 'The price is much lower than the market. Please check it.', baseUpdatedAt: live.updatedAt },
+    { id: 'c3e4a5b6-2d3f-4a4b-8c5d-6e7f80910213', productId: down.id, sellerId: COOLCO_ID, kind: 'NEW', status: 'APPROVED', authorKind: 'STAFF', payload: { name: down.name, price: 24990, ...base }, createdBy: 'dev-staff', createdAt: at(300), updatedAt: at(280), submittedAt: at(299), submittedBy: 'dev-staff', reviewedAt: at(280), reviewedBy: 'dev-admin', baseUpdatedAt: null },
+    { id: 'd4f5b6c7-3e4a-4b5c-9d6e-7f8091021324', productId: down.id, sellerId: COOLCO_ID, kind: 'CHANGE', status: 'DRAFT', authorKind: 'STAFF', payload: { warranty: '2 years' }, createdBy: 'dev-staff', createdAt: at(5), updatedAt: at(5), baseUpdatedAt: down.updatedAt },
+  );
+}
+
+function sellerListingsRoute(path, method, rawBody, actor, url) {
+  const m = /^\/(listings|products|product-photos)(?:\/([^/]+))?(?:\/([a-z-]+))?$/.exec(path);
+  if (!m) return null;
+  const [, area, rawId, sub] = m;
+  const known =
+    (area === 'listings' && ((!rawId && ['GET', 'POST'].includes(method)) || (rawId && !sub && ['GET', 'PATCH'].includes(method)) || (rawId && ['submit', 'withdraw'].includes(sub) && method === 'POST'))) ||
+    (area === 'products' && ((!rawId && method === 'GET') || (rawId && ((sub === 'history' && method === 'GET') || (sub === 'revisions' && method === 'POST') || (sub === 'stock' && method === 'PUT') || (['take-down', 'put-back'].includes(sub) && method === 'POST'))))) ||
+    (area === 'product-photos' && rawId === 'upload-link' && !sub && method === 'POST');
+  if (!known) return null;
+  if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
+  const sellerId = actor.seller.id;
+  if (method !== 'GET' && actor.seller.status !== 'ACTIVE') {
+    return { status: 403, code: 'FORBIDDEN', message: actor.seller.status === 'SUSPENDED' ? 'Your seller account is suspended.' : 'Your seller account is not active.' };
+  }
+  const bad = (field, message, code = 'custom') => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field, message, code }] });
+  const conflict = (message, code = 'CONFLICT') => ({ status: 409, code, message });
+  const gone = (what) => ({ status: 404, code: 'NOT_FOUND', message: `${what} not found` });
+  let body = {};
+  if (method !== 'GET' && rawBody) {
+    try { body = JSON.parse(rawBody); } catch { return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' }; }
+  }
+  const strict = (keys) => {
+    const extra = Object.keys(body).filter((k) => !keys.includes(k));
+    return extra.length ? bad('', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, 'unrecognized_keys') : null;
+  };
+  const view = (r) => revisionView(r, true);
+  const own = (p) => p && productSellerId(p) === sellerId;
+  const ESS_DRAFT = 'ESS is preparing a change to this listing.';
+
+  if (area === 'product-photos') {
+    const refused = strict(['contentType', 'sizeBytes']);
+    if (refused) return refused;
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[body.contentType];
+    if (!ext) return bad('contentType', 'Invalid option', 'invalid_value');
+    if (!Number.isInteger(body.sizeBytes) || body.sizeBytes < 1 || body.sizeBytes > 5 * 1024 * 1024) return bad('sizeBytes', 'Too big', 'too_big');
+    const day = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const objectPath = `sellers/${actor.seller.code}/${day}/${randomUUID()}.${ext}`;
+    // A made-up project: the browser's upload to it fails here (uploading itself needs real storage).
+    const host = 'https://mockmockmockmockmock.supabase.co';
+    return { status: 201, data: { path: objectPath, signedUrl: `${host}/storage/v1/object/upload/sign/ess-product-photos/${objectPath}?token=mock`, publicUrl: `${host}${PHOTO_BUCKET_PATH}${objectPath}` } };
+  }
+
+  if (area === 'products' && !rawId) {
+    const mine = sortedProducts().filter(own).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      data: {
+        products: mine.map((p) => {
+          const open = openRevision(p.id);
+          const last = revisions.filter((r) => r.productId === p.id && r.reviewedAt && (r.status === 'APPROVED' || r.status === 'REJECTED')).sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1))[0];
+          return {
+            productId: p.id, name: p.name, price: p.price, stock: p.stock, isPublished: p.isPublished !== false, takenDownBy: p.isPublished === false ? (p.takenDownBy ?? 'STAFF') : null,
+            openRevision: open ? { id: open.id, status: open.status, authorKind: open.authorKind ?? 'STAFF' } : null,
+            lastRejection: last?.status === 'REJECTED' ? { reason: last.reviewReason ?? null, at: last.reviewedAt } : null,
+          };
+        }),
+      },
+    };
+  }
+
+  if (area === 'products') {
+    const productId = decodeURIComponent(rawId).trim();
+    if (productId.length < 1 || productId.length > 100) return bad('id', 'Invalid id', 'too_big');
+    const p = productById(productId);
+    if (!own(p)) return gone('Product');
+    if (sub === 'history') {
+      const list = revisions.filter((r) => r.productId === productId && r.sellerId === sellerId).slice().reverse().map(view);
+      return list.length ? { data: { revisions: list } } : gone('Product');
+    }
+    if (sub === 'revisions') {
+      const refused = strict(['payload']);
+      if (refused) return refused;
+      const c = checkPayload(body.payload);
+      if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+      if (Object.keys(c.payload).length === 0) return bad('payload', 'Change at least one field', 'required');
+      const held = openRevision(productId);
+      if (held) return conflict(held.authorKind === 'SELLER' ? 'This product already has an open draft' : ESS_DRAFT);
+      const now = stampNow();
+      const r = { id: randomUUID(), productId, sellerId, kind: 'CHANGE', status: 'DRAFT', authorKind: 'SELLER', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: p.updatedAt };
+      revisions.push(r);
+      return { status: 201, data: view(r) };
+    }
+    const touch = (fields) => { Object.assign(p, fields, { updatedAt: stampNow() }); const o = openRevision(productId); if (o && o.kind === 'CHANGE') o.baseUpdatedAt = p.updatedAt; };
+    const done = () => ({ data: { productId, stock: p.stock, inStock: p.stock > 0, isPublished: p.isPublished !== false, displayOrder: p.displayOrder, takenDownBy: p.takenDownBy ?? null, updatedAt: p.updatedAt } });
+    if (sub === 'stock') {
+      const refused = strict(['stock']);
+      if (refused) return refused;
+      if (!Number.isInteger(body.stock) || body.stock < 0 || body.stock > 100_000) return bad('stock', 'Stock is a whole number from 0 to 100000', 'invalid_type');
+      touch({ stock: body.stock, inStock: body.stock > 0 });
+      return done();
+    }
+    if (sub === 'put-back') {
+      if (p.isPublished === false && (p.takenDownBy ?? 'STAFF') === 'STAFF') return conflict('ESS took this product down. Contact ESS.', 'TAKEN_DOWN_BY_ESS');
+      touch({ isPublished: true, takenDownBy: null });
+      return done();
+    }
+    touch({ isPublished: false, takenDownBy: p.isPublished === false && (p.takenDownBy ?? 'STAFF') === 'STAFF' ? 'STAFF' : 'SELLER' });
+    return done();
+  }
+
+  // /listings
+  if (!rawId && method === 'GET') {
+    const status = url.searchParams.get('status');
+    if (status && !['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'WITHDRAWN'].includes(status)) return bad('status', 'Invalid option', 'invalid_value');
+    const unknown = [...url.searchParams.keys()].filter((k) => !['status', 'page'].includes(k));
+    if (unknown.length) return bad(unknown[0], 'Unrecognized key', 'unrecognized_keys');
+    return { data: { revisions: revisions.filter((r) => r.sellerId === sellerId && (!status || r.status === status)).slice().reverse().map(view), page: 0, hasMore: false } };
+  }
+  if (!rawId) {
+    const refused = strict(['payload']);
+    if (refused) return refused;
+    const c = checkPayload(body.payload);
+    if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+    if (!isText(c.payload.name)) return bad('payload.name', 'Enter the product name', 'required');
+    const now = stampNow();
+    const r = { id: randomUUID(), productId: `${slugify(c.payload.name)}-${Math.random().toString(16).slice(2, 8).padEnd(6, '0')}`, sellerId, kind: 'NEW', status: 'DRAFT', authorKind: 'SELLER', payload: c.payload, createdBy: actor.profileId, createdAt: now, updatedAt: now, baseUpdatedAt: null };
+    revisions.push(r);
+    return { status: 201, data: view(r) };
+  }
+  const id = decodeURIComponent(rawId);
+  if (!UUID_RE.test(id)) return bad('id', 'Not a valid listing id', 'invalid_format');
+  const r = revisions.find((x) => x.id === id && x.sellerId === sellerId);
+  if (!r) return gone('Listing');
+  if (method === 'GET') return { data: view(r) };
+  if ((r.authorKind ?? 'STAFF') === 'STAFF') return conflict(ESS_DRAFT);
+  const save = (fields) => { Object.assign(r, fields, { updatedAt: stampNow() }); return { data: view(r) }; };
+  if (method === 'PATCH') {
+    const refused = strict(['payload', 'expectedUpdatedAt']);
+    if (refused) return refused;
+    if (typeof body.expectedUpdatedAt !== 'string') return bad('expectedUpdatedAt', 'Use the timestamp the listing was loaded with', 'invalid_format');
+    const c = checkPayload(body.payload);
+    if (c.details) return { status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: c.details };
+    if (r.status !== 'DRAFT') return conflict('Only a draft can be edited. Withdraw this listing to change it.');
+    if (r.kind === 'NEW' && !isText(c.payload.name)) return bad('payload.name', 'Enter the product name', 'required');
+    if (r.kind === 'CHANGE' && Object.keys(c.payload).length === 0) return bad('payload', 'Change at least one field', 'required');
+    if (r.updatedAt !== body.expectedUpdatedAt) return conflict('This listing changed. Reload it and try again.');
+    return save({ payload: c.payload });
+  }
+  if (sub === 'submit') {
+    if (r.status !== 'DRAFT') return conflict('Only a draft can be sent for review');
+    const p = productById(r.productId);
+    const candidate = r.kind === 'CHANGE' && p ? { ...liveOf(p), ...r.payload } : r.payload;
+    const relevant = r.kind === 'CHANGE' ? new Set([...Object.keys(r.payload), ...(['price', 'mrp', 'isCustomQuote'].some((k) => k in r.payload) ? ['price', 'mrp', 'isCustomQuote'] : [])]) : null;
+    const issues = submitIssues(candidate).filter((i) => !relevant || relevant.has(i.field));
+    // Like PYS (Task 5): a seller's photo must be in that seller's own folder.
+    if ('imageUrl' in r.payload && !(typeof r.payload.imageUrl === 'string' && r.payload.imageUrl.includes(`${PHOTO_BUCKET_PATH}sellers/${actor.seller.code}/`))) {
+      issues.push({ field: 'imageUrl', message: 'Use a photo you uploaded for this seller.' });
+    }
+    const unique = issues.filter((i, n) => issues.findIndex((j) => j.field === i.field) === n);
+    if (unique.length) return { status: 422, code: 'VALIDATION_ERROR', message: 'This listing is not ready to send for review', details: unique.map((i) => ({ ...i, code: 'invalid' })) };
+    return save({ status: 'SUBMITTED', submittedAt: new Date().toISOString(), submittedBy: actor.profileId });
+  }
+  if (r.status !== 'DRAFT' && r.status !== 'SUBMITTED') return conflict('This listing can no longer be withdrawn');
+  return save({ status: 'WITHDRAWN' });
+}
+
+function sellerRoute(req, res, path, body, url) {
   res.setHeader('Cache-Control', 'no-store');
   if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
   const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
@@ -1669,7 +1856,7 @@ function sellerRoute(req, res, path, body) {
   if (!actor) return fail(res, 401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.');
   if (actor.expired) return fail(res, 403, 'ACCESS_EXPIRED', 'Your first-access link has expired. Ask ESS to send a new one.');
   if (req.method === 'GET' && path === '/me') {
-    return ok(res, { ...actor, expired: undefined });
+    return ok(res, { ...actor, expired: undefined, profileId: undefined });
   }
   if (req.method === 'POST' && path === '/password') {
     if (body.length > 2048) return fail(res, 413, 'PAYLOAD_TOO_LARGE', 'That request is too large.');
@@ -1681,6 +1868,8 @@ function sellerRoute(req, res, path, body) {
     if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
     return ok(res, { ok: true });
   }
+  const listing = sellerListingsRoute(path, req.method, body, actor, url);
+  if (listing) return listing.data !== undefined ? ok(res, listing.data, listing.status) : fail(res, listing.status, listing.code, listing.message, listing.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');
 }
 
@@ -1768,7 +1957,7 @@ function adminRoute(req, res, path, url, body) {
   if (req.method === 'GET' && path === '/products') {
     const withPending = sortedProducts().map((p) => {
       const open = openRevision(p.id);
-      return { ...p, pendingRevision: open ? { id: open.id, status: open.status } : null };
+      return { ...p, takenDownBy: p.isPublished === false ? (p.takenDownBy ?? 'STAFF') : null, pendingRevision: open ? { id: open.id, status: open.status } : null };
     });
     return ok(res, { products: withPending });
   }
@@ -1819,7 +2008,7 @@ http
       if (!verify(req, body)) return fail(res, 401, 'INVALID_SIGNATURE', 'Request signature is missing or invalid');
       const url = new URL(req.url, 'http://x');
       const path = url.pathname.replace('/api/v1/ess', '');
-      if (path.startsWith('/seller/')) return sellerRoute(req, res, path.slice('/seller'.length), body);
+      if (path.startsWith('/seller/')) return sellerRoute(req, res, path.slice('/seller'.length), body, url);
       if (path.startsWith('/admin/')) return adminRoute(req, res, path.slice('/admin'.length), url, body);
       if (portalRoute(req, res, path, url, body, ok, fail)) return;
 

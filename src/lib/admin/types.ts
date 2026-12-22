@@ -165,6 +165,8 @@ export interface AdminProduct {
   updatedAt: string | null;
   /** The product's open change (DRAFT or SUBMITTED), if any: at most one. */
   pendingRevision?: { id: string; status: string } | null;
+  /** S14 R2.2: who took the product down (null when shown, or not sent by an older PYS). */
+  takenDownBy?: 'STAFF' | 'SELLER' | null;
 }
 
 /**

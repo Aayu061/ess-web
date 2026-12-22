@@ -1,7 +1,7 @@
 import { connection } from 'next/server';
 import { AdminAuthError, AdminForbiddenError, AdminValidationError, adminRequest } from '@/lib/admin/pys-admin';
 import { getAdminSession } from '@/lib/admin/session';
-import { isUploadedPhoto } from '@/lib/product-photo';
+import { isEssUploadedPhoto } from '@/lib/product-photo';
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   try {
     const link = await adminRequest<{ signedUrl: string; publicUrl: string }>('POST', '/product-photos/upload-link', { contentType, sizeBytes });
-    if (!isUploadedPhoto(link.publicUrl) || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\//.test(link.signedUrl)) {
+    if (!isEssUploadedPhoto(link.publicUrl) || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\//.test(link.signedUrl)) {
       return Response.json({ error: 'The upload could not be prepared. Please try again.' }, { status: 502, headers: NO_STORE });
     }
     return Response.json({ signedUrl: link.signedUrl, publicUrl: link.publicUrl }, { headers: NO_STORE });

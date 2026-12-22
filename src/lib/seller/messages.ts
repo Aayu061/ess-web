@@ -7,6 +7,19 @@ export const PASSWORD_ALREADY_SET = 'Your password is already set.';
 export const SELLER_SUSPENDED = 'Your seller account is suspended.';
 export const SELLER_NOT_ACTIVE = 'Your seller account is not active.';
 export const PASSWORD_TOO_MANY_BYTES = 'This password is too long. Some characters count as more than one.';
+export const PASSWORD_SAVED = 'Your password is saved. Please sign in.';
+
+/**
+ * Notices the sign-in page can show, by a fixed flag in its address (?notice=<flag>). Only a flag listed here shows
+ * anything, and only its own fixed sentence: the address never carries the text, so it cannot be made to say something else.
+ */
+const SIGN_IN_NOTICES = { 'password-saved': PASSWORD_SAVED } as const;
+export type SignInNotice = keyof typeof SIGN_IN_NOTICES;
+export const PASSWORD_SAVED_NOTICE: SignInNotice = 'password-saved';
+
+export function signInNoticeText(flag: unknown): string | null {
+  return typeof flag === 'string' && Object.hasOwn(SIGN_IN_NOTICES, flag) ? SIGN_IN_NOTICES[flag as SignInNotice] : null;
+}
 
 /** What Supabase's recovery token hash looks like; anything else is never sent to Supabase. */
 export const TOKEN_HASH_PATTERN = /^[a-f0-9]{20,128}$/;
@@ -22,4 +35,35 @@ export function passwordProblem(password: string): string | null {
   if (new TextEncoder().encode(password).length > 72) return PASSWORD_TOO_MANY_BYTES;
   if (new Set(chars).size === 1) return 'Choose a password that is not one character repeated.';
   return null;
+}
+
+/* ------------------------------------------------------------- S14 R2.2: listings and stock */
+
+export const TAKEN_DOWN_BY_ESS = 'ESS took this product down. Contact ESS.';
+export const ESS_DRAFT = 'ESS is preparing a change to this listing.';
+const LISTING_CHANGED = 'This listing changed. Reload it and try again.';
+
+/** PYS's own fixed 409 sentences a seller may see as they are. Any other conflict text is replaced by LISTING_CHANGED. */
+const KNOWN_CONFLICTS = new Set([
+  ESS_DRAFT,
+  LISTING_CHANGED,
+  'This product already has an open draft',
+  'Only a draft can be edited. Withdraw this listing to change it.',
+  'Only a draft can be sent for review',
+  'This listing can no longer be withdrawn',
+  'The live product no longer exists',
+  'This seller is not active',
+  'The product was changed by someone else. Reload and try again.',
+  'The listing was being changed at the same time. Please try again.',
+]);
+
+/** The words for a 409 from the seller API: TAKEN_DOWN_BY_ESS by its code, PYS's known sentences as they are. */
+export function conflictText(code: string, message: unknown): string {
+  if (code === 'TAKEN_DOWN_BY_ESS') return TAKEN_DOWN_BY_ESS;
+  return typeof message === 'string' && KNOWN_CONFLICTS.has(message.trim()) ? message.trim() : LISTING_CHANGED;
+}
+
+/** One of the two R2.1 sentences for a seller that is not active, or null (any other text is dropped). */
+export function accountText(message: unknown): string | null {
+  return message === SELLER_SUSPENDED || message === SELLER_NOT_ACTIVE ? message : null;
 }

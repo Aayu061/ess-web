@@ -2,7 +2,7 @@
 
 import { RedirectType, redirect } from 'next/navigation';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
-import { SELLER_PASSWORD_STEP, safeSellerNext } from '@/lib/seller/gate';
+import { SELLER_PASSWORD_SAVED_LOGIN, SELLER_PASSWORD_STEP, safeSellerNext } from '@/lib/seller/gate';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest } from '@/lib/seller/pys-seller';
 import { LINK_PROBLEM, NOT_SET_UP, PASSWORD_ALREADY_SET, TOKEN_HASH_PATTERN, passwordProblem } from '@/lib/seller/messages';
 import { PysError } from '@/lib/pys/client';
@@ -92,5 +92,8 @@ export async function setSellerPassword(_prev: SellerFormState, formData: FormDa
   if (outcome === 'already') return { error: PASSWORD_ALREADY_SET };
   if (outcome === 'rejected') return { error: 'Please choose a different password. Use 10 to 72 characters, not all the same.' };
   if (outcome === 'failed') return { error: 'We could not save your password. Please try again in a minute.' };
-  redirect('/seller');
+  // Saving the password ends the seller's session (Supabase does this on purpose), so signing in again is the next step;
+  // the sign-in page shows "Your password is saved. Please sign in." for this fixed flag. replace: the spent password
+  // step does not stay one Back step away.
+  redirect(SELLER_PASSWORD_SAVED_LOGIN, RedirectType.replace);
 }

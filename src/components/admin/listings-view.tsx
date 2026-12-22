@@ -133,7 +133,8 @@ export async function ListingDetailScreen({ params, searchParams }: { params: Pr
   if (!result.data) notFound();
   const rev = result.data;
   const roles = isEssAdmin(me.data.roles) ? ['ESS_ADMIN'] : me.data.roles;
-  const draft = rev.status === 'DRAFT' && roles.length > 0;
+  // A draft the seller wrote is never edited by staff (S14 R2.2): it shows as a review (approve or reject once sent).
+  const draft = rev.status === 'DRAFT' && roles.length > 0 && rev.authorKind !== 'SELLER';
 
   return (
     <>

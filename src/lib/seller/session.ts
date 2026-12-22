@@ -1,6 +1,9 @@
 import 'server-only';
 import { cache } from 'react';
+import { cookies } from 'next/headers';
+import { devLoginEnabled } from '@/lib/admin/dev-login';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
+import { SELLER_DEV_COOKIE, isSellerDevToken } from './dev-login';
 
 export interface SellerSession {
   /** Sent to PYS as X-PYS-Actor-Token. Never shown or logged. */
@@ -13,6 +16,11 @@ export interface SellerSession {
  * and what they may do comes from PYS (GET /seller/me), never from the browser-editable profile.
  */
 export const getSellerSession = cache(async (): Promise<SellerSession | null> => {
+  // Local test sign-in against the mock PYS only (see dev-login.ts); never on the live site.
+  if (devLoginEnabled()) {
+    const token = (await cookies()).get(SELLER_DEV_COOKIE)?.value;
+    if (isSellerDevToken(token)) return { accessToken: token };
+  }
   const supabase = await createSupabaseServer();
   if (!supabase) return null;
   const {

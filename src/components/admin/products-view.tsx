@@ -6,7 +6,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { loadAdmin } from '@/lib/admin/guard';
 import { isEssAdmin } from '@/lib/admin/nav';
 import { adminRequest, getMe } from '@/lib/admin/pys-admin';
-import { LISTING_MESSAGES, listingHref, sellerOptions } from '@/lib/admin/listings';
+import { LISTING_MESSAGES, TAKEN_DOWN_LABEL, listingHref, sellerOptions } from '@/lib/admin/listings';
 import type { AdminSeller } from '@/lib/admin/sellers';
 import { SHOWN_FILTER_LABEL, editHref, filterAdminProducts, productsHref, productsQuery, type ProductsQuery, type ShownFilter } from '@/lib/admin/product-form';
 import type { AdminProduct } from '@/lib/admin/types';
@@ -139,7 +139,9 @@ export async function ProductEditScreen({ params }: { params: Promise<{ id: stri
             <ExternalLink aria-hidden="true" size={16} className="ml-1 shrink-0" />
           </a>
         ) : (
-          <span className="font-semibold text-heat-text">Hidden from the website</span>
+          <span className="font-semibold text-heat-text">
+            Hidden from the website{product.takenDownBy ? ` · ${TAKEN_DOWN_LABEL[product.takenDownBy]}` : ''}
+          </span>
         )}
       </div>
       <div className="mt-6">

@@ -6,7 +6,7 @@ import { loadAdmin } from '@/lib/admin/guard';
 import { isEssAdmin } from '@/lib/admin/nav';
 import { adminRequest, getMe } from '@/lib/admin/pys-admin';
 import { canInviteSellerUser, sellerHref, type AdminSeller, type SellerUserView } from '@/lib/admin/sellers';
-import { SellerUsers } from './seller-users';
+import { SellerUserLinkProvider, SellerUsers } from './seller-users';
 
 export const metadata: Metadata = { title: 'Seller' };
 
@@ -31,13 +31,21 @@ async function SellerUsersSection({ params }: { params: Params }) {
   if (!UUID.test(id)) return null;
   const page = sellerHref(id);
   const me = await loadAdmin(getMe(), page);
-  if (!me.ok || !isEssAdmin(me.data.roles)) return null;
+  // PYS not reachable for this read: keep the section in place and say the list did not load.
+  if (!me.ok) {
+    return (
+      <div className="mt-6 max-w-4xl">
+        <SellerUsers sellerId={id} users={[]} canInvite={false} loadFailed />
+      </div>
+    );
+  }
+  if (!isEssAdmin(me.data.roles)) return null;
   const result = await loadAdmin(
     Promise.all([adminRequest<AdminSeller>('GET', `/sellers/${id}`), adminRequest<{ users: SellerUserView[] }>('GET', `/sellers/${id}/users`)]),
     page,
   );
-  // The same element in the same place whether or not the list loaded: after an invite or reissue the page refreshes,
-  // and a failed refresh must not unmount SellerUsers (the one-time link lives in its state).
+  // The same element in the same place whether or not the list loaded, so a refresh that fails here does not unmount
+  // SellerUsers.
   if (!result.ok) {
     return (
       <div className="mt-6 max-w-4xl">
@@ -53,23 +61,29 @@ async function SellerUsersSection({ params }: { params: Params }) {
   );
 }
 
-/** /admin/sellers/<id>: one seller, read per request inside <Suspense>; an unknown id shows the admin "not found". */
+/**
+ * /admin/sellers/<id>: one seller, read per request inside <Suspense>; an unknown id shows the admin "not found".
+ * F-1: the one-time invite / reissue link is held by SellerUserLinkProvider OUTSIDE the <Suspense>, so mounting the
+ * Seller users section again does not lose it. SellerUsers itself does not refresh the page before Done.
+ */
 export default function AdminSellerPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <>
       <Link href="/admin/sellers" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
         All sellers
       </Link>
-      <Suspense
-        fallback={
-          <p role="status" className="text-muted">
-            Loading the seller…
-          </p>
-        }
-      >
-        <SellerDetailScreen params={params} searchParams={searchParams} />
-        <SellerUsersSection params={params} />
-      </Suspense>
+      <SellerUserLinkProvider>
+        <Suspense
+          fallback={
+            <p role="status" className="text-muted">
+              Loading the seller…
+            </p>
+          }
+        >
+          <SellerDetailScreen params={params} searchParams={searchParams} />
+          <SellerUsersSection params={params} />
+        </Suspense>
+      </SellerUserLinkProvider>
     </>
   );
 }

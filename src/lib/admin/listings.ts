@@ -83,6 +83,8 @@ export interface RevisionView {
   sellerName: string | null;
   kind: RevisionKind;
   status: RevisionStatus;
+  /** S14 R2.2: which side wrote the draft (only that side may edit, send or withdraw it). Absent from an older PYS: staff. */
+  authorKind?: 'STAFF' | 'SELLER';
   payload: ListingPayload;
   /** APPROVED: the live values the approval replaced. Open change: the live values now. Otherwise null. */
   before: Record<string, unknown> | null;
@@ -140,7 +142,15 @@ export const LISTING_MESSAGES = {
   approved: 'Approved. The change is live.',
   rejected: 'Rejected.',
   openDraft: 'This product already has a change waiting. Open it to continue.',
+  sellerSent: 'Sent by the seller. You can approve or reject it.',
+  sellerDraft: 'The seller has not sent this draft for review yet.',
 } as const;
+
+/** S14 R2.2: who took a hidden product down, as the admin product page says it. */
+export const TAKEN_DOWN_LABEL: Record<'STAFF' | 'SELLER', string> = {
+  STAFF: 'Taken down by ESS',
+  SELLER: 'Taken down by the seller',
+};
 
 /* ------------------------------------------------------------- what each person may do */
 
@@ -150,11 +160,14 @@ export type ListingAction = 'edit' | 'submit' | 'withdraw' | 'approve' | 'reject
  * What this person may do to this revision, in the order the screen shows them. Mirrors PYS:
  * a DRAFT can be edited, sent or withdrawn (ESS Staff or Admin); a SUBMITTED one can be withdrawn
  * (Staff or Admin) and only an ESS Admin approves or rejects. A finished revision offers nothing.
+ * S14 R2.2: a draft the seller wrote belongs to the seller: staff never edit, send or withdraw it;
+ * once it is sent, an ESS Admin approves or rejects it.
  */
-export function listingActions(rev: Pick<RevisionView, 'status'>, roles: readonly string[]): ListingAction[] {
+export function listingActions(rev: Pick<RevisionView, 'status' | 'authorKind'>, roles: readonly string[]): ListingAction[] {
   const admin = roles.includes('ESS_ADMIN');
   const staff = admin || roles.includes('ESS_STAFF');
   if (!staff) return [];
+  if (rev.authorKind === 'SELLER') return rev.status === 'SUBMITTED' && admin ? ['approve', 'reject'] : [];
   if (rev.status === 'DRAFT') return ['edit', 'submit', 'withdraw'];
   if (rev.status === 'SUBMITTED') return admin ? ['withdraw', 'approve', 'reject'] : ['withdraw'];
   return [];

@@ -169,12 +169,14 @@ describe('verifyWelcomeLink', () => {
 });
 
 describe('setSellerPassword', () => {
-  it('posts the password to PYS (never supabase updateUser) and goes to /seller', async () => {
+  it('posts the password to PYS (never supabase updateUser) and goes to sign-in with the fixed "saved" flag (F-2)', async () => {
     signedIn();
     fetchMock.mockResolvedValue(json(200, { success: true, data: { ok: true } }));
     const { setSellerPassword } = await actions();
     const url = await redirectOf(setSellerPassword({}, form({ password: 'blue-tiger-42', confirm: 'blue-tiger-42' })));
-    expect(url).toBe('/seller');
+    // Saving ends the session on purpose, so the seller signs in again; replace keeps the password step off Back.
+    expect(url).toBe('/seller/login?notice=password-saved');
+    expect(redirects.at(-1)?.type).toBe('replace');
     expect(auth.updateUser).not.toHaveBeenCalled();
     const [target, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }];
     expect(target).toBe('https://pys.test/api/v1/ess/seller/password');
@@ -333,6 +335,32 @@ describe('/seller home', () => {
   });
 });
 
+describe('/seller/login page (F-2 notice)', () => {
+  const login = async (params: Record<string, string | string[]>) => {
+    const Page = (await import('@/app/seller/(auth)/login/page')).default;
+    return renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
+  };
+  const SAVED = 'Your password is saved. Please sign in.';
+
+  it('shows the exact sentence for the password-saved flag', async () => {
+    const html = await login({ notice: 'password-saved' });
+    expect(html).toContain(SAVED);
+    expect(html).toMatch(/role="status"[^>]*>Your password is saved\. Please sign in\.</);
+  });
+
+  it('shows nothing for an unknown or crafted value, and never echoes it', async () => {
+    for (const notice of ['other', 'Your account is locked. Call 0000', '<b>x</b>', 'constructor', '__proto__', 'toString', '']) {
+      const html = await login({ notice });
+      expect(html).not.toContain(SAVED);
+      if (notice) expect(html).not.toContain(notice);
+    }
+    expect(await login({})).not.toContain(SAVED);
+    // Only the first value counts, and it must be the flag itself.
+    expect(await login({ notice: ['password-saved', 'x'] })).toContain(SAVED);
+    expect(await login({ notice: ['x', 'password-saved'] })).not.toContain(SAVED);
+  });
+});
+
 describe('/seller/welcome page', () => {
   const welcome = async (params: Record<string, string>) => {
     const Page = (await import('@/app/seller/(auth)/welcome/page')).default;
@@ -426,5 +454,39 @@ describe('proxy for /seller', () => {
     expect(auth.getUser).toHaveBeenCalled();
     expect(res.headers.get('location')).toBeNull();
     expectLocked(res);
+  });
+});
+
+describe('local test sign-in for the seller area (mock PYS only)', () => {
+  const call = async (path: string) => {
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    return proxy(new NextRequest(`https://ess.example${path}`, { headers: { cookie: 'ess-seller-dev=dev-seller-token' } }));
+  };
+
+  it('counts only outside production with PYS on this computer', async () => {
+    jar.set('ess-seller-dev', 'dev-seller-token');
+    vi.stubEnv('PYS_API_URL', 'http://localhost:4010');
+    const { getSellerSession } = await import('@/lib/seller/session');
+    expect(await getSellerSession()).toEqual({ accessToken: 'dev-seller-token' });
+    expect((await call('/seller/products')).headers.get('location')).toBeNull();
+  });
+
+  it('is ignored with a real PYS, in production, or with any other value', async () => {
+    jar.set('ess-seller-dev', 'dev-seller-token');
+    vi.stubEnv('PYS_API_URL', 'https://pys.test');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
+    expect((await call('/seller/products')).headers.get('location')).toContain('/seller/login');
+
+    vi.resetModules();
+    vi.stubEnv('PYS_API_URL', 'http://localhost:4010');
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
+    expect((await call('/seller/products')).headers.get('location')).toContain('/seller/login');
+
+    vi.resetModules();
+    vi.stubEnv('NODE_ENV', 'development');
+    jar.set('ess-seller-dev', 'dev-admin-token');
+    expect(await (await import('@/lib/seller/session')).getSellerSession()).toBeNull();
   });
 });
