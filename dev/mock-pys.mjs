@@ -1992,9 +1992,10 @@ function adminRoute(req, res, path, url, body) {
     try { photo = JSON.parse(body || '{}').path; } catch { photo = null; }
     if (typeof photo !== 'string' || !/^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo)) return fail(res, 400, 'BAD_REQUEST', 'Invalid photo path');
     const uses = (url) => typeof url === 'string' && url.endsWith(PHOTO_BUCKET_PATH + photo);
-    if (productList.some((p) => uses(p.imageUrl)) || revisions.some((r) => ['DRAFT', 'SUBMITTED'].includes(r.status) && uses(r.payload.imageUrl))) {
-      return fail(res, 409, 'PHOTO_IN_USE', 'This photo is used by a product or a draft, so it cannot be deleted.');
-    }
+    const listed = (statuses) => revisions.some((r) => statuses.includes(r.status) && uses(r.payload.imageUrl));
+    if (productList.some((p) => uses(p.imageUrl))) return fail(res, 409, 'PHOTO_IN_USE', "This photo is used by a product. Change the product's photo first.");
+    if (listed(['DRAFT', 'SUBMITTED'])) return fail(res, 409, 'PHOTO_IN_USE', 'This photo is used by a listing. Change or close that listing first.');
+    if (listed(['APPROVED'])) return fail(res, 409, 'PHOTO_IN_USE', 'This photo belongs to an approved listing and is kept for the record.');
     // Already gone counts as deleted, like PYS.
     const at = uploadedPhotos.indexOf(photo);
     if (at >= 0) uploadedPhotos.splice(at, 1);
