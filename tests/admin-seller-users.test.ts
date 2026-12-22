@@ -91,7 +91,7 @@ describe('user states', () => {
 });
 
 describe('who sees the invite form', () => {
-  const active = { status: 'ACTIVE' as const };
+  const active = { status: 'ACTIVE' as const, isFirstParty: false };
   it('ESS Admin, ACTIVE seller, fewer than 3 active users', () => {
     expect(canInviteSellerUser(active, ['ESS_ADMIN'], [user(), user({ state: 'INVITED' })])).toBe(true);
     // removed users do not count
@@ -99,9 +99,12 @@ describe('who sees the invite form', () => {
   });
   it('not for staff, not for a seller that is not ACTIVE, not at 3 users', () => {
     expect(canInviteSellerUser(active, ['ESS_STAFF'], [])).toBe(false);
-    expect(canInviteSellerUser({ status: 'PENDING_REVIEW' }, ['ESS_ADMIN'], [])).toBe(false);
-    expect(canInviteSellerUser({ status: 'SUSPENDED' }, ['ESS_ADMIN'], [])).toBe(false);
+    expect(canInviteSellerUser({ ...active, status: 'PENDING_REVIEW' }, ['ESS_ADMIN'], [])).toBe(false);
+    expect(canInviteSellerUser({ ...active, status: 'SUSPENDED' }, ['ESS_ADMIN'], [])).toBe(false);
     expect(canInviteSellerUser(active, ['ESS_ADMIN'], [user(), user(), user()])).toBe(false);
+  });
+  it("not for ESS's own seller, which never has seller users", () => {
+    expect(canInviteSellerUser({ ...active, isFirstParty: true }, ['ESS_ADMIN'], [])).toBe(false);
   });
   it('the form is rendered only when canInvite', () => {
     ui([user()], false);

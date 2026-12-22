@@ -1,3 +1,5 @@
+import { formatDate } from '@/lib/format';
+import { istToday } from '@/lib/portal-format';
 import type {
   BusinessIdentity,
   PortalAcDetail,
@@ -14,6 +16,9 @@ import type {
 
 /** S11b sample answers, shaped exactly as docs/S11b-API-CONTRACT.md. */
 
+/** The live AMC ends 20 days from today (India date): the screens compare it with today, so a fixed date would expire. */
+const AMC_END = istToday(new Date(Date.now() + 20 * 24 * 60 * 60 * 1000));
+
 export const business: BusinessIdentity = {
   legalName: 'Extreme Sales & Services',
   gstin: '27ABCDE1234F1Z5',
@@ -25,11 +30,11 @@ export const business: BusinessIdentity = {
 export const overview = (extra: Partial<PortalOverview> = {}): PortalOverview => ({
   customer: { name: 'Asha Rao', companyName: null, email: 'asha@example.com', phone: '+91 98765 43210', city: 'Mumbai' },
   nextVisit: { date: '2026-12-01', startTime: '11:00:00', technicianFirstName: 'Ravi', requestNumber: 'SR-2026-0042', ac: { id: 'ac1', label: 'Daikin 1.5 ton · Living room' } },
-  amc: { id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', endDate: '2026-12-20', totalVisits: 4, visitsUsed: 2, visitsLeft: 2 },
+  amc: { id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', endDate: AMC_END, totalVisits: 4, visitsUsed: 2, visitsLeft: 2 },
   billing: { amountDue: 7998, unpaidBills: 1 },
   openRequests: 1,
   alerts: [
-    { kind: 'AMC_ENDING', text: 'Your AMC AMC-0001 ends on 20 Dec 2026.', link: { kind: 'amc', id: 'amc1' } },
+    { kind: 'AMC_ENDING', text: `Your AMC AMC-0001 ends on ${formatDate(AMC_END)}.`, link: { kind: 'amc', id: 'amc1' } },
     { kind: 'RECOMMENDATION', text: 'Gas top-up advised on Living room AC', link: { kind: 'report', id: 'RPT-7' } },
   ],
   ...extra,
@@ -73,7 +78,7 @@ export const acDetail = (extra: Partial<PortalAcDetail> = {}): PortalAcDetail =>
     site: { name: 'Home', address: '12 Sea View, Chembur' },
     warranty: { status: 'UNDER_WARRANTY', start: '2024-04-10', end: '2027-04-09', visitsTotal: 2, visitsUsed: 1 },
   },
-  amc: [{ id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', status: 'ACTIVE', endDate: '2026-12-20' }],
+  amc: [{ id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', status: 'ACTIVE', endDate: AMC_END }],
   history: [
     {
       reportNumber: 'RPT-7',
@@ -97,7 +102,7 @@ export const acDetail = (extra: Partial<PortalAcDetail> = {}): PortalAcDetail =>
 
 export const amcList = (list?: PortalAmcList['contracts']): PortalAmcList => ({
   contracts: list ?? [
-    { id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', status: 'ACTIVE', startDate: '2026-01-01', endDate: '2026-12-20', totalVisits: 4, visitsUsed: 2, visitsLeft: 2, acCount: 2 },
+    { id: 'amc1', contractNumber: 'AMC-0001', plan: 'Comprehensive', status: 'ACTIVE', startDate: '2026-01-01', endDate: AMC_END, totalVisits: 4, visitsUsed: 2, visitsLeft: 2, acCount: 2 },
     { id: 'amc0', contractNumber: 'AMC-0000', plan: 'Basic', status: 'EXPIRED', startDate: '2025-01-01', endDate: '2025-12-31', totalVisits: 2, visitsUsed: 2, visitsLeft: 0, acCount: 1 },
   ],
 });
@@ -110,7 +115,7 @@ export const amcDetail = (extra: Partial<PortalAmcDetail['contract']> = {}): Por
     planCode: 'COMP',
     status: 'ACTIVE',
     startDate: '2026-01-01',
-    endDate: '2026-12-20',
+    endDate: AMC_END,
     frequency: 'QUARTERLY',
     amount: 7998,
     includes: { gasCharging: true, spareParts: false, unlimitedComplaints: true },
