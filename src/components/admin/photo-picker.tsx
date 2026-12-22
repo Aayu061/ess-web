@@ -148,6 +148,7 @@ export function PhotoPicker({
   // Refs cover a second press before React has re-rendered, and a choice made while the delete was on its way.
   const sending = useRef(false);
   const chosen = useRef(value);
+  const messageRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     chosen.current = value;
   }, [value]);
@@ -158,6 +159,10 @@ export function PhotoPicker({
     target?.focus();
     setFocusOn(null);
   }, [focusOn]);
+  // After the focus effect: with many photos the message under the list could be off the screen.
+  useEffect(() => {
+    if (message) messageRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [message]);
 
   async function confirmDelete() {
     const url = asking;
@@ -299,7 +304,7 @@ export function PhotoPicker({
         </div>
       )}
       {message && (
-        <p role="status" className="text-sm text-ink">
+        <p ref={messageRef} role="status" className="text-sm text-ink">
           {message}
         </p>
       )}

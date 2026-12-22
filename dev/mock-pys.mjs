@@ -1995,7 +1995,7 @@ function adminRoute(req, res, path, url, body) {
     const listed = (statuses) => revisions.some((r) => statuses.includes(r.status) && uses(r.payload.imageUrl));
     if (productList.some((p) => uses(p.imageUrl))) return fail(res, 409, 'PHOTO_IN_USE', "This photo is used by a product. Change the product's photo first.");
     if (listed(['DRAFT', 'SUBMITTED'])) return fail(res, 409, 'PHOTO_IN_USE', 'This photo is used by a listing. Change or close that listing first.');
-    if (listed(['APPROVED'])) return fail(res, 409, 'PHOTO_IN_USE', 'This photo belongs to an approved listing and is kept for the record.');
+    if (listed(['APPROVED']) || revisions.some((r) => r.status === 'APPROVED' && uses(r.before?.imageUrl))) return fail(res, 409, 'PHOTO_IN_USE', 'This photo belongs to an approved listing and is kept for the record.');
     // Already gone counts as deleted, like PYS.
     const at = uploadedPhotos.indexOf(photo);
     if (at >= 0) uploadedPhotos.splice(at, 1);
