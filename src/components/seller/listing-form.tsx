@@ -284,7 +284,8 @@ export function ListingForm(props: Props) {
     ? CATEGORY_OPTIONS
     : [...CATEGORY_OPTIONS, { value: values.category, label: values.category }];
   const busy = pending || withdrawing;
-  const preview = previewProduct(values, null);
+  const liveNow = props.mode === 'change' ? props.live : props.revision?.live;
+  const preview = previewProduct(values, null, liveNow?.stock);
   const card = props.sellerName ? { ...preview, seller: { ...preview.seller, code: sellerCode, name: props.sellerName, legalName: props.sellerName, isFirstParty: false } } : preview;
 
   return (

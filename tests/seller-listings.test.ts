@@ -65,6 +65,7 @@ import {
   takeDownSellerProductAction,
   withdrawSellerListingAction,
 } from '@/app/seller/actions/listings';
+import { formatValue } from '@/lib/admin/listings';
 import { ListingForm } from '@/components/seller/listing-form';
 import { ProductControls } from '@/components/seller/listing-controls';
 import { ListingReview } from '@/components/admin/listing-review';
@@ -316,6 +317,25 @@ describe('seller product page', () => {
 });
 
 describe('the seller listing form', () => {
+  it('the preview shows the live stock of a change, and a new listing has none yet (S14 R2.2b)', () => {
+    const text = (props: Record<string, unknown>) => {
+      const { container, unmount } = render(createElement(ListingForm, { sellerCode: 'COOLCO', ...props } as never));
+      const out = container.querySelector('[aria-label="Preview"]')?.textContent ?? '';
+      unmount();
+      return out;
+    };
+    const change = (stock: number) => ({ mode: 'draft', revision: revision({ status: 'DRAFT', kind: 'CHANGE', live: { ...live, stock } as never }) });
+    expect(text(change(6))).not.toContain('Out of stock');
+    expect(text(change(0))).toContain('Out of stock');
+    expect(text({ mode: 'change', productId: 'p-1', live: { ...live, stock: 6 } })).not.toContain('Out of stock');
+    expect(text({ mode: 'create' })).toContain('Out of stock');
+  });
+
+  it('the internal space type "all" reads "All spaces"', () => {
+    expect(formatValue('spaceType', 'all')).toBe('All spaces');
+    expect(formatValue('spaceType', 'Bedroom')).toBe('Bedroom');
+  });
+
   it('listing form has no display order, no approve or reject', () => {
     render(createElement(ListingForm, { mode: 'create', sellerCode: 'COOLCO' }));
     expect(screen.queryByLabelText(/order/i)).toBeNull();

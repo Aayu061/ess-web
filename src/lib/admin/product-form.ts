@@ -414,8 +414,11 @@ const ESS_SELLER: Product['seller'] = {
   isFirstParty: true,
 };
 
-/** What the shop card would show for what is typed right now (lenient: half-typed values are skipped). */
-export function previewProduct(v: ProductFormValues, base: AdminProduct | null | undefined): Product {
+/**
+ * What the shop card would show for what is typed right now (lenient: half-typed values are skipped). `liveStock`: the live
+ * product's stock when only its listing is at hand (a draft change does not carry the stock).
+ */
+export function previewProduct(v: ProductFormValues, base: AdminProduct | null | undefined, liveStock?: number): Product {
   const price = v.price.trim() ? parseRupees(v.price) : null;
   const mrp = v.mrp.trim() ? parseRupees(v.mrp) : null;
   const stock = v.stock.trim();
@@ -430,7 +433,7 @@ export function previewProduct(v: ProductFormValues, base: AdminProduct | null |
     starRating: normaliseStar(v.starRating),
     price,
     mrp,
-    inStock: stock ? /^\d+$/.test(stock) && Number(stock) > 0 : (base?.inStock ?? false),
+    inStock: stock ? /^\d+$/.test(stock) && Number(stock) > 0 : (base?.inStock ?? (liveStock ?? 0) > 0),
     isCustomQuote: base?.isCustomQuote ?? false,
     description: none(v.description),
     specs: {

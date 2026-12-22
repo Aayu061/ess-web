@@ -287,6 +287,9 @@ describe('form values and the preview card', () => {
     expect(p.seller.name).toBe('Extreme Sales & Services');
     const fresh = previewProduct({ ...formValuesOf(product()), name: '', price: 'abc', stock: '0', photo: 'voltas-185v.jpg' }, null);
     expect(fresh).toMatchObject({ name: 'New AC', price: null, inStock: false, imageUrl: '/images/products/voltas-185v.jpg' });
+    // an ESS draft change carries no stock field: the live stock decides
+    expect(previewProduct({ ...formValuesOf(product()), stock: '' }, null, 6).inStock).toBe(true);
+    expect(previewProduct({ ...formValuesOf(product()), stock: '' }, null, 0).inStock).toBe(false);
   });
 });
 

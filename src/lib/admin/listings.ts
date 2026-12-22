@@ -214,6 +214,7 @@ export function formatValue(key: string, value: unknown): string {
   if (isEmpty(value)) return 'Not set';
   if ((key === 'price' || key === 'mrp') && typeof value === 'number') return formatInr(value);
   if (key === 'category') return CATEGORY_OPTIONS.find((c) => c.value === value)?.label ?? String(value);
+  if (key === 'spaceType' && value === 'all') return 'All spaces';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.map((v) => String(v)).join('\n');
   return typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value);

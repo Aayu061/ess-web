@@ -435,7 +435,7 @@ export function ProductForm(props: Props) {
         <p className="text-sm text-muted">How this AC looks in the shop.</p>
         {/* The shop's own card, as it is; not clickable here. */}
         <div inert>
-          <ProductCard product={previewProduct(values, props.mode === 'change' ? props.product : null)} />
+          <ProductCard product={previewProduct(values, props.mode === 'change' ? props.product : null, props.revision?.live?.stock)} />
         </div>
       </section>
     </div>
