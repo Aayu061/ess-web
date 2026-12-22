@@ -33,25 +33,43 @@ interface ShownLink {
 
 const ROLE_LABEL: Record<SellerUserRole, string> = { OWNER: 'Owner', MEMBER: 'Member' };
 
+/** A user as an action returned it, to show before the next refresh. It applies only to the server list it changed. */
+interface LocalChange {
+  base: SellerUserView[];
+  user: SellerUserView;
+}
+
+/** The server list with the local changes on it: a changed user in place, a new one at the end. */
+function withChanges(users: SellerUserView[], changes: LocalChange[]): SellerUserView[] {
+  // A newer server list is a different array, so older changes drop out by themselves.
+  return changes
+    .filter((c) => c.base === users)
+    .reduce((list, { user }) => (list.some((u) => u.id === user.id) ? list.map((u) => (u.id === user.id ? user : u)) : [...list, user]), users);
+}
+
 interface LinkHolder {
   link: ShownLink | null;
   setLink: Dispatch<SetStateAction<ShownLink | null>>;
   /** The link that already took the focus, so a section mounted again does not take the focus a second time. */
   focusedRef: MutableRefObject<ShownLink | null>;
+  changes: LocalChange[];
+  setChanges: Dispatch<SetStateAction<LocalChange[]>>;
 }
 
 const LinkContext = createContext<LinkHolder | null>(null);
 
 /**
- * F-1 (S14 R2.2): holds the one-time link ABOVE the part of the seller page that loads per request and is rendered again
- * after every router.refresh(). The page puts this outside its <Suspense>, so whatever the refresh does to the Seller
- * users section (shows it again as a new instance, or for a moment not at all), the link stays until Done is pressed.
- * Memory only, like before: no address, cookie, storage or log.
+ * F-1 (S14 R2.2): holds the one-time link and the local list changes ABOVE the part of the seller page that loads per
+ * request. The page puts this outside its <Suspense>, so they stay when the Seller users section is mounted again (for
+ * example after a refresh by another form on the page).
+ * It cannot help if the admin layout above the page drops the page (PYS not reachable on a refresh), so SellerUsers
+ * does not refresh while a link is on screen. Memory only: no address, cookie, storage or log.
  */
 export function SellerUserLinkProvider({ children }: { children: ReactNode }) {
   const [link, setLink] = useState<ShownLink | null>(null);
   const focusedRef = useRef<ShownLink | null>(null);
-  return <LinkContext.Provider value={{ link, setLink, focusedRef }}>{children}</LinkContext.Provider>;
+  const [changes, setChanges] = useState<LocalChange[]>([]);
+  return <LinkContext.Provider value={{ link, setLink, focusedRef, changes, setChanges }}>{children}</LinkContext.Provider>;
 }
 
 /** The page's holder, or (with no holder above, as in a test of this component alone) this component's own memory. */
@@ -59,7 +77,8 @@ function useLinkHolder(): LinkHolder {
   const holder = useContext(LinkContext);
   const [link, setLink] = useState<ShownLink | null>(null);
   const focusedRef = useRef<ShownLink | null>(null);
-  return holder ?? { link, setLink, focusedRef };
+  const [changes, setChanges] = useState<LocalChange[]>([]);
+  return holder ?? { link, setLink, focusedRef, changes, setChanges };
 }
 
 /** Which confirm is open: Reissue access (ends the password and sessions) or Remove access. */
@@ -68,7 +87,8 @@ type Confirming = { id: string; action: 'reissue' | 'revoke' } | null;
 /**
  * Seller users on the admin seller page (ESS Admin only; the page does not render this for anyone else).
  * Invite, Reissue access and Remove access (both ask first). The link PYS returns is shown once, with a Copy button.
- * `loadFailed`: the list could not be read (for example on the refresh after an invite). The page still renders this
+ * While it is on screen the page is not refreshed; the list shows what the actions returned, and Done refreshes.
+ * `loadFailed`: the list could not be read (for example on a refresh by another form). The page still renders this
  * component in the same place, so a link that is on screen stays on screen.
  */
 export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: { sellerId: string; users: SellerUserView[]; canInvite: boolean; loadFailed?: boolean }) {
@@ -79,7 +99,7 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
   const [fields, setFields] = useState<SellerUserFieldErrors>({});
   const [showRemoved, setShowRemoved] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
-  const { link: heldLink, setLink, focusedRef } = useLinkHolder();
+  const { link: heldLink, setLink, focusedRef, changes, setChanges } = useLinkHolder();
   // Only this seller's link (the holder lives on one seller's page; this is a second guard).
   const link = heldLink?.sellerId === sellerId ? heldLink : null;
   const linkInput = useRef<HTMLInputElement>(null);
@@ -89,7 +109,7 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
   const inFlight = useRef(false);
 
   // A new link takes the focus (and is selected), so a screen reader user hears it at once. Once per link: a section
-  // shown again by a refresh does not pull the focus back from wherever the admin is now.
+  // mounted again does not pull the focus back from wherever the admin is now.
   useEffect(() => {
     if (link && focusedRef.current !== link) {
       focusedRef.current = link;
@@ -97,8 +117,9 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
     }
   }, [link, focusedRef]);
 
-  const removed = users.filter((u) => u.state === 'REVOKED');
-  const shown = showRemoved ? users : users.filter((u) => u.state !== 'REVOKED');
+  const list = withChanges(users, changes);
+  const removed = list.filter((u) => u.state === 'REVOKED');
+  const shown = showRemoved ? list : list.filter((u) => u.state !== 'REVOKED');
 
   function run(work: () => Promise<SellerUserActionState>, onOk: (state: SellerUserActionState) => void, onFields?: (f: SellerUserFieldErrors) => void) {
     if (pending || inFlight.current) return;
@@ -120,7 +141,6 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
       }
       if (state.ok) {
         onOk(state);
-        router.refresh();
         return;
       }
       if (state.fields && onFields) onFields(state.fields);
@@ -128,8 +148,12 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
     });
   }
 
+  const showChange = (user: SellerUserView) => setChanges((all) => [...all, { base: users, user }]);
+
   function showLink(state: SellerUserActionState) {
-    if (!state.user || !state.link) return;
+    // No link to protect: refresh at once.
+    if (!state.user || !state.link) return router.refresh();
+    showChange(state.user);
     // The role comes from PYS's answer: a retried half-finished invite keeps the stored role.
     setLink({
       sellerId,
@@ -177,12 +201,24 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
   function revoke(user: SellerUserView) {
     run(
       () => revokeSellerUser(sellerId, user.id),
-      () => {
+      (state) => {
         setConfirming(null);
-        if (link?.userId === user.id) setLink(null);
+        showChange(state.user ?? { ...user, state: 'REVOKED' });
+        // With another user's link on screen, the refresh waits for Done.
+        if (!link || link.userId === user.id) {
+          setLink(null);
+          router.refresh();
+        }
         setResult({ tone: 'done', text: `${user.name ?? user.email ?? 'The user'} was removed.` });
       },
     );
+  }
+
+  /** Done: the link goes, and the page catches up with the server. */
+  function closeLink() {
+    setLink(null);
+    setCopied(null);
+    router.refresh();
   }
 
   async function copy() {
@@ -280,7 +316,7 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
             <Button type="button" size="sm" onClick={copy}>
               Copy
             </Button>
-            <Button type="button" variant="glass" size="sm" onClick={() => { setLink(null); setCopied(null); }}>
+            <Button type="button" variant="glass" size="sm" disabled={pending} onClick={closeLink}>
               Done
             </Button>
             {copied === 'done' && (

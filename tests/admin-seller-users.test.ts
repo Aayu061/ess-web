@@ -9,15 +9,19 @@ const adminRequest = vi.fn<(method: string, path: string, body?: unknown) => Pro
 vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
   adminRequest: (method: string, path: string, body?: unknown) => adminRequest(method, path, body),
+  getMe: () => getMe(),
 }));
+const getMe = vi.fn<() => Promise<unknown>>();
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 const revalidatePath = vi.fn();
 const updateTag = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: (p: string) => revalidatePath(p), updateTag: (t: string) => updateTag(t) }));
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
-vi.mock('next/navigation', () => ({ useRouter: () => router, unstable_rethrow: () => undefined }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, unstable_rethrow: () => undefined, usePathname: () => '/admin/sellers' }));
 
 import { PysError } from '@/lib/pys/client';
 import { AdminAuthError } from '@/lib/admin/pys-admin';
+import { AdminPanel } from '@/components/admin/admin-panel';
 import { canInviteSellerUser, sellerUserStateLabel, type SellerUserView } from '@/lib/admin/sellers';
 import { inviteSellerUser, reissueSellerAccess, revokeSellerUser } from '@/app/admin/actions/seller-users';
 import * as sellerUsersModule from '@/app/admin/(panel)/sellers/[id]/seller-users';
@@ -51,7 +55,8 @@ beforeEach(() => {
   adminRequest.mockReset();
   revalidatePath.mockClear();
   updateTag.mockClear();
-  router.refresh.mockClear();
+  router.refresh.mockReset();
+  getMe.mockReset();
   router.replace.mockClear();
 });
 afterEach(() => {
@@ -132,10 +137,11 @@ describe('invite', () => {
     expect(JSON.stringify(sessionStorage)).not.toContain('SECRET123');
     expect(document.cookie).not.toContain('SECRET123');
     expect(JSON.stringify([revalidatePath.mock.calls, updateTag.mock.calls, router.push.mock.calls, router.replace.mock.calls])).not.toContain('SECRET123');
-    expect(router.refresh).toHaveBeenCalled();
-    // Done clears it.
+    expect(router.refresh).not.toHaveBeenCalled();
+    // Done clears it, and only then the page is refreshed.
     fireEvent.click(within(region).getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('checks the form before asking PYS', async () => {
@@ -190,7 +196,7 @@ describe('reissue and revoke', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reissue access for Meera Shah/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, make a new link' }));
     await screen.findByRole('region', { name: 'One-time link' });
-    // The page re-renders after router.refresh(); this time the list could not be read.
+    // The page is refreshed (by another form on it); this time the list could not be read.
     view.rerender(createElement(SellerUsers, { sellerId: SELLER, users: [], canInvite: false, loadFailed: true }));
     expect((within(screen.getByRole('region', { name: 'One-time link' })).getByLabelText('One-time link') as HTMLInputElement).value).toBe(LINK);
     expect(screen.getByText("We couldn't load this seller's users. Reload the page to try again.")).toBeTruthy();
@@ -209,12 +215,14 @@ describe('reissue and revoke', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, remove access' }));
     await screen.findByText('Meera Shah was removed.');
     expect(adminRequest).toHaveBeenCalledWith('DELETE', `/sellers/${SELLER}/users/${U1}`, undefined);
+    // No link on screen: refreshed at once.
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('F-1: the one-time link stays on screen until Done', () => {
-  // The page re-renders the Seller users section after router.refresh(). On the first invite the list goes from
-  // "No users yet" to one row, and the section can be swapped out and mounted again (a new key here). The link holder
+  // Another form on the page can refresh it while a link is open: the list goes from "No users yet" to one row, and
+  // the section can be swapped out and mounted again (a new key here). The link holder
   // sits above it, outside the page's <Suspense>, as on the page (checked by the next test).
   const section = (key: string, users: SellerUserView[]) =>
     createElement(SellerUserLinkProvider, null, createElement(SellerUsers, { key, sellerId: SELLER, users, canInvite: true }));
@@ -227,7 +235,7 @@ describe('F-1: the one-time link stays on screen until Done', () => {
     type('Email', 'meera@acme.example');
     fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
     await screen.findByRole('region', { name: 'One-time link' });
-    expect(router.refresh).toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
 
     // The refresh answer: one row now, and the section is a new instance.
     view.rerender(section('one-row', [user({ state: 'INVITED' })]));
@@ -260,6 +268,118 @@ describe('F-1: the one-time link stays on screen until Done', () => {
     walk(tree, []);
     expect(above).toHaveLength(1);
     expect(above[0]).toContain(SellerUserLinkProvider);
+  });
+});
+
+describe('F-1: no refresh while a link is on screen', () => {
+  const ADMIN = { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Asha', email: 'asha@ess.example' };
+  const answer = (over: Partial<SellerUserView> = {}) => ({ user: user({ state: 'INVITED', ...over }), setPasswordLink: LINK, expiresAt: '2026-12-18T10:00:00Z' });
+  const U2 = '33333333-3333-4333-8333-333333333333';
+  const other = user({ id: U2, name: 'Ravi Rao', email: 'ravi@acme.example', role: 'MEMBER' });
+  const page = (users: SellerUserView[], key = 'a') =>
+    createElement(SellerUserLinkProvider, null, createElement(SellerUsers, { key, sellerId: SELLER, users, canInvite: true }));
+  const linkRegion = () => screen.queryByRole('region', { name: 'One-time link' });
+  const rows = () => within(screen.getByRole('list', { name: 'Users' })).getAllByRole('listitem');
+  // Done is off while the action is still finishing.
+  const linkReady = () => waitFor(() => expect((screen.getByRole('button', { name: 'Done' }) as HTMLButtonElement).disabled).toBe(false));
+  const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const invite = async () => {
+    type('Full name', 'Meera Shah');
+    type('Email', 'meera@acme.example');
+    fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
+    await linkReady();
+  };
+  const reissue = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Reissue access for Meera Shah/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, make a new link' }));
+    await linkReady();
+  };
+  const remove = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `Remove access for ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, remove access' }));
+    await screen.findByText(`${name} was removed.`);
+  };
+
+  /**
+   * The real admin layout around the page. A refresh renders the layout again and here PYS does not answer its
+   * getMe(), so the layout shows its "couldn't reach PYS" card instead of the page.
+   */
+  async function inAdminPanel(users: SellerUserView[]) {
+    getMe.mockResolvedValue(ADMIN);
+    const up = await AdminPanel({ children: page(users) });
+    getMe.mockRejectedValue(new PysError(503, 'PYS_UNREACHABLE', 'down'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const down = await AdminPanel({ children: page(users) });
+    const view = render(up);
+    router.refresh.mockImplementation(() => view.rerender(down));
+  }
+
+  it('invite inside the real AdminPanel: no refresh while the link is open, one on Done', async () => {
+    adminRequest.mockResolvedValue(answer());
+    await inAdminPanel([]);
+    await invite();
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('One-time link', { selector: 'input' }) as HTMLInputElement).value).toBe(LINK);
+    done();
+    expect(linkRegion()).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    // The harness is real: that refresh, with PYS down, replaced the whole page.
+    expect(screen.getByText(/We couldn.t reach PYS/)).toBeTruthy();
+  });
+
+  it('reissue inside the real AdminPanel: the same, and the row shows the new state at once', async () => {
+    adminRequest.mockResolvedValue(answer());
+    await inAdminPanel([user({ state: 'NOT_DELIVERED' })]);
+    await reissue();
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('Invited, waiting for first sign-in')).toBeTruthy();
+    done();
+    expect(linkRegion()).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('the invited user is listed before Done, also after a re-mount, and once when server data arrives', async () => {
+    adminRequest.mockResolvedValue(answer());
+    const users: SellerUserView[] = [];
+    const view = render(page(users));
+    await invite();
+    expect(screen.queryByText('No users yet.')).toBeNull();
+    expect(rows()).toHaveLength(1);
+    view.rerender(page(users, 'mounted-again'));
+    expect(rows()).toHaveLength(1);
+    // Fresh server data wins over what was added here.
+    view.rerender(page([user({ state: 'ACTIVE' })], 'mounted-again'));
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]).getByText('Active')).toBeTruthy();
+    expect(within(rows()[0]).queryByText('Invited, waiting for first sign-in')).toBeNull();
+    expect(linkRegion()).toBeTruthy();
+  });
+
+  it('removing another user with a link open: shown as removed, no refresh until Done', async () => {
+    adminRequest.mockResolvedValueOnce(answer()).mockResolvedValueOnce({ user: { ...other, state: 'REVOKED' } });
+    render(page([user({ state: 'NOT_DELIVERED' }), other]));
+    await reissue();
+    await remove('Ravi Rao');
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(linkRegion()).toBeTruthy();
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('Show removed users (1)'));
+    expect(rows()).toHaveLength(2);
+    expect(within(rows()[1]).getByText('Removed')).toBeTruthy();
+    done();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("removing the link's own user: the link goes and the page is refreshed once", async () => {
+    adminRequest.mockResolvedValueOnce(answer()).mockResolvedValueOnce({ user: user({ state: 'REVOKED' }) });
+    render(page([user({ state: 'NOT_DELIVERED' })]));
+    await reissue();
+    await remove('Meera Shah');
+    expect(linkRegion()).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('No users yet.')).toBeTruthy();
+    expect(screen.getByLabelText('Show removed users (1)')).toBeTruthy();
   });
 });
 
