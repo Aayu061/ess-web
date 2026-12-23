@@ -14,7 +14,9 @@ export interface StatusTab {
  * opened, reloaded or shared, and works before the page script loads. The current one is marked
  * with aria-current="page".
  */
-export function StatusTabs({ tabs, current, label }: { tabs: readonly StatusTab[]; current: string; label: string }) {
+export function StatusTabs({ tabs, current, label, fullLoad = false }: { tabs: readonly StatusTab[]; current: string; label: string; fullLoad?: boolean }) {
+  // fullLoad: a full page load instead of a client navigation (the seller's enquiries, see seller/fresh-document).
+  const Anchor = fullLoad ? 'a' : Link;
   return (
     <nav aria-label={label}>
       <ul className="flex flex-wrap gap-2">
@@ -22,7 +24,7 @@ export function StatusTabs({ tabs, current, label }: { tabs: readonly StatusTab[
           const active = tab.key === current;
           return (
             <li key={tab.key}>
-              <Link
+              <Anchor
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
@@ -31,7 +33,7 @@ export function StatusTabs({ tabs, current, label }: { tabs: readonly StatusTab[
                 )}
               >
                 {tab.count === undefined ? tab.label : `${tab.label} (${tab.count})`}
-              </Link>
+              </Anchor>
             </li>
           );
         })}

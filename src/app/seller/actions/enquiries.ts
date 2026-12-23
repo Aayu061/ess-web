@@ -4,7 +4,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { ENQUIRY_MESSAGES, NOTE_MAX } from '@/lib/admin/enquiries';
 import { PRICE_MESSAGES, parseRupees, priceError } from '@/lib/admin/money';
 import { PysError } from '@/lib/pys/client';
-import { SELLER_CLOSE_REASONS, SELLER_ENQUIRY_TEXT, SELLER_NOTE_BLOCKED } from '@/lib/seller/enquiries';
+import { SELLER_CLOSE_REASONS, SELLER_ENQUIRY_TEXT, hasLinkOrPaymentId } from '@/lib/seller/enquiries';
 import { SELLER_LISTING_TEXT } from '@/lib/seller/listings';
 import { NOT_AVAILABLE, enquiryConflictText } from '@/lib/seller/messages';
 import {
@@ -95,7 +95,7 @@ export async function sendSellerPrice(
   const fields: NonNullable<SellerEnquiryState['fields']> = {};
   if (total === null) fields.total = priceError(typeof typed === 'string' ? typed : '') ?? PRICE_MESSAGES.invalid;
   if (note.length > NOTE_MAX) fields.note = SELLER_ENQUIRY_TEXT.noteTooLong;
-  else if (SELLER_NOTE_BLOCKED.test(note)) fields.note = SELLER_ENQUIRY_TEXT.noteBlocked;
+  else if (hasLinkOrPaymentId(note)) fields.note = SELLER_ENQUIRY_TEXT.noteBlocked;
   if (fields.total || fields.note) return { fields };
 
   try {

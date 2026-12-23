@@ -6,6 +6,7 @@ import { MessageCircle, Phone } from 'lucide-react';
 import { closeSellerEnquiry, sendSellerPrice, type SellerEnquiryState } from '@/app/seller/actions/enquiries';
 import { Alert } from '@/components/admin/alert';
 import { PendingButton } from '@/components/admin/pending-button';
+import { useCustomerDetails } from '@/components/seller/fresh-document';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { ENQUIRY_MESSAGES, NOTE_MAX, closeReasonLabel, telHref, whatsappHref } from '@/lib/admin/enquiries';
@@ -13,7 +14,7 @@ import { priceError } from '@/lib/admin/money';
 import { formatReceived } from '@/lib/admin/requests';
 import { formatInr } from '@/lib/format';
 import { normalizeIndianMobile } from '@/lib/request-schema';
-import { SELLER_CLOSE_REASONS, SELLER_ENQUIRY_TEXT, SELLER_NOTE_BLOCKED, type SellerEnquiryLine } from '@/lib/seller/enquiries';
+import { ENQUIRIES_HEADING_ID, SELLER_CLOSE_REASONS, SELLER_ENQUIRY_TEXT, hasLinkOrPaymentId, type SellerEnquiryLine } from '@/lib/seller/enquiries';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
 
 /**
@@ -22,7 +23,8 @@ import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
  */
 
 interface Notice {
-  tone: 'done' | 'problem';
+  /** reload: the words follow the loading (see SellerEnquiryList). */
+  tone: 'done' | 'problem' | 'reload';
   text: string;
 }
 /** What the list does for its cards: say what happened (the card may leave the tab), and load the list again. */
@@ -32,6 +34,7 @@ interface ListActions {
 }
 type Problem = { text: string; reload?: boolean } | null;
 
+const RELOADING = 'Loading the latest list.';
 const RELOADED = 'The list was reloaded.';
 
 /**
@@ -43,10 +46,11 @@ function useOutcome({ onNotice }: ListActions, setProblem: (p: Problem) => void)
   return (state: SellerEnquiryState, done: string) => {
     if (state.authError) {
       setProblem({ text: state.error ?? ENQUIRY_MESSAGES.signIn });
-      router.replace(`${SELLER_LOGIN_PATH}?expired=1`);
+      // A full page load, not router.replace: the customer details must not stay in this document.
+      window.location.replace(`${SELLER_LOGIN_PATH}?expired=1`);
     } else if (state.passwordStep) {
       setProblem({ text: state.error ?? ENQUIRY_MESSAGES.signIn });
-      router.replace(SELLER_PASSWORD_STEP);
+      window.location.replace(SELLER_PASSWORD_STEP);
     } else if (state.ok) {
       setProblem(null);
       onNotice({ tone: 'done', text: state.unchanged ? ENQUIRY_MESSAGES.priceUnchanged : done });
@@ -125,7 +129,7 @@ function PriceForm({
     const note = String(fd.get('note') ?? '').trim();
     const errors = {
       total: priceError(total) ?? undefined,
-      note: note.length > NOTE_MAX ? SELLER_ENQUIRY_TEXT.noteTooLong : SELLER_NOTE_BLOCKED.test(note) ? SELLER_ENQUIRY_TEXT.noteBlocked : undefined,
+      note: note.length > NOTE_MAX ? SELLER_ENQUIRY_TEXT.noteTooLong : hasLinkOrPaymentId(note) ? SELLER_ENQUIRY_TEXT.noteBlocked : undefined,
     };
     setChecked(errors);
     setProblem(null);
@@ -297,6 +301,17 @@ function CloseButtons({ lineId, actions }: { lineId: string; actions: ListAction
     });
   }
 
+  // An error goes once its field is right.
+  function changeReason(value: string) {
+    setReason(value);
+    // The note's error depends on the reason: another reason may not need one.
+    setErrors((e) => ({ reason: value ? undefined : e.reason, note: value === 'OTHER' && !note.trim() ? e.note : undefined }));
+  }
+  function changeNote(value: string) {
+    setNote(value);
+    if (value.trim().length <= NOTE_MAX && (reason !== 'OTHER' || value.trim())) setErrors((e) => ({ ...e, note: undefined }));
+  }
+
   const refusal = problem && (
     <ProblemLine
       problem={problem}
@@ -327,7 +342,7 @@ function CloseButtons({ lineId, actions }: { lineId: string; actions: ListAction
             <p className="text-sm text-muted">The customer&apos;s details are removed from your account.</p>
             <Field label="Why was it not taken?" error={errors.reason} required>
               {({ id, describedBy, invalid }) => (
-                <Select id={id} ref={reasonRef} value={reason} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setReason(e.target.value)}>
+                <Select id={id} ref={reasonRef} value={reason} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => changeReason(e.target.value)}>
                   <option value="">Choose a reason</option>
                   {SELLER_CLOSE_REASONS.map((r) => (
                     <option key={r.value} value={r.value}>
@@ -339,7 +354,7 @@ function CloseButtons({ lineId, actions }: { lineId: string; actions: ListAction
             </Field>
             <Field label={reason === 'OTHER' ? 'Note for ESS' : 'Note for ESS (optional)'} error={errors.note} required={reason === 'OTHER'}>
               {({ id, describedBy, invalid }) => (
-                <Textarea id={id} ref={noteRef} rows={2} maxLength={NOTE_MAX} value={note} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setNote(e.target.value)} />
+                <Textarea id={id} ref={noteRef} rows={2} maxLength={NOTE_MAX} value={note} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => changeNote(e.target.value)} />
               )}
             </Field>
           </>
@@ -486,24 +501,26 @@ export function SellerEnquiryList({ lines, emptyText }: { lines: readonly Seller
   const router = useRouter();
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  // Stays true until the refreshed list is on the screen.
+  const [reloading, startReload] = useTransition();
+  useCustomerDetails();
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
   }, [notice]);
   const actions: ListActions = {
     onNotice: setNotice,
     onReload: () => {
-      setNotice({ tone: 'done', text: RELOADED });
-      router.refresh();
+      setNotice({ tone: 'reload', text: '' });
+      startReload(() => router.refresh());
     },
   };
   return (
-    <div ref={listRef} tabIndex={-1} className="flex min-w-0 flex-col gap-4 outline-none">
+    <div className="flex min-w-0 flex-col gap-4">
       {notice && (
         <div className="flex flex-wrap items-center gap-3">
-          {notice.tone === 'done' ? (
+          {notice.tone !== 'problem' ? (
             <p ref={noticeRef} tabIndex={-1} role="status" className="rounded-2xl bg-cool/10 px-4 py-3 font-semibold text-ink">
-              {notice.text}
+              {notice.tone === 'reload' ? (reloading ? RELOADING : RELOADED) : notice.text}
             </p>
           ) : (
             <Alert ref={noticeRef} tabIndex={-1}>
@@ -515,7 +532,7 @@ export function SellerEnquiryList({ lines, emptyText }: { lines: readonly Seller
             size="sm"
             onClick={() => {
               setNotice(null);
-              listRef.current?.focus();
+              document.getElementById(ENQUIRIES_HEADING_ID)?.focus();
             }}
           >
             Dismiss

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
 import { linkStyles } from '@/components/seller/listings-view';
@@ -81,9 +80,10 @@ export default async function SellerHomePage() {
       <p className="text-ink">Add listings, change your products, and keep your stock up to date.</p>
       {waiting && (
         <p>
-          <Link href={SELLER_ENQUIRIES_PATH} className={linkStyles}>
+          {/* A full page load, as every way into the enquiries (components/seller/fresh-document). */}
+          <a href={SELLER_ENQUIRIES_PATH} className={linkStyles}>
             {waiting}
-          </Link>
+          </a>
         </p>
       )}
       <div>

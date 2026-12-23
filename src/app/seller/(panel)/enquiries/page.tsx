@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { StatusTabs } from '@/components/admin/status-tabs';
 import { SellerEnquiryList } from '@/components/seller/enquiry-card';
 import { Pager, SellerMessage, loadSellerPage } from '@/components/seller/listings-view';
-import { SELLER_ENQUIRY_TABS, sellerEnquiriesHref, type SellerEnquiryPage } from '@/lib/seller/enquiries';
+import { ENQUIRIES_HEADING_ID, SELLER_ENQUIRY_TABS, sellerEnquiriesHref, type SellerEnquiryPage } from '@/lib/seller/enquiries';
 import { SELLER_NOT_ACTIVE, SELLER_SUSPENDED_DETAILS } from '@/lib/seller/messages';
 import { SellerForbiddenError, sellerRequest } from '@/lib/seller/pys-seller';
 
@@ -40,15 +40,17 @@ export default async function SellerEnquiriesPage({ searchParams }: { searchPara
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-ink">Your enquiries</h1>
-      <StatusTabs label="Enquiry status" current={tab.key} tabs={SELLER_ENQUIRY_TABS.map((t) => ({ key: t.key, label: t.label, href: sellerEnquiriesHref(t.key) }))} />
+      <h1 id={ENQUIRIES_HEADING_ID} tabIndex={-1} className="self-start text-2xl font-bold text-ink">
+        Your enquiries
+      </h1>
+      <StatusTabs fullLoad label="Enquiry status" current={tab.key} tabs={SELLER_ENQUIRY_TABS.map((t) => ({ key: t.key, label: t.label, href: sellerEnquiriesHref(t.key) }))} />
       {/* A new tab or page starts with no message from the last one. */}
       <SellerEnquiryList
         key={`${tab.key}-${page}`}
         lines={data.enquiries}
         emptyText={page > 1 ? 'There are no enquiries on this page.' : tab.empty}
       />
-      <Pager label="Enquiry pages" page={page - 1} hasMore={data.hasMore === true} href={(n) => sellerEnquiriesHref(tab.key, n + 1)} />
+      <Pager fullLoad label="Enquiry pages" page={page - 1} hasMore={data.hasMore === true} href={(n) => sellerEnquiriesHref(tab.key, n + 1)} />
     </>
   );
 }

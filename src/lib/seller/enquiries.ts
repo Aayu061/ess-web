@@ -60,6 +60,8 @@ export const SELLER_ENQUIRY_TABS: ReadonlyArray<{ key: SellerEnquiryTabKey; labe
 ];
 
 export const SELLER_ENQUIRIES_PATH = '/seller/enquiries';
+/** The page heading: the focus goes there when a message above the list is dismissed. */
+export const ENQUIRIES_HEADING_ID = 'enquiries-heading';
 /** A tab of the list, on PYS's page number (1 = first). Never holds customer details. */
 export const sellerEnquiriesHref = (tab: SellerEnquiryTabKey, page = 1): string =>
   `${SELLER_ENQUIRIES_PATH}?tab=${tab}${page > 1 ? `&page=${page}` : ''}`;
@@ -71,7 +73,9 @@ export const SELLER_CLOSE_REASONS: ReadonlyArray<{ value: EnquiryCloseReason; la
 ];
 
 /** PYS refuses these in a price note, which goes to the customer in an email sent in ESS's name. */
-export const SELLER_NOTE_BLOCKED = /(https?:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io)\b)/i;
+const LINK_OR_PAYMENT_ID = /(:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io|ly|gl|gle|shop|store|xyz|app|site|online|info|biz|page|cc)\b)/i;
+/** The same test as PYS: full-width and invisible characters must not hide one. Only this copy is tested, the note is sent as typed. */
+export const hasLinkOrPaymentId = (note: string): boolean => LINK_OR_PAYMENT_ID.test(note.normalize('NFKC').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, ''));
 
 export const SELLER_ENQUIRY_TEXT = {
   changed: ENQUIRY_CHANGED,

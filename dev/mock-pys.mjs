@@ -1889,7 +1889,16 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
 // Like PYS routes/ess/seller.ts + enquiriesService in seller scope: only this seller's handed-over lines (anything else
 // is 404), a seller that is not ACTIVE gets no customer data and changes nothing, only the counts stay readable.
 const SELLER_TABS = { waiting: ['QUOTE_PENDING'], sent: ['QUOTED'], closed: ['FULFILLED', 'CANCELLED'] };
-const SELLER_NOTE_BLOCKED = /(https?:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io)\b)/i;
+const LINK_OR_PAYMENT_ID = /(:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io|ly|gl|gle|shop|store|xyz|app|site|online|info|biz|page|cc)\b)/i;
+// As PYS: full-width and invisible characters must not hide one. Only this copy is tested, the note is stored as typed.
+const hasLinkOrPaymentId = (note) => LINK_OR_PAYMENT_ID.test(note.normalize('NFKC').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, ''));
+// As PYS closeEnquiry: a seller's close note goes under an earlier one, never over it; 500 characters in all.
+function addSellerNote(old, note) {
+  if (!old) return note;
+  const head = `${old}\nSeller: `;
+  const room = 500 - [...head].length;
+  return room > 0 ? head + [...note].slice(0, room).join('') : old;
+}
 
 const handedOver = (sellerId, statuses) => allEnquiryLines().filter(({ line }) => lineSellerId(line) === sellerId && line.sellerNotifiedAt && statuses.includes(line.status));
 
@@ -1938,7 +1947,7 @@ function sellerEnquiryIssues(action, body) {
   if (action === 'quote') {
     if (typeof body.total !== 'number' || !(body.total > 0) || body.total > 10_000_000) add('total', 'Enter the price');
     if (!isPriceTime(body.expectedQuotedAt)) add('expectedQuotedAt', 'Invalid ISO datetime');
-    if (note && SELLER_NOTE_BLOCKED.test(note)) add('note', 'Links, email addresses and payment IDs are not allowed in this note.');
+    if (note && hasLinkOrPaymentId(note)) add('note', 'Links, email addresses and payment IDs are not allowed in this note.');
   } else {
     if (!['SOLD', 'NOT_TAKEN'].includes(body.result)) add('result', 'Invalid option: expected one of "SOLD"|"NOT_TAKEN"');
     if (body.result === 'SOLD' && body.reason !== undefined) add('reason', 'A reason is only for "not taken"');
@@ -1992,7 +2001,7 @@ function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
   if (action === 'close') {
     line.status = body.result === 'SOLD' ? 'FULFILLED' : 'CANCELLED';
     line.closeReason = body.result === 'NOT_TAKEN' ? body.reason : null;
-    if (note !== null) line.closeNote = note;
+    if (note !== null) line.closeNote = addSellerNote(line.closeNote, note);
     line.due = due(null, null, null, null);
     return { data: { lineId: line.id, status: line.status } };
   }

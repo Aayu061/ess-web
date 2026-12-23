@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { Suspense, use, useState, type ReactElement } from 'react';
 
 // ---- Fakes: the two seller actions, the seller PYS client (real error classes), the router, redirect() ----
 
@@ -22,6 +22,16 @@ vi.mock('@/lib/seller/pys-seller', async (importOriginal) => ({
   },
 }));
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
+// next/link renders a plain <a> here too: the mark tells a client navigation from a full page load.
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a data-soft="" href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+// The page is left with window.location, never the router, so the fake keeps what was asked for.
+const page = { replace: vi.fn(), reload: vi.fn() };
 class Redirected extends Error {}
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
@@ -41,6 +51,8 @@ import { SellerEnquiryList } from '@/components/seller/enquiry-card';
 import SellerEnquiriesPage from '@/app/seller/(panel)/enquiries/page';
 import SellerHomePage from '@/app/seller/(panel)/page';
 import SellerPanelLayout from '@/app/seller/(panel)/layout';
+import { StatusTabs } from '@/components/admin/status-tabs';
+import { Pager } from '@/components/seller/listings-view';
 
 const SUSPENDED = 'Your seller account is suspended. Customer details are not available.';
 const AT = '2026-12-23T09:15:30.123456+00:00';
@@ -94,9 +106,15 @@ beforeEach(() => {
   closeSellerEnquiry.mockReset();
   closeSellerEnquiry.mockImplementation(async () => ({ ok: true }));
   router.replace.mockClear();
-  router.refresh.mockClear();
+  router.refresh.mockReset();
+  page.replace.mockClear();
+  page.reload.mockClear();
+  vi.stubGlobal('location', page);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('the enquiries page', () => {
   it('has the three tabs as links, the current one marked, and asks PYS for that tab', async () => {
@@ -241,7 +259,6 @@ describe('sending a price', () => {
     expect(screen.getByText(/Price sent\. The customer gets an email/)).toBeTruthy();
     click('Dismiss');
     expect(screen.queryByText(/Price sent\. The customer gets an email/)).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('changes a price with the price time exactly as loaded', async () => {
@@ -313,6 +330,51 @@ describe('sending a price', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText('The list was reloaded.')));
   });
 
+  it('says the list is loading until the new data is there, then that it was reloaded', async () => {
+    sendSellerPrice.mockImplementation(async () => ({ conflict: true, error: 'This enquiry changed, reload it.' }));
+    let arrive!: () => void;
+    const data = new Promise<void>((r) => (arrive = r));
+    function Data({ wait }: { wait: boolean }) {
+      if (wait) use(data);
+      return null;
+    }
+    function Screen() {
+      // router.refresh() here does what the real one does: it suspends inside the caller's transition until data arrives.
+      const [wait, setWait] = useState(false);
+      router.refresh.mockImplementation(() => setWait(true));
+      return (
+        <Suspense>
+          <Data wait={wait} />
+          <SellerEnquiryList lines={[line()]} emptyText="" />
+        </Suspense>
+      );
+    }
+    render(<Screen />);
+    fireEvent.change(priceBox(), { target: { value: '40500' } });
+    send();
+    await screen.findByRole('alert');
+    await act(async () => {
+      click('Reload');
+    });
+    const notice = screen.getByRole('status');
+    expect(notice.textContent).toBe('Loading the latest list.');
+    expect(screen.queryByText('The list was reloaded.')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    await act(async () => arrive());
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('The list was reloaded.'));
+  });
+
+  it('Dismiss removes the message and puts the focus on the page heading', async () => {
+    pys({ lines: [line()] });
+    await showPage();
+    fireEvent.change(priceBox(), { target: { value: '40500' } });
+    send();
+    await screen.findByRole('status');
+    click('Dismiss');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Your enquiries' }));
+  });
+
   it('closes the change form when a newer price arrives', () => {
     const { rerender } = list([quoted()]);
     click('Change price');
@@ -323,12 +385,34 @@ describe('sending a price', () => {
   it.each([
     [{ authError: true }, '/seller/login?expired=1'],
     [{ passwordStep: true }, '/seller/welcome?step=password'],
-  ])('%o goes to %s', async (state, url) => {
+  ])('%o goes to %s with a full page load', async (state, url) => {
     sendSellerPrice.mockImplementation(async () => state);
     list([line()]);
     fireEvent.change(priceBox(), { target: { value: '40500' } });
     send();
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(url));
+    await waitFor(() => expect(page.replace).toHaveBeenCalledWith(url));
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each(['bit.ly/abc', 'goo.gl/x', 'forms.gle/x', 'coolco.shop/pay', 'shop.xyz', 'hxxp://a.app', 'name\uFF20okbank', 'mysite\uFF0Ecom', 'mysite.c\u200Bom', 'mysite\u00AD.in'])(
+    'refuses the note %j before sending',
+    (note) => {
+      list([line()]);
+      fireEvent.change(priceBox(), { target: { value: '40500' } });
+      fireEvent.change(noteBox(), { target: { value: note } });
+      send();
+      expect(screen.getByText('Links, email addresses and payment IDs are not allowed in this note.')).toBeTruthy();
+      expect(sendSellerPrice).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['1\u00BD ton', 'Rs.500/unit', 'sq.ft/unit', '9 a.m. to 6 p.m.', '\uFF22lue\u200B one'])('sends the note %j as typed', async (note) => {
+    list([line()]);
+    fireEvent.change(priceBox(), { target: { value: '40500' } });
+    fireEvent.change(noteBox(), { target: { value: note } });
+    send();
+    await waitFor(() => expect(sendSellerPrice).toHaveBeenCalledTimes(1));
+    expect(sendSellerPrice.mock.calls[0][3].get('note')).toBe(note);
   });
 
   it('reloads at once when the account is no longer active, so the details go', async () => {
@@ -406,6 +490,72 @@ describe('sold and not taken', () => {
     const alert = await screen.findByRole('alert');
     await waitFor(() => expect(document.activeElement).toBe(alert));
     expect((screen.getByLabelText(/Note for ESS/) as HTMLTextAreaElement).value).toBe('No stock');
+  });
+});
+
+describe('the not-taken form', () => {
+  const reason = () => screen.getByLabelText(/Why was it not taken/) as HTMLSelectElement;
+  const essNote = () => screen.getByLabelText(/Note for ESS/) as HTMLTextAreaElement;
+
+  it('takes the reason error away once a reason is chosen', () => {
+    list([line()]);
+    click('Not taken');
+    click('Yes, mark as not taken');
+    fireEvent.change(reason(), { target: { value: 'CUSTOMER_NOT_INTERESTED' } });
+    expect(screen.queryByText('Choose why it was not taken.')).toBeNull();
+    expect(reason().getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('takes the note error away once a note is written, or the reason no longer needs one', () => {
+    list([line()]);
+    click('Not taken');
+    fireEvent.change(reason(), { target: { value: 'OTHER' } });
+    click('Yes, mark as not taken');
+    fireEvent.change(essNote(), { target: { value: ' ' } });
+    expect(screen.getByText('Write a short note for ESS')).toBeTruthy();
+    fireEvent.change(essNote(), { target: { value: 'No stock' } });
+    expect(screen.queryByText('Write a short note for ESS')).toBeNull();
+    fireEvent.change(essNote(), { target: { value: '' } });
+    click('Yes, mark as not taken');
+    fireEvent.change(reason(), { target: { value: 'CUSTOMER_NOT_INTERESTED' } });
+    expect(screen.queryByText('Write a short note for ESS')).toBeNull();
+  });
+});
+
+describe('the ways into and out of the enquiries page are full page loads', () => {
+  const soft = () => [...document.querySelectorAll('a[data-soft]')].map((a) => a.textContent);
+
+  it('the seller menu', () => {
+    render(
+      <SellerPanelLayout>
+        <p />
+      </SellerPanelLayout>,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(3);
+    expect(soft()).toEqual([]);
+  });
+
+  it("Home's enquiry line", async () => {
+    pys({ overview: { enquiries: { waiting: 1, overdue: 0, escalated: 0 } } });
+    await showHome();
+    expect(soft()).not.toContain('1 enquiry is waiting for your price');
+  });
+
+  it('the tabs and the pages', async () => {
+    pys({ lines: [line()], page: 2, hasMore: true });
+    await showPage({ page: '2' });
+    expect(screen.getAllByRole('link', { name: /Previous|Next|Waiting|Price sent|Closed/ })).toHaveLength(5);
+    expect(soft()).toEqual([]);
+  });
+
+  it('other screens using the same tabs and pager still navigate in the client', () => {
+    render(
+      <>
+        <StatusTabs label="x" current="a" tabs={[{ key: 'a', label: 'A', href: '/a' }]} />
+        <Pager label="y" page={1} hasMore href={(n) => `/p/${n}`} />
+      </>,
+    );
+    expect(soft()).toEqual(['A', 'Previous', 'Next']);
   });
 });
 
