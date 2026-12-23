@@ -52,6 +52,15 @@ describe('sendPrice', () => {
     expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-1-1/quote', { total: 40500, note: null });
   });
 
+  it('S14 R2.3: sends the price time the row was loaded with, and leaves the key out when not given', async () => {
+    await sendPrice('line-1-1', {}, form({ total: '40500' }), null);
+    expect(adminRequest).toHaveBeenLastCalledWith('POST', '/enquiries/line-1-1/quote', { total: 40500, note: null, expectedQuotedAt: null });
+    await sendPrice('line-1-1', {}, form({ total: '40500' }), '2026-12-23T09:15:30.123456+00:00');
+    expect(adminRequest).toHaveBeenLastCalledWith('POST', '/enquiries/line-1-1/quote', { total: 40500, note: null, expectedQuotedAt: '2026-12-23T09:15:30.123456+00:00' });
+    await sendPrice('line-1-1', {}, form({ total: '40500' }), undefined);
+    expect(adminRequest.mock.lastCall![2]).toStrictEqual({ total: 40500, note: null });
+  });
+
   it.each([['abc'], [''], ['0'], ['-5'], ['2,00,00,000']])('refuses the price %s without asking PYS', async (total) => {
     const r = await sendPrice('line-1-1', {}, form({ total }));
     expect(r.fields?.total).toMatch(/^(Enter the price per AC, e\.g\. 40,500\.|The price can be at most ₹1,00,00,000 per AC\.)$/);

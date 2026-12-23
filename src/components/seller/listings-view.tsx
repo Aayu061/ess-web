@@ -156,22 +156,23 @@ export function SellerProductsTable({ products }: { products: readonly ProductSu
 }
 
 /** Moves between the pages of a list; nothing when there is only one. `back` and `next` are the link words. */
-export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'Next' }: { label: string; page: number; hasMore: boolean; href: (page: number) => string; back?: string; next?: string }) {
+export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'Next', fullLoad = false }: { label: string; page: number; hasMore: boolean; href: (page: number) => string; back?: string; next?: string; fullLoad?: boolean }) {
+  const Anchor = fullLoad ? 'a' : Link;
   if (page === 0 && !hasMore) return null;
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 text-ink">
       {page > 0 ? (
-        <Link href={href(page - 1)} className={linkStyles}>
+        <Anchor href={href(page - 1)} className={linkStyles}>
           {back}
-        </Link>
+        </Anchor>
       ) : (
         <span />
       )}
       <span className="text-sm text-muted">Page {page + 1}</span>
       {hasMore ? (
-        <Link href={href(page + 1)} className={linkStyles}>
+        <Anchor href={href(page + 1)} className={linkStyles}>
           {next}
-        </Link>
+        </Anchor>
       ) : (
         <span />
       )}

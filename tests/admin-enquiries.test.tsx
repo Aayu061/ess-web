@@ -834,3 +834,59 @@ describe('lines from an older PYS (before the marketplace fields)', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 });
+
+describe('S14 R2.3: the staff row with a seller who has their own login', () => {
+  const sent = (via: 'AUTO' | 'STAFF', extra: Partial<AdminEnquiryLine> = {}) =>
+    outside({ sellerNotifiedAt: '2026-11-20T10:00:00Z', sellerNotifiedVia: via, ...extra });
+
+  it('says "Shown in the seller\'s account since" for AUTO, and keeps the old words otherwise', () => {
+    render(<EnquiryRow line={sent('AUTO')} />);
+    expect(screen.getByText(/^Shown in the seller's account since 20 Nov 2026/)).toBeTruthy();
+    expect(screen.queryByText(/Details sent to the seller on/)).toBeNull();
+    cleanup();
+    render(<EnquiryRow line={sent('STAFF')} />);
+    expect(screen.getByText(/^Details sent to the seller on 20 Nov 2026/)).toBeTruthy();
+    cleanup();
+    // an older PYS answer has no sellerNotifiedVia at all
+    render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-20T10:00:00Z' })} />);
+    expect(screen.getByText(/^Details sent to the seller on 20 Nov 2026/)).toBeTruthy();
+  });
+
+  it('says "Price from the seller" for quotedVia SELLER only', () => {
+    render(<EnquiryRow line={quoted({ quotedVia: 'SELLER' })} />);
+    expect(screen.getByText('Price from the seller')).toBeTruthy();
+    cleanup();
+    render(<EnquiryRow line={quoted({ quotedVia: 'STAFF' })} />);
+    expect(screen.queryByText('Price from the seller')).toBeNull();
+  });
+
+  const submit = async (row: AdminEnquiryLine, button: string) => {
+    render(<EnquiryRow line={row} />);
+    if (button === 'Send updated price') fireEvent.click(screen.getByRole('button', { name: 'Change price' }));
+    else fireEvent.change(priceBox(), { target: { value: '40500' } });
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(sendPrice).toHaveBeenCalled());
+    return (sendPrice.mock.calls[0] as unknown[])[3];
+  };
+
+  it('sends null as the price time of an unpriced row', async () => {
+    expect(await submit(line({ sellerNotifiedVia: null }), 'Send price')).toBeNull();
+  });
+  it('sends the price time of the priced row it shows', async () => {
+    expect(await submit(quoted({ sellerNotifiedVia: null }), 'Send updated price')).toBe('2026-11-20T10:00:00Z');
+  });
+  it('leaves the price time out for an older PYS (no sellerNotifiedVia in its answer)', async () => {
+    expect(await submit(line(), 'Send price')).toBeUndefined();
+    sendPrice.mockClear();
+    cleanup();
+    expect(await submit(quoted(), 'Send updated price')).toBeUndefined();
+  });
+
+  it('closes the change form when a newer price arrives, so an old form cannot replace it', () => {
+    const { rerender } = render(<EnquiryRow line={quoted({ sellerNotifiedVia: null })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change price' }));
+    rerender(<EnquiryRow line={quoted({ sellerNotifiedVia: null, quotedVia: 'SELLER', quote: { total: 30000, note: null, at: '2026-11-21T10:00:00Z' } })} />);
+    expect(screen.queryByLabelText(/Price per AC/)).toBeNull();
+    expect(screen.getByText('Price sent ₹30,000')).toBeTruthy();
+  });
+});

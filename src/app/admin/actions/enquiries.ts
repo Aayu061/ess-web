@@ -72,8 +72,12 @@ async function callPys(path: string, body: unknown, method: 'GET' | 'POST' = 'PO
   return answer?.emailed === false ? { ok: true, unchanged: true } : { ok: true };
 }
 
-/** "Send price": `total` (as typed) and `note` (shown to the customer) from the row's form. */
-export async function sendPrice(lineId: string, _prev: EnquiryActionState, formData: FormData): Promise<EnquiryActionState> {
+/**
+ * "Send price": `total` (as typed) and `note` (shown to the customer) from the row's form. `expectedQuotedAt` is the
+ * price time of the row as loaded (null: no price yet), so an old page cannot replace a newer price (409); undefined
+ * (an older PYS) leaves it out.
+ */
+export async function sendPrice(lineId: string, _prev: EnquiryActionState, formData: FormData, expectedQuotedAt?: string | null): Promise<EnquiryActionState> {
   const path = linePath(lineId);
   if (!path) return { error: ENQUIRY_MESSAGES.gone };
 
@@ -87,7 +91,8 @@ export async function sendPrice(lineId: string, _prev: EnquiryActionState, formD
   if (note.length > NOTE_MAX) fields.note = ENQUIRY_MESSAGES.noteTooLong;
   if (fields.total || fields.note) return { fields };
 
-  return callPys(`${path}/quote`, { total, note: note || null });
+  const seen = expectedQuotedAt === undefined ? {} : { expectedQuotedAt };
+  return callPys(`${path}/quote`, { total, note: note || null, ...seen });
 }
 
 /**

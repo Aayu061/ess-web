@@ -394,7 +394,7 @@ function mpIntake(n, hoursAgo, contact, address, message, lines) {
   it.items.forEach((line, i) => {
     const l = lines[i];
     line.id = l.id;
-    Object.assign(line, { sellerId: l.sellerId, legacy: Boolean(l.legacy), sellerNotifiedAt: l.sellerNotifiedAt ?? null, due: l.due ?? null, closeReason: l.closeReason ?? null, closeNote: l.closeNote ?? null, quotedVia: l.quotedVia ?? null });
+    Object.assign(line, { sellerId: l.sellerId, legacy: Boolean(l.legacy), sellerNotifiedAt: l.sellerNotifiedAt ?? null, notifiedVia: l.notifiedVia ?? null, due: l.due ?? null, closeReason: l.closeReason ?? null, closeNote: l.closeNote ?? null, quotedVia: l.quotedVia ?? null });
   });
   mpIntakes.push(it);
 }
@@ -419,7 +419,7 @@ mpIntake(45, 70, { name: 'Farah Khan', phone: '9004411223', email: 'farah.khan@e
   { id: 'mp-line-5', sellerId: FROSTY_ID, status: 'QUOTED', productId: P3, sellerNotifiedAt: '2026-12-08T15:00:00+05:30', quotedVia: 'STAFF', quote: { total: 36900, note: null, at: ago(55) }, due: due(null, null, null, 'ON_TIME') },
 ]);
 mpIntake(46, 30, { name: 'Vikram Joshi', phone: '9702200334', email: null }, { area: 'Ghatkopar', pincode: '400077' }, null, [
-  { id: 'mp-line-6', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, sellerNotifiedAt: '2026-12-12T16:00:00+05:30', closeNote: 'Seller said they will call back on Monday.', due: due(null, '2026-12-15T13:00:00+05:30', '2026-12-16T13:00:00+05:30', 'ON_TIME') },
+  { id: 'mp-line-6', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, sellerNotifiedAt: '2026-12-12T16:00:00+05:30', notifiedVia: 'AUTO', closeNote: 'Seller said they will call back on Monday.', due: due(null, '2026-12-15T13:00:00+05:30', '2026-12-16T13:00:00+05:30', 'ON_TIME') },
 ]);
 mpIntake(47, 120, { name: 'Meera Kapoor', phone: '9769012345', email: null }, { area: 'Mulund', city: 'Mumbai', pincode: '400080' }, null, [
   { id: 'mp-line-7', sellerId: COOLCO_ID, status: 'CANCELLED', productId: P2, sellerNotifiedAt: '2026-12-05T10:00:00+05:30', closeReason: 'CUSTOMER_NOT_INTERESTED', closeNote: 'Bought elsewhere.', due: due(null, null, null, null) },
@@ -431,6 +431,10 @@ mpIntake(48, 40, { name: 'Old PYS Customer', phone: '9811100999', email: null },
 mpIntake(49, 2, { name: 'Rohit Mixed', phone: '9820012345', email: null }, { area: 'Chembur', pincode: '400071' }, 'Two ACs, one from each seller.', [
   { id: 'mp-line-9a', sellerId: ESS_SELLER_ID, status: 'QUOTE_PENDING', productId: P2 },
   { id: 'mp-line-9b', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, due: due('2026-12-15T13:00:00+05:30', '2026-12-17T13:00:00+05:30', '2026-12-18T13:00:00+05:30', 'ON_TIME') },
+]);
+
+mpIntake(50, 3, { name: 'Lakshmi Venkataraman', phone: '9819911223', email: null }, { line: 'Flat 1204, Building No. 7, Shreeji-Krupa-Co-operative-Housing-Society-Limited, Off Lal Bahadur Shastri Marg, near the old octroi naka, Kurla West', pincode: '400070' }, null, [
+  { id: 'mp-line-10', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, quantity: 2, sellerNotifiedAt: '2026-12-13T09:00:00+05:30', notifiedVia: 'AUTO', due: due(null, '2026-12-18T13:00:00+05:30', '2026-12-19T13:00:00+05:30', 'ON_TIME') },
 ]);
 
 const allEnquiryLines = () => [...intakes, ...mpIntakes].filter((it) => it.status === 'APPROVED').flatMap((it) => it.items.filter((l) => l.type === 'PRODUCT').map((l) => ({ it, line: l })));
@@ -467,7 +471,8 @@ function enquiryView(it, line) {
     },
   };
   if (line.legacy) return out; // old PYS: no seller, due or flag keys at all
-  return { ...out, seller: sellerStub(lineSellerId(line)), due: lineDue(line) };
+  const sellerNotifiedVia = line.sellerNotifiedAt ? (line.notifiedVia ?? 'STAFF') : null;
+  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line) };
 }
 
 /** GET /enquiries: AC lines of approved requests, newest first; `sellerId` only narrows the list. */
@@ -499,6 +504,21 @@ function handoverText(it, ownLines, sellerName) {
   return out.join('\n');
 }
 
+/** expectedQuotedAt as PYS takes it: null, or an ISO time with its zone. */
+const isPriceTime = (at) => at === null || (typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})$/.test(at) && !Number.isNaN(Date.parse(at)));
+const samePriceTime = (expected, actual) => (expected === null || actual === null ? expected === actual : Date.parse(expected) === Date.parse(actual));
+
+/** Saves a price and remembers when (PYS queues one WEB_ENQUIRY_QUOTED event per saved price). */
+function savePrice(line, total, note, via) {
+  line.priceEvents = priceEvents(line);
+  line.status = 'QUOTED';
+  line.quote = { total, note, at: new Date().toISOString() };
+  line.quotedVia = via;
+  line.priceEvents.push(Date.now());
+}
+/** A seeded price counts as one saved price. */
+const priceEvents = (line) => line.priceEvents ?? (line.quote ? [Date.parse(line.quote.at)] : []);
+
 /**
  * GET /enquiries/:lineId/handover-text and POST /enquiries/:lineId/(quote|close|handover|note), like
  * essAdminService with enquiryLineParamSchema, enquiryQuoteSchema, enquiryCloseSchema, enquiryNoteSchema
@@ -522,7 +542,7 @@ function enquiryWrite(path, method, rawBody) {
   const details = [];
   const isObj = body && typeof body === 'object' && !Array.isArray(body);
   if (!isObj) details.push({ field: '', message: 'Invalid input: expected object', code: 'invalid_type' });
-  const allowed = { quote: ['total', 'note'], close: ['result', 'reason', 'note'], handover: [], note: ['note'], 'handover-text': [] }[action];
+  const allowed = { quote: ['total', 'note', 'expectedQuotedAt'], close: ['result', 'reason', 'note'], handover: [], note: ['note'], 'handover-text': [] }[action];
   const extra = isObj ? Object.keys(body).filter((k) => !allowed.includes(k)) : [];
   if (extra.length) details.push({ field: '', message: `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, code: 'unrecognized_keys' });
   const textField = (field, { required = false } = {}) => {
@@ -545,6 +565,7 @@ function enquiryWrite(path, method, rawBody) {
     else if (t > 10_000_000) details.push({ field: 'total', message: 'Too big: expected number to be <=10000000', code: 'too_big' });
     else if (!(t > 0)) details.push({ field: 'total', message: 'Enter the price', code: 'custom' });
     note = textField('note');
+    if (body.expectedQuotedAt !== undefined && !isPriceTime(body.expectedQuotedAt)) details.push({ field: 'expectedQuotedAt', message: 'Invalid ISO datetime', code: 'invalid_format' });
   }
   if (isObj && action === 'note') note = textField('note', { required: true });
   if (isObj && action === 'close') {
@@ -583,10 +604,12 @@ function enquiryWrite(path, method, rawBody) {
   if (action === 'quote') {
     if (outside && seller.status !== 'ACTIVE') return conflict('This seller is not active');
     if (outside && !line.sellerNotifiedAt) return conflict('Send the details to the seller first.');
-    line.status = 'QUOTED';
-    line.quote = { total: body.total, note, at: new Date().toISOString() };
-    line.quotedVia = 'STAFF';
-    return { data: { lineId: line.id, status: 'QUOTED', updated: false, emailed: false } };
+    const updated = line.status === 'QUOTED';
+    if (updated && line.quote.total === body.total && (line.quote.note ?? null) === note) return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: false } };
+    // Optional for staff (S14 R2.3): without it the price is saved whatever the page showed.
+    if (body.expectedQuotedAt !== undefined && !samePriceTime(body.expectedQuotedAt, line.quote?.at ?? null)) return conflict('This enquiry changed, reload it.');
+    savePrice(line, body.total, note, 'STAFF');
+    return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: true } };
   }
   if (outside && seller.status !== 'ACTIVE' && body.result === 'SOLD' && line.status !== 'QUOTED') return conflict('This seller is not active');
   line.status = body.result === 'SOLD' ? 'FULFILLED' : 'CANCELLED';
@@ -1862,6 +1885,135 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
   return save({ status: 'WITHDRAWN' });
 }
 
+// ---------------------------------------------------------------- seller enquiries (/ess/seller/*)  S14 R2.3
+// Like PYS routes/ess/seller.ts + enquiriesService in seller scope: only this seller's handed-over lines (anything else
+// is 404), a seller that is not ACTIVE gets no customer data and changes nothing, only the counts stay readable.
+const SELLER_TABS = { waiting: ['QUOTE_PENDING'], sent: ['QUOTED'], closed: ['FULFILLED', 'CANCELLED'] };
+const LINK_OR_PAYMENT_ID = /(:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io|ly|gl|gle|shop|store|xyz|app|site|online|info|biz|page|cc)\b)/i;
+// As PYS: full-width and invisible characters must not hide one. Only this copy is tested, the note is stored as typed.
+const hasLinkOrPaymentId = (note) => LINK_OR_PAYMENT_ID.test(note.normalize('NFKC').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, ''));
+// As PYS closeEnquiry: a seller's close note goes under an earlier one, never over it; 500 characters in all.
+function addSellerNote(old, note) {
+  if (!old) return note;
+  const head = `${old}\nSeller: `;
+  const room = 500 - [...head].length;
+  return room > 0 ? head + [...note].slice(0, room).join('') : old;
+}
+
+const handedOver = (sellerId, statuses) => allEnquiryLines().filter(({ line }) => lineSellerId(line) === sellerId && line.sellerNotifiedAt && statuses.includes(line.status));
+
+/** SellerEnquiryLine: its own whitelist, so no tracking code, email, staff note or staff field ever goes out. */
+function sellerEnquiryView(it, line) {
+  const gone = line.status === 'CANCELLED'; // not taken: the customer's details and both notes disappear
+  const due = lineDue(line);
+  return {
+    lineId: line.id,
+    intakeNumber: it.intakeNumber,
+    receivedAt: it.createdAt,
+    sentAt: line.sellerNotifiedAt,
+    productId: line.productId,
+    productName: line.name,
+    quantity: line.quantity,
+    notes: gone ? null : line.notes,
+    status: line.status,
+    listedPrice: line.price?.total ?? null,
+    quote: line.quote ? { total: line.quote.total, note: gone ? null : line.quote.note, at: line.quote.at, via: line.quotedVia ?? 'STAFF' } : null,
+    priceDueAt: line.status === 'QUOTE_PENDING' ? due.priceDueAt : null,
+    late: due.flag === 'OVERDUE' || due.flag === 'ESCALATE',
+    closeReason: line.closeReason ?? null,
+    customer: gone
+      ? null
+      : {
+          name: it.contact.name,
+          phone: it.contact.phone,
+          area: it.address.area ?? (it.kind === 'PRODUCT_ENQUIRY' ? it.address.line : null),
+          city: it.address.city,
+          pincode: it.address.pincode,
+          message: it.request.message,
+        },
+  };
+}
+
+/** sellerEnquiryQuoteSchema / sellerEnquiryCloseSchema (strict), as 422 details. */
+function sellerEnquiryIssues(action, body) {
+  const details = [];
+  const add = (field, message) => details.push({ field, message, code: 'custom' });
+  const allowed = action === 'quote' ? ['total', 'note', 'expectedQuotedAt'] : ['result', 'reason', 'note'];
+  const extra = Object.keys(body).filter((k) => !allowed.includes(k));
+  if (extra.length) add('', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`);
+  if (body.note != null && typeof body.note !== 'string') add('note', 'Invalid input: expected string');
+  const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null;
+  if (note && note.length > 500) add('note', 'Too big: expected string to have <=500 characters');
+  if (action === 'quote') {
+    if (typeof body.total !== 'number' || !(body.total > 0) || body.total > 10_000_000) add('total', 'Enter the price');
+    if (!isPriceTime(body.expectedQuotedAt)) add('expectedQuotedAt', 'Invalid ISO datetime');
+    if (note && hasLinkOrPaymentId(note)) add('note', 'Links, email addresses and payment IDs are not allowed in this note.');
+  } else {
+    if (!['SOLD', 'NOT_TAKEN'].includes(body.result)) add('result', 'Invalid option: expected one of "SOLD"|"NOT_TAKEN"');
+    if (body.result === 'SOLD' && body.reason !== undefined) add('reason', 'A reason is only for "not taken"');
+    if (body.result === 'NOT_TAKEN' && !['CUSTOMER_NOT_INTERESTED', 'OTHER'].includes(body.reason)) add('reason', 'Choose why it was not taken');
+    if (body.reason === 'OTHER' && !note) add('note', 'Write a short note for ESS');
+  }
+  return { details, note };
+}
+
+function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
+  const write = method === 'POST' ? /^\/enquiries\/([^/]+)\/(quote|close)$/.exec(path) : null;
+  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview'))) return null;
+  if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
+  const sellerId = actor.seller.id;
+
+  if (path === '/overview') {
+    const flags = handedOver(sellerId, SELLER_TABS.waiting).map(({ line }) => lineDue(line).flag);
+    return { data: { enquiries: { waiting: flags.length, overdue: flags.filter((f) => f === 'OVERDUE').length, escalated: flags.filter((f) => f === 'ESCALATE').length } } };
+  }
+  if (actor.seller.status !== 'ACTIVE') {
+    return { status: 403, code: 'FORBIDDEN', message: actor.seller.status === 'SUSPENDED' ? 'Your seller account is suspended. Customer details are not available.' : 'Your seller account is not active.' };
+  }
+  const invalid = (details) => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details });
+
+  if (!write) {
+    const tab = url.searchParams.get('tab') || 'waiting';
+    const page = Number(url.searchParams.get('page') || 1);
+    if (!Object.hasOwn(SELLER_TABS, tab)) return invalid([{ field: 'tab', message: 'Invalid option', code: 'invalid_value' }]);
+    if (!Number.isInteger(page) || page < 1 || page > 10_000) return invalid([{ field: 'page', message: 'Invalid page', code: 'custom' }]);
+    const order = tab === 'waiting' ? 1 : -1;
+    const rows = handedOver(sellerId, SELLER_TABS[tab]).sort((a, b) => order * (Date.parse(a.line.sellerNotifiedAt) - Date.parse(b.line.sellerNotifiedAt)) || a.line.id.localeCompare(b.line.id));
+    const from = (page - 1) * 20;
+    return { data: { enquiries: rows.slice(from, from + 20).map(({ it, line }) => sellerEnquiryView(it, line)), page, hasMore: rows.length > from + 20 } };
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody || '{}');
+  } catch {
+    return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  }
+  const [, lineId, action] = write;
+  const { details, note } = sellerEnquiryIssues(action, body && typeof body === 'object' ? body : {});
+  if (details.length) return invalid(details);
+  const hit = allEnquiryLines().find(({ line }) => line.id === decodeURIComponent(lineId));
+  if (!hit || lineSellerId(hit.line) !== sellerId || !hit.line.sellerNotifiedAt) return { status: 404, code: 'NOT_FOUND', message: 'Enquiry not found' };
+  const { line } = hit;
+  const conflict = (message, code = 'CONFLICT') => ({ status: 409, code, message });
+  if (!isOpen(line)) return conflict('This enquiry is not approved yet or is already closed.');
+
+  if (action === 'close') {
+    line.status = body.result === 'SOLD' ? 'FULFILLED' : 'CANCELLED';
+    line.closeReason = body.result === 'NOT_TAKEN' ? body.reason : null;
+    if (note !== null) line.closeNote = addSellerNote(line.closeNote, note);
+    line.due = due(null, null, null, null);
+    return { data: { lineId: line.id, status: line.status } };
+  }
+  const updated = line.status === 'QUOTED';
+  if (updated && line.quote.total === body.total && (line.quote.note ?? null) === note) return { data: { lineId: line.id, status: 'QUOTED', updated: true, emailed: false } };
+  if (!samePriceTime(body.expectedQuotedAt, line.quote?.at ?? null)) return conflict('This enquiry changed, reload it.');
+  // The first price and 3 changes in 24 hours.
+  if (priceEvents(line).filter((t) => t > Date.now() - 24 * 3600_000).length >= 4) return conflict('You changed this price 3 times today. Try again tomorrow or call ESS.', 'PRICE_CHANGE_LIMIT');
+  savePrice(line, body.total, note, 'SELLER');
+  return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: true } };
+}
+
 function sellerRoute(req, res, path, body, url) {
   res.setHeader('Cache-Control', 'no-store');
   if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
@@ -1883,7 +2035,7 @@ function sellerRoute(req, res, path, body, url) {
     if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
     return ok(res, { ok: true });
   }
-  const listing = sellerListingsRoute(path, req.method, body, actor, url);
+  const listing = sellerListingsRoute(path, req.method, body, actor, url) ?? sellerEnquiriesRoute(path, req.method, body, actor, url);
   if (listing) return listing.data !== undefined ? ok(res, listing.data, listing.status) : fail(res, listing.status, listing.code, listing.message, listing.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');
 }
