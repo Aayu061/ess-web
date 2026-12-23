@@ -6,6 +6,8 @@ export const NOT_AVAILABLE = 'The seller area is not available yet.';
 export const PASSWORD_ALREADY_SET = 'Your password is already set.';
 export const SELLER_SUSPENDED = 'Your seller account is suspended.';
 export const SELLER_NOT_ACTIVE = 'Your seller account is not active.';
+/** What a suspended seller is told on the enquiry routes (S14 R2.3). */
+export const SELLER_SUSPENDED_DETAILS = 'Your seller account is suspended. Customer details are not available.';
 export const PASSWORD_TOO_MANY_BYTES = 'This password is too long. Some characters count as more than one.';
 export const PASSWORD_SAVED = 'Your password is saved. Please sign in.';
 
@@ -43,6 +45,14 @@ export const TAKEN_DOWN_BY_ESS = 'ESS took this product down. Contact ESS.';
 export const ESS_DRAFT = 'ESS is preparing a change to this listing.';
 const LISTING_CHANGED = 'This listing changed. Reload it and try again.';
 
+export const ENQUIRY_CHANGED = 'This enquiry changed. Reload it and try again.';
+/** PYS's fixed enquiry 409 sentences a seller can meet (S14 R2.3). */
+const ENQUIRY_CONFLICTS = [
+  'This enquiry changed, reload it.',
+  'You changed this price 3 times today. Try again tomorrow or call ESS.',
+  'This enquiry is not approved yet or is already closed.',
+];
+
 /** PYS's own fixed 409 sentences a seller may see as they are. Any other conflict text is replaced by LISTING_CHANGED. */
 const KNOWN_CONFLICTS = new Set([
   ESS_DRAFT,
@@ -55,6 +65,7 @@ const KNOWN_CONFLICTS = new Set([
   'This seller is not active',
   'The product was changed by someone else. Reload and try again.',
   'The listing was being changed at the same time. Please try again.',
+  ...ENQUIRY_CONFLICTS,
 ]);
 
 /** The words for a 409 from the seller API: TAKEN_DOWN_BY_ESS by its code, PYS's known sentences as they are. */
@@ -63,7 +74,15 @@ export function conflictText(code: string, message: unknown): string {
   return typeof message === 'string' && KNOWN_CONFLICTS.has(message.trim()) ? message.trim() : LISTING_CHANGED;
 }
 
-/** One of the two R2.1 sentences for a seller that is not active, or null (any other text is dropped). */
+/**
+ * The words for a 409 on an enquiry. The text has already passed conflictText, which turns an unknown one into the
+ * listing sentence: anything that is not an enquiry sentence becomes ENQUIRY_CHANGED.
+ */
+export function enquiryConflictText(message: string): string {
+  return ENQUIRY_CONFLICTS.includes(message) ? message : ENQUIRY_CHANGED;
+}
+
+/** One of the fixed sentences for a seller that is not active, or null (any other text is dropped). */
 export function accountText(message: unknown): string | null {
-  return message === SELLER_SUSPENDED || message === SELLER_NOT_ACTIVE ? message : null;
+  return message === SELLER_SUSPENDED || message === SELLER_SUSPENDED_DETAILS || message === SELLER_NOT_ACTIVE ? message : null;
 }

@@ -499,6 +499,17 @@ function handoverText(it, ownLines, sellerName) {
   return out.join('\n');
 }
 
+/** Saves a price and remembers when (PYS queues one WEB_ENQUIRY_QUOTED event per saved price). */
+function savePrice(line, total, note, via) {
+  line.priceEvents = priceEvents(line);
+  line.status = 'QUOTED';
+  line.quote = { total, note, at: new Date().toISOString() };
+  line.quotedVia = via;
+  line.priceEvents.push(Date.now());
+}
+/** A seeded price counts as one saved price. */
+const priceEvents = (line) => line.priceEvents ?? (line.quote ? [Date.parse(line.quote.at)] : []);
+
 /**
  * GET /enquiries/:lineId/handover-text and POST /enquiries/:lineId/(quote|close|handover|note), like
  * essAdminService with enquiryLineParamSchema, enquiryQuoteSchema, enquiryCloseSchema, enquiryNoteSchema
@@ -583,9 +594,7 @@ function enquiryWrite(path, method, rawBody) {
   if (action === 'quote') {
     if (outside && seller.status !== 'ACTIVE') return conflict('This seller is not active');
     if (outside && !line.sellerNotifiedAt) return conflict('Send the details to the seller first.');
-    line.status = 'QUOTED';
-    line.quote = { total: body.total, note, at: new Date().toISOString() };
-    line.quotedVia = 'STAFF';
+    savePrice(line, body.total, note, 'STAFF');
     return { data: { lineId: line.id, status: 'QUOTED', updated: false, emailed: false } };
   }
   if (outside && seller.status !== 'ACTIVE' && body.result === 'SOLD' && line.status !== 'QUOTED') return conflict('This seller is not active');
@@ -1862,6 +1871,129 @@ function sellerListingsRoute(path, method, rawBody, actor, url) {
   return save({ status: 'WITHDRAWN' });
 }
 
+// ---------------------------------------------------------------- seller enquiries (/ess/seller/*)  S14 R2.3
+// Like PYS routes/ess/seller.ts + enquiriesService in seller scope: only this seller's handed-over lines (anything else
+// is 404), a seller that is not ACTIVE gets no customer data and changes nothing, only the counts stay readable.
+const SELLER_TABS = { waiting: ['QUOTE_PENDING'], sent: ['QUOTED'], closed: ['FULFILLED', 'CANCELLED'] };
+const SELLER_NOTE_BLOCKED = /(https?:\/\/|www\.|@|\b[a-z0-9-]+\.(com|in|net|org|co|link|me|io)\b)/i;
+
+const handedOver = (sellerId, statuses) => allEnquiryLines().filter(({ line }) => lineSellerId(line) === sellerId && line.sellerNotifiedAt && statuses.includes(line.status));
+
+/** SellerEnquiryLine: its own whitelist, so no tracking code, email, staff note or staff field ever goes out. */
+function sellerEnquiryView(it, line) {
+  const gone = line.status === 'CANCELLED'; // not taken: the customer's details and both notes disappear
+  const due = lineDue(line);
+  return {
+    lineId: line.id,
+    intakeNumber: it.intakeNumber,
+    receivedAt: it.createdAt,
+    sentAt: line.sellerNotifiedAt,
+    productId: line.productId,
+    productName: line.name,
+    quantity: line.quantity,
+    notes: gone ? null : line.notes,
+    status: line.status,
+    listedPrice: line.price?.total ?? null,
+    quote: line.quote ? { total: line.quote.total, note: gone ? null : line.quote.note, at: line.quote.at, via: line.quotedVia ?? 'STAFF' } : null,
+    priceDueAt: line.status === 'QUOTE_PENDING' ? due.priceDueAt : null,
+    late: due.flag === 'OVERDUE' || due.flag === 'ESCALATE',
+    closeReason: line.closeReason ?? null,
+    customer: gone
+      ? null
+      : {
+          name: it.contact.name,
+          phone: it.contact.phone,
+          area: it.address.area ?? (it.kind === 'PRODUCT_ENQUIRY' ? it.address.line : null),
+          city: it.address.city,
+          pincode: it.address.pincode,
+          message: it.request.message,
+        },
+  };
+}
+
+/** sellerEnquiryQuoteSchema / sellerEnquiryCloseSchema (strict), as 422 details. */
+function sellerEnquiryIssues(action, body) {
+  const details = [];
+  const add = (field, message) => details.push({ field, message, code: 'custom' });
+  const allowed = action === 'quote' ? ['total', 'note', 'expectedQuotedAt'] : ['result', 'reason', 'note'];
+  const extra = Object.keys(body).filter((k) => !allowed.includes(k));
+  if (extra.length) add('', `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`);
+  if (body.note != null && typeof body.note !== 'string') add('note', 'Invalid input: expected string');
+  const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null;
+  if (note && note.length > 500) add('note', 'Too big: expected string to have <=500 characters');
+  if (action === 'quote') {
+    if (typeof body.total !== 'number' || !(body.total > 0) || body.total > 10_000_000) add('total', 'Enter the price');
+    const at = body.expectedQuotedAt;
+    if (at !== null && !(typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(at) && !Number.isNaN(Date.parse(at)))) add('expectedQuotedAt', 'Invalid ISO datetime');
+    if (note && SELLER_NOTE_BLOCKED.test(note)) add('note', 'Links, email addresses and payment IDs are not allowed in this note.');
+  } else {
+    if (!['SOLD', 'NOT_TAKEN'].includes(body.result)) add('result', 'Invalid option: expected one of "SOLD"|"NOT_TAKEN"');
+    if (body.result === 'SOLD' && body.reason !== undefined) add('reason', 'A reason is only for "not taken"');
+    if (body.result === 'NOT_TAKEN' && !['CUSTOMER_NOT_INTERESTED', 'OTHER'].includes(body.reason)) add('reason', 'Choose why it was not taken');
+    if (body.reason === 'OTHER' && !note) add('note', 'Write a short note for ESS');
+  }
+  return { details, note };
+}
+
+function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
+  const write = method === 'POST' ? /^\/enquiries\/([^/]+)\/(quote|close)$/.exec(path) : null;
+  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview'))) return null;
+  if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
+  const sellerId = actor.seller.id;
+
+  if (path === '/overview') {
+    const flags = handedOver(sellerId, SELLER_TABS.waiting).map(({ line }) => lineDue(line).flag);
+    return { data: { enquiries: { waiting: flags.length, overdue: flags.filter((f) => f === 'OVERDUE').length, escalated: flags.filter((f) => f === 'ESCALATE').length } } };
+  }
+  if (actor.seller.status !== 'ACTIVE') {
+    return { status: 403, code: 'FORBIDDEN', message: actor.seller.status === 'SUSPENDED' ? 'Your seller account is suspended. Customer details are not available.' : 'Your seller account is not active.' };
+  }
+  const invalid = (details) => ({ status: 422, code: 'VALIDATION_ERROR', message: 'Request validation failed', details });
+
+  if (!write) {
+    const tab = url.searchParams.get('tab') || 'waiting';
+    const page = Number(url.searchParams.get('page') || 1);
+    if (!Object.hasOwn(SELLER_TABS, tab)) return invalid([{ field: 'tab', message: 'Invalid option', code: 'invalid_value' }]);
+    if (!Number.isInteger(page) || page < 1 || page > 10_000) return invalid([{ field: 'page', message: 'Invalid page', code: 'custom' }]);
+    const order = tab === 'waiting' ? 1 : -1;
+    const rows = handedOver(sellerId, SELLER_TABS[tab]).sort((a, b) => order * (Date.parse(a.line.sellerNotifiedAt) - Date.parse(b.line.sellerNotifiedAt)) || a.line.id.localeCompare(b.line.id));
+    const from = (page - 1) * 20;
+    return { data: { enquiries: rows.slice(from, from + 20).map(({ it, line }) => sellerEnquiryView(it, line)), page, hasMore: rows.length > from + 20 } };
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody || '{}');
+  } catch {
+    return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  }
+  const [, lineId, action] = write;
+  const { details, note } = sellerEnquiryIssues(action, body && typeof body === 'object' ? body : {});
+  if (details.length) return invalid(details);
+  const hit = allEnquiryLines().find(({ line }) => line.id === decodeURIComponent(lineId));
+  if (!hit || lineSellerId(hit.line) !== sellerId || !hit.line.sellerNotifiedAt) return { status: 404, code: 'NOT_FOUND', message: 'Enquiry not found' };
+  const { line } = hit;
+  const conflict = (message, code = 'CONFLICT') => ({ status: 409, code, message });
+  if (!isOpen(line)) return conflict('This enquiry is not approved yet or is already closed.');
+
+  if (action === 'close') {
+    line.status = body.result === 'SOLD' ? 'FULFILLED' : 'CANCELLED';
+    line.closeReason = body.result === 'NOT_TAKEN' ? body.reason : null;
+    if (note !== null) line.closeNote = note;
+    line.due = due(null, null, null, null);
+    return { data: { lineId: line.id, status: line.status } };
+  }
+  const updated = line.status === 'QUOTED';
+  if (updated && line.quote.total === body.total && (line.quote.note ?? null) === note) return { data: { lineId: line.id, status: 'QUOTED', updated: true, emailed: false } };
+  const at = line.quote?.at ?? null;
+  const same = body.expectedQuotedAt === null || at === null ? body.expectedQuotedAt === at : Date.parse(body.expectedQuotedAt) === Date.parse(at);
+  if (!same) return conflict('This enquiry changed, reload it.');
+  // The first price and 3 changes in 24 hours.
+  if (priceEvents(line).filter((t) => t > Date.now() - 24 * 3600_000).length >= 4) return conflict('You changed this price 3 times today. Try again tomorrow or call ESS.', 'PRICE_CHANGE_LIMIT');
+  savePrice(line, body.total, note, 'SELLER');
+  return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: true } };
+}
+
 function sellerRoute(req, res, path, body, url) {
   res.setHeader('Cache-Control', 'no-store');
   if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
@@ -1883,7 +2015,7 @@ function sellerRoute(req, res, path, body, url) {
     if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
     return ok(res, { ok: true });
   }
-  const listing = sellerListingsRoute(path, req.method, body, actor, url);
+  const listing = sellerListingsRoute(path, req.method, body, actor, url) ?? sellerEnquiriesRoute(path, req.method, body, actor, url);
   if (listing) return listing.data !== undefined ? ok(res, listing.data, listing.status) : fail(res, listing.status, listing.code, listing.message, listing.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');
 }
