@@ -394,7 +394,7 @@ function mpIntake(n, hoursAgo, contact, address, message, lines) {
   it.items.forEach((line, i) => {
     const l = lines[i];
     line.id = l.id;
-    Object.assign(line, { sellerId: l.sellerId, legacy: Boolean(l.legacy), sellerNotifiedAt: l.sellerNotifiedAt ?? null, due: l.due ?? null, closeReason: l.closeReason ?? null, closeNote: l.closeNote ?? null, quotedVia: l.quotedVia ?? null });
+    Object.assign(line, { sellerId: l.sellerId, legacy: Boolean(l.legacy), sellerNotifiedAt: l.sellerNotifiedAt ?? null, notifiedVia: l.notifiedVia ?? null, due: l.due ?? null, closeReason: l.closeReason ?? null, closeNote: l.closeNote ?? null, quotedVia: l.quotedVia ?? null });
   });
   mpIntakes.push(it);
 }
@@ -419,7 +419,7 @@ mpIntake(45, 70, { name: 'Farah Khan', phone: '9004411223', email: 'farah.khan@e
   { id: 'mp-line-5', sellerId: FROSTY_ID, status: 'QUOTED', productId: P3, sellerNotifiedAt: '2026-12-08T15:00:00+05:30', quotedVia: 'STAFF', quote: { total: 36900, note: null, at: ago(55) }, due: due(null, null, null, 'ON_TIME') },
 ]);
 mpIntake(46, 30, { name: 'Vikram Joshi', phone: '9702200334', email: null }, { area: 'Ghatkopar', pincode: '400077' }, null, [
-  { id: 'mp-line-6', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, sellerNotifiedAt: '2026-12-12T16:00:00+05:30', closeNote: 'Seller said they will call back on Monday.', due: due(null, '2026-12-15T13:00:00+05:30', '2026-12-16T13:00:00+05:30', 'ON_TIME') },
+  { id: 'mp-line-6', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, sellerNotifiedAt: '2026-12-12T16:00:00+05:30', notifiedVia: 'AUTO', closeNote: 'Seller said they will call back on Monday.', due: due(null, '2026-12-15T13:00:00+05:30', '2026-12-16T13:00:00+05:30', 'ON_TIME') },
 ]);
 mpIntake(47, 120, { name: 'Meera Kapoor', phone: '9769012345', email: null }, { area: 'Mulund', city: 'Mumbai', pincode: '400080' }, null, [
   { id: 'mp-line-7', sellerId: COOLCO_ID, status: 'CANCELLED', productId: P2, sellerNotifiedAt: '2026-12-05T10:00:00+05:30', closeReason: 'CUSTOMER_NOT_INTERESTED', closeNote: 'Bought elsewhere.', due: due(null, null, null, null) },
@@ -431,6 +431,10 @@ mpIntake(48, 40, { name: 'Old PYS Customer', phone: '9811100999', email: null },
 mpIntake(49, 2, { name: 'Rohit Mixed', phone: '9820012345', email: null }, { area: 'Chembur', pincode: '400071' }, 'Two ACs, one from each seller.', [
   { id: 'mp-line-9a', sellerId: ESS_SELLER_ID, status: 'QUOTE_PENDING', productId: P2 },
   { id: 'mp-line-9b', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, due: due('2026-12-15T13:00:00+05:30', '2026-12-17T13:00:00+05:30', '2026-12-18T13:00:00+05:30', 'ON_TIME') },
+]);
+
+mpIntake(50, 3, { name: 'Lakshmi Venkataraman', phone: '9819911223', email: null }, { line: 'Flat 1204, Building No. 7, Shreeji-Krupa-Co-operative-Housing-Society-Limited, Off Lal Bahadur Shastri Marg, near the old octroi naka, Kurla West', pincode: '400070' }, null, [
+  { id: 'mp-line-10', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, quantity: 2, sellerNotifiedAt: '2026-12-13T09:00:00+05:30', notifiedVia: 'AUTO', due: due(null, '2026-12-18T13:00:00+05:30', '2026-12-19T13:00:00+05:30', 'ON_TIME') },
 ]);
 
 const allEnquiryLines = () => [...intakes, ...mpIntakes].filter((it) => it.status === 'APPROVED').flatMap((it) => it.items.filter((l) => l.type === 'PRODUCT').map((l) => ({ it, line: l })));
@@ -467,7 +471,8 @@ function enquiryView(it, line) {
     },
   };
   if (line.legacy) return out; // old PYS: no seller, due or flag keys at all
-  return { ...out, seller: sellerStub(lineSellerId(line)), due: lineDue(line) };
+  const sellerNotifiedVia = line.sellerNotifiedAt ? (line.notifiedVia ?? 'STAFF') : null;
+  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line) };
 }
 
 /** GET /enquiries: AC lines of approved requests, newest first; `sellerId` only narrows the list. */
@@ -498,6 +503,10 @@ function handoverText(it, ownLines, sellerName) {
   ownLines.forEach((l, i) => out.push(`${i + 1}. ${clean1(l.name)} x ${l.quantity}${clean1(l.notes) ? ` (${clean1(l.notes)})` : ''}`));
   return out.join('\n');
 }
+
+/** expectedQuotedAt as PYS takes it: null, or an ISO time with its zone. */
+const isPriceTime = (at) => at === null || (typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})$/.test(at) && !Number.isNaN(Date.parse(at)));
+const samePriceTime = (expected, actual) => (expected === null || actual === null ? expected === actual : Date.parse(expected) === Date.parse(actual));
 
 /** Saves a price and remembers when (PYS queues one WEB_ENQUIRY_QUOTED event per saved price). */
 function savePrice(line, total, note, via) {
@@ -533,7 +542,7 @@ function enquiryWrite(path, method, rawBody) {
   const details = [];
   const isObj = body && typeof body === 'object' && !Array.isArray(body);
   if (!isObj) details.push({ field: '', message: 'Invalid input: expected object', code: 'invalid_type' });
-  const allowed = { quote: ['total', 'note'], close: ['result', 'reason', 'note'], handover: [], note: ['note'], 'handover-text': [] }[action];
+  const allowed = { quote: ['total', 'note', 'expectedQuotedAt'], close: ['result', 'reason', 'note'], handover: [], note: ['note'], 'handover-text': [] }[action];
   const extra = isObj ? Object.keys(body).filter((k) => !allowed.includes(k)) : [];
   if (extra.length) details.push({ field: '', message: `Unrecognized key(s) in object: ${extra.map((k) => `'${k}'`).join(', ')}`, code: 'unrecognized_keys' });
   const textField = (field, { required = false } = {}) => {
@@ -556,6 +565,7 @@ function enquiryWrite(path, method, rawBody) {
     else if (t > 10_000_000) details.push({ field: 'total', message: 'Too big: expected number to be <=10000000', code: 'too_big' });
     else if (!(t > 0)) details.push({ field: 'total', message: 'Enter the price', code: 'custom' });
     note = textField('note');
+    if (body.expectedQuotedAt !== undefined && !isPriceTime(body.expectedQuotedAt)) details.push({ field: 'expectedQuotedAt', message: 'Invalid ISO datetime', code: 'invalid_format' });
   }
   if (isObj && action === 'note') note = textField('note', { required: true });
   if (isObj && action === 'close') {
@@ -594,8 +604,12 @@ function enquiryWrite(path, method, rawBody) {
   if (action === 'quote') {
     if (outside && seller.status !== 'ACTIVE') return conflict('This seller is not active');
     if (outside && !line.sellerNotifiedAt) return conflict('Send the details to the seller first.');
+    const updated = line.status === 'QUOTED';
+    if (updated && line.quote.total === body.total && (line.quote.note ?? null) === note) return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: false } };
+    // Optional for staff (S14 R2.3): without it the price is saved whatever the page showed.
+    if (body.expectedQuotedAt !== undefined && !samePriceTime(body.expectedQuotedAt, line.quote?.at ?? null)) return conflict('This enquiry changed, reload it.');
     savePrice(line, body.total, note, 'STAFF');
-    return { data: { lineId: line.id, status: 'QUOTED', updated: false, emailed: false } };
+    return { data: { lineId: line.id, status: 'QUOTED', updated, emailed: true } };
   }
   if (outside && seller.status !== 'ACTIVE' && body.result === 'SOLD' && line.status !== 'QUOTED') return conflict('This seller is not active');
   line.status = body.result === 'SOLD' ? 'FULFILLED' : 'CANCELLED';
@@ -1923,8 +1937,7 @@ function sellerEnquiryIssues(action, body) {
   if (note && note.length > 500) add('note', 'Too big: expected string to have <=500 characters');
   if (action === 'quote') {
     if (typeof body.total !== 'number' || !(body.total > 0) || body.total > 10_000_000) add('total', 'Enter the price');
-    const at = body.expectedQuotedAt;
-    if (at !== null && !(typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(at) && !Number.isNaN(Date.parse(at)))) add('expectedQuotedAt', 'Invalid ISO datetime');
+    if (!isPriceTime(body.expectedQuotedAt)) add('expectedQuotedAt', 'Invalid ISO datetime');
     if (note && SELLER_NOTE_BLOCKED.test(note)) add('note', 'Links, email addresses and payment IDs are not allowed in this note.');
   } else {
     if (!['SOLD', 'NOT_TAKEN'].includes(body.result)) add('result', 'Invalid option: expected one of "SOLD"|"NOT_TAKEN"');
@@ -1985,9 +1998,7 @@ function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
   }
   const updated = line.status === 'QUOTED';
   if (updated && line.quote.total === body.total && (line.quote.note ?? null) === note) return { data: { lineId: line.id, status: 'QUOTED', updated: true, emailed: false } };
-  const at = line.quote?.at ?? null;
-  const same = body.expectedQuotedAt === null || at === null ? body.expectedQuotedAt === at : Date.parse(body.expectedQuotedAt) === Date.parse(at);
-  if (!same) return conflict('This enquiry changed, reload it.');
+  if (!samePriceTime(body.expectedQuotedAt, line.quote?.at ?? null)) return conflict('This enquiry changed, reload it.');
   // The first price and 3 changes in 24 hours.
   if (priceEvents(line).filter((t) => t > Date.now() - 24 * 3600_000).length >= 4) return conflict('You changed this price 3 times today. Try again tomorrow or call ESS.', 'PRICE_CHANGE_LIMIT');
   savePrice(line, body.total, note, 'SELLER');

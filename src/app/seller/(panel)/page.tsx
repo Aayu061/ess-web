@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
+import { linkStyles } from '@/components/seller/listings-view';
 import { ButtonLink } from '@/components/ui/button';
+import { SELLER_ENQUIRIES_PATH, waitingEnquiriesText, type SellerOverview } from '@/lib/seller/enquiries';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
 import { SELLER_PRODUCTS_PATH } from '@/lib/seller/listings';
 import { NOT_AVAILABLE, SELLER_NOT_ACTIVE, SELLER_SUSPENDED } from '@/lib/seller/messages';
@@ -33,6 +36,17 @@ async function load(): Promise<Result> {
   }
 }
 
+/** The line about waiting enquiries, or null: Home works without it (an older PYS, or a passing failure). */
+async function enquiriesLine(): Promise<string | null> {
+  try {
+    const counts = (await sellerRequest<Partial<SellerOverview> | null>('GET', '/overview'))?.enquiries;
+    return counts && typeof counts.waiting === 'number' ? waitingEnquiriesText(counts) : null;
+  } catch (err) {
+    unstable_rethrow(err);
+    return null;
+  }
+}
+
 /** A message view: the page still has its one heading. */
 function MessageView({ children }: { children: string }) {
   return (
@@ -55,6 +69,8 @@ export default async function SellerHomePage() {
     return <MessageView>{me.seller.status === 'SUSPENDED' ? SELLER_SUSPENDED : SELLER_NOT_ACTIVE}</MessageView>;
   }
 
+  const waiting = await enquiriesLine();
+
   return (
     <>
       <header>
@@ -63,6 +79,13 @@ export default async function SellerHomePage() {
         <p className="mt-1 text-muted">You are signed in as {me.role === 'OWNER' ? 'owner' : 'member'}.</p>
       </header>
       <p className="text-ink">Add listings, change your products, and keep your stock up to date.</p>
+      {waiting && (
+        <p>
+          <Link href={SELLER_ENQUIRIES_PATH} className={linkStyles}>
+            {waiting}
+          </Link>
+        </p>
+      )}
       <div>
         <ButtonLink href={SELLER_PRODUCTS_PATH} size="sm">
           Your products

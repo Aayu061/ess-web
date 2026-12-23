@@ -74,8 +74,11 @@ function PriceForm({
   doneText = ENQUIRY_MESSAGES.priceSent,
   onCancel,
   blockedReason,
+  expectedQuotedAt,
 }: {
   lineId: string;
+  /** The price time of the row shown (null: no price yet); undefined with an older PYS. */
+  expectedQuotedAt: string | null | undefined;
   onResult: Result;
   /** Why sending is not possible yet (an outside seller has not been given the details). Shown as text. */
   blockedReason?: string;
@@ -93,7 +96,7 @@ function PriceForm({
   const [state, formAction, pending] = useActionState(async (prev: EnquiryActionState, fd: FormData): Promise<EnquiryActionState> => {
     let result: EnquiryActionState;
     try {
-      result = await sendPrice(lineId, prev, fd);
+      result = await sendPrice(lineId, prev, fd, expectedQuotedAt);
     } catch {
       result = { error: ENQUIRY_MESSAGES.unreachable };
     } finally {
@@ -299,6 +302,13 @@ function CloseButtons({ lineId, onResult, canSell = true, chaseNote = false }: {
   );
 }
 
+/**
+ * What PYS is told the page showed, with a new price. Only a PYS that sends sellerNotifiedVia accepts it (S14 R2.3);
+ * an older one refuses the extra key, so it is left out.
+ */
+const priceTimeOf = (line: AdminEnquiryLine): string | null | undefined =>
+  line.sellerNotifiedVia === undefined ? undefined : line.quote ? (line.quote.at ?? undefined) : null;
+
 /** S08: a line already priced can get a new price; the customer is emailed the updated price. */
 function ChangePrice({ line, onResult, blockedReason }: { line: AdminEnquiryLine; onResult: Result; blockedReason?: string }) {
   const [open, setOpen] = useState(false);
@@ -314,6 +324,7 @@ function ChangePrice({ line, onResult, blockedReason }: { line: AdminEnquiryLine
   return (
     <PriceForm
       lineId={line.lineId}
+      expectedQuotedAt={priceTimeOf(line)}
       initial={{ total: String(line.quote.total), note: line.quote.note ?? '' }}
       submitLabel="Send updated price"
       blockedReason={blockedReason}
@@ -339,6 +350,7 @@ function QuoteSummary({ line }: { line: AdminEnquiryLine }) {
       <p className="text-sm text-muted tabular-nums">
         {line.quantity > 1 ? `Per AC, GST included. For ${line.quantity} ACs: ${formatInr(total * line.quantity)}` : 'Per AC, GST included.'}
       </p>
+      {line.quotedVia === 'SELLER' && <p className="text-sm font-semibold">Price from the seller</p>}
       {note && (
         <div className="mt-1">
           <p className="text-sm text-muted">Note shown to the customer</p>
@@ -417,7 +429,9 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
     <div className="flex flex-col gap-3 rounded-2xl border border-line p-4">
       <p className="font-semibold">Details for {line.seller?.name}</p>
       {line.sellerNotifiedAt ? (
-        <p>Details sent to the seller on {formatReceived(line.sellerNotifiedAt)}</p>
+        <p>
+          {line.sellerNotifiedVia === 'AUTO' ? "Shown in the seller's account since" : 'Details sent to the seller on'} {formatReceived(line.sellerNotifiedAt)}
+        </p>
       ) : (
         <p className="text-sm text-muted">Copy the details, send them to the seller, then mark them as sent.</p>
       )}
@@ -587,11 +601,11 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
           {badge && <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>{badge.text}</p>}
           {isOpen(line) && isOutside(line) && <Handover line={line} onResult={onResult} />}
           {line.status === 'QUOTE_PENDING' ? (
-            <PriceForm lineId={line.lineId} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />
+            <PriceForm lineId={line.lineId} expectedQuotedAt={priceTimeOf(line)} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />
           ) : (
             <QuoteSummary line={line} />
           )}
-          {line.status === 'QUOTED' && <ChangePrice line={line} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />}
+          {line.status === 'QUOTED' && <ChangePrice key={line.quote?.at ?? ''} line={line} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />}
           {/* S08: a line can be closed while it still waits for a price, as well as after one was sent */}
           {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons
               lineId={line.lineId}

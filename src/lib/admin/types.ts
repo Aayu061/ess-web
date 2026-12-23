@@ -71,6 +71,11 @@ export interface AdminEnquiryLine {
   seller?: { id: string; code: string; name: string; isFirstParty: boolean; status: string };
   /** When ESS marked the details as sent to the seller; null until then. */
   sellerNotifiedAt: string | null;
+  /**
+   * S14 R2.3: AUTO = shown in the seller's own account by itself, STAFF = sent by hand. Absent from an older PYS, which
+   * also refuses expectedQuotedAt on a staff price: normalizeEnquiry must leave it absent.
+   */
+  sellerNotifiedVia?: 'STAFF' | 'AUTO' | null;
   /** Approval time while waiting for a price, price time once priced; null when closed. */
   waitingSince: string | null;
   /** Deadlines, India time ("2026-12-14T13:00:00+05:30"). */

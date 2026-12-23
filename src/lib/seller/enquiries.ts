@@ -25,7 +25,10 @@ export interface SellerEnquiryLine {
   priceDueAt: string | null;
   late: boolean;
   closeReason: EnquiryCloseReason | null;
-  /** null when not taken: the customer details are removed. There is no email. `area` can hold a whole street line. */
+  /**
+   * null when not taken: the customer details are removed. There is no email (decision D-EMAIL = no): if that changes,
+   * this type and the card (components/seller/enquiry-card.tsx) must change too. `area` can hold a whole street line.
+   */
   customer: { name: string; phone: string; area: string | null; city: string | null; pincode: string | null; message: string | null } | null;
 }
 
@@ -39,6 +42,13 @@ export interface SellerEnquiryPage {
 /** GET /seller/overview: lines waiting for this seller's price; overdue and escalated are among them. */
 export interface SellerOverview {
   enquiries: { waiting: number; overdue: number; escalated: number };
+}
+
+/** Home's line about the waiting enquiries; late = overdue and escalated together. */
+export function waitingEnquiriesText({ waiting, overdue, escalated }: SellerOverview['enquiries']): string {
+  if (waiting === 0) return 'No enquiries are waiting for your price';
+  const late = overdue + escalated;
+  return `${waiting === 1 ? '1 enquiry is' : `${waiting} enquiries are`} waiting for your price${late > 0 ? ` (${late} late)` : ''}`;
 }
 
 export type SellerEnquiryTabKey = 'waiting' | 'sent' | 'closed';
