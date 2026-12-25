@@ -379,7 +379,8 @@ describe('sendReset', () => {
   // Known and unknown emails: Supabase is not asked in any of these, so the answer cannot depend on the account.
   const invalid = async () => pysAnswer(422, { success: false, error: { code: 'VALIDATION_ERROR', message: 'x' } });
   it.each([
-    ['limited', limited, { message: 'If this email has an account, we sent a link.' }],
+    // an error, so the form stays: no link was sent
+    ['limited', limited, { error: 'Too many tries. Try again in 7 minutes.' }],
     ['a refused email', invalid, { message: 'If this email has an account, we sent a link.' }],
     ['unreachable', unreachable, { error: 'We could not reach the sign-in service. Please try again in a minute.' }],
   ])('%s -> Supabase not called, the same answer for every email', async (_name, answer, expected) => {
