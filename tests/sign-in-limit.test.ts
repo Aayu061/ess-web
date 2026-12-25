@@ -9,7 +9,7 @@ const IP = '203.0.113.7';
 const EMAIL = 'asha@coolco.example';
 const TOKEN = 'new-token-abc.def.ghi';
 const SECRET = 'secret-123';
-const UNREACHABLE = { ok: false, error: 'We could not reach the sign-in service. Please try again in a minute.' };
+const UNREACHABLE = { ok: false, reason: 'unreachable', error: 'We could not reach the sign-in service. Please try again in a minute.' };
 
 let reqHeaders: Headers;
 vi.mock('next/headers', () => ({ headers: async () => reqHeaders }));
@@ -76,15 +76,15 @@ describe('askToSignIn', () => {
   ])('limited for %s: says when to try again', async (retryAfterMinutes, error) => {
     fetchMock.mockImplementation(async () => pysFail(429, 'SIGN_IN_LIMITED', { retryAfterMinutes }));
     const { askToSignIn } = await lib();
-    expect(await askToSignIn('seller', EMAIL)).toEqual({ ok: false, error });
+    expect(await askToSignIn('seller', EMAIL)).toEqual({ ok: false, reason: 'limited', error });
   });
 
   it('the seller switch off and a refused email have their own texts', async () => {
     const { askToSignIn } = await lib();
     fetchMock.mockImplementation(async () => pysFail(503, 'SELLER_PORTAL_DISABLED'));
-    expect(await askToSignIn('seller', EMAIL)).toEqual({ ok: false, error: 'The seller area is not available yet.' });
+    expect(await askToSignIn('seller', EMAIL)).toEqual({ ok: false, reason: 'off', error: 'The seller area is not available yet.' });
     fetchMock.mockImplementation(async () => pysFail(422, 'VALIDATION_ERROR', [{ field: 'email', message: 'Invalid email' }]));
-    expect(await askToSignIn('seller', 'not-an-email')).toEqual({ ok: false, error: 'Email or password is wrong.' });
+    expect(await askToSignIn('seller', 'not-an-email')).toEqual({ ok: false, reason: 'invalid', error: 'Email or password is wrong.' });
   });
 
   const answers: Array<[string, () => Promise<Response>]> = [

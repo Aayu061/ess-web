@@ -134,7 +134,7 @@ function signInRoute(req, res, path, rawBody) {
     row.hits += 1;
     if (row.hits > max) {
       const retryAfterMinutes = Math.max(1, Math.ceil((row.startedAt - Date.now()) / 60_000 + minutes));
-      return fail(res, 429, 'SIGN_IN_LIMITED', `Too many sign-in tries. Please try again in ${retryAfterMinutes} minutes.`, { retryAfterMinutes }), true;
+      return fail(res, 429, 'SIGN_IN_LIMITED', `Too many sign-in tries. Please try again in ${retryAfterMinutes === 1 ? '1 minute' : `${retryAfterMinutes} minutes`}.`, { retryAfterMinutes }), true;
     }
   }
   return ok(res, { allowed: true }), true;

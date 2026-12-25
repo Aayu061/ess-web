@@ -6,6 +6,9 @@ import { signInNoticeText } from '@/lib/seller/messages';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
+/** Seconds. The sign-in may wait 55 for a sleeping PYS, then for Supabase, then 5 for PYS again (S14 R2.5). */
+export const maxDuration = 90;
+
 /**
  * N-1: this page reads the request (sign-in cookie, address, PYS) on every visit and often sends the person on, so there
  * is no instant shell to show for it: it waits for its data (instant = false, as the shop product page does). The seller

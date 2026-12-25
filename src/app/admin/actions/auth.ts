@@ -57,9 +57,10 @@ export async function sendReset(_prev: AuthFormState, formData: FormData): Promi
   if (!email) return { error: 'Enter your email address.' };
   const supabase = await createSupabaseServer();
   if (!supabase) return { error: NOT_SET_UP };
-  // Same answer whatever happens, so this can't be used to find out who has an account. Counted like a sign-in try:
-  // without a yes from PYS no email is sent.
-  if (!(await askToSignIn('admin', email)).ok) return { message: RESET_ANSWER };
+  // Counted like a sign-in try: without a yes from PYS no email is sent. Only "PYS cannot be reached" is said openly (it
+  // says nothing about an account). Any other answer is the same, so this can't be used to find out who has an account.
+  const asked = await askToSignIn('admin', email);
+  if (!asked.ok) return asked.reason === 'unreachable' ? { error: asked.error } : { message: RESET_ANSWER };
   await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${serverEnv().SITE_URL}/admin/reset` }).catch(() => undefined);
   return { message: RESET_ANSWER };
 }

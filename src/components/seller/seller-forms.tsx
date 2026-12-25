@@ -4,6 +4,7 @@ import { useActionState, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Alert } from '@/components/admin/alert';
+import { SlowNote } from '@/components/admin/slow-note';
 import { passwordProblem } from '@/lib/seller/messages';
 import { sellerSignIn, setSellerPassword, verifyWelcomeLink, type SellerFormState } from '@/app/seller/actions/auth';
 
@@ -71,9 +72,12 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
             )}
           </Field>
           {state.error && <Alert>{state.error}</Alert>}
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Signing in…' : 'Sign in'}
-          </Button>
+          <div className="flex flex-col">
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Signing in…' : 'Sign in'}
+            </Button>
+            <SlowNote waiting={pending} />
+          </div>
         </form>
       )}
     </SellerCard>

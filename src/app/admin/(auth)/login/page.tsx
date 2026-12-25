@@ -8,6 +8,9 @@ import { supabaseConfig } from '@/lib/env';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
+/** Seconds. The sign-in may wait 55 for a sleeping PYS, then for Supabase, then 5 for PYS again (S14 R2.5). */
+export const maxDuration = 90;
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function LoginWithNext({ searchParams, devLogin, configured }: { searchParams: SearchParams; devLogin: boolean; configured: boolean }) {

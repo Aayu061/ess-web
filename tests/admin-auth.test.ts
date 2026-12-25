@@ -376,13 +376,17 @@ describe('sendReset', () => {
     expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
   });
 
+  // Known and unknown emails: Supabase is not asked in any of these, so the answer cannot depend on the account.
+  const invalid = async () => pysAnswer(422, { success: false, error: { code: 'VALIDATION_ERROR', message: 'x' } });
   it.each([
-    ['limited', limited],
-    ['unreachable', unreachable],
-  ])('%s -> same answer, Supabase not called', async (_name, answer) => {
+    ['limited', limited, { message: 'If this email has an account, we sent a link.' }],
+    ['a refused email', invalid, { message: 'If this email has an account, we sent a link.' }],
+    ['unreachable', unreachable, { error: 'We could not reach the sign-in service. Please try again in a minute.' }],
+  ])('%s -> Supabase not called, the same answer for every email', async (_name, answer, expected) => {
     fetchMock.mockImplementation(answer);
     const { sendReset } = await import('@/app/admin/actions/auth');
-    expect(await sendReset({}, form({ email: 'who@ess.example' }))).toEqual({ message: 'If this email has an account, we sent a link.' });
+    expect(await sendReset({}, form({ email: 'who@ess.example' }))).toEqual(expected);
+    expect(await sendReset({}, form({ email: 'nobody@ess.example' }))).toEqual(expected);
     expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
   });
 
