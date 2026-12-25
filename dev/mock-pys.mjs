@@ -1799,7 +1799,8 @@ function changeRequestWrite(rawBody, actor) {
   // Only what this request would newly leave empty.
   const after = { ...row, ...Object.fromEntries(diff.map((c) => [c.field, c.to])) };
   const already = new Set(sellerMissing(row));
-  const emptied = sellerMissing(after).filter((f) => !already.has(f));
+  // Like PYS: also a detail that has a value but already counted as missing may not be emptied.
+  const emptied = sellerMissing(after).filter((f) => !already.has(f) || (asked[f] === null && current[f] !== null));
   if (emptied.length) {
     return notValid(
       emptied.map((f) => ({ field: `changes.${f === 'grievanceContact' ? 'grievanceOfficerPhone' : f}`, message: SELLER_LABELS[f], code: 'required' })),

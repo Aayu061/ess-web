@@ -32,7 +32,9 @@ export interface CompanyState {
 const UNREACHABLE = 'We could not send your request. Please try again in a minute.';
 
 /** PYS's 422 per field ("changes.<field>"): its sentence only when it is one of the known ones. */
-function invalid(problems: Record<string, string>): CompanyState {
+function invalid({ fields: problems, summary }: SellerValidationError): CompanyState {
+  // "Nothing is different" names no field (or only "changes").
+  if (summary === COMPANY_TEXT.nothing || problems.changes === COMPANY_TEXT.nothing) return { error: COMPANY_TEXT.nothing };
   const fields: NonNullable<CompanyState['fields']> = {};
   for (const f of COMPANY_FIELDS) {
     const message = problems[`changes.${f.key}`];
@@ -62,7 +64,7 @@ export async function sendChangeRequest(changes: CompanyChanges): Promise<Compan
       if (err.account) return { readOnly: true, error: err.account };
       return { error: SELLER_LISTING_TEXT.noAccess };
     }
-    if (err instanceof SellerValidationError) return invalid(err.fields);
+    if (err instanceof SellerValidationError) return invalid(err);
     // sellerRequest keeps only PYS's known 409 sentences.
     if (err instanceof PysError && err.status === 409) return { conflict: true, error: err.message };
     return { error: UNREACHABLE };

@@ -49,8 +49,9 @@ function Changes({ changes }: { changes: ReadonlyArray<{ field: string; from: st
  */
 export function CompanyForm({ company, pending, canRequest }: { company: CompanyDetails; pending: ChangeRequest | null; canRequest: boolean }) {
   const router = useRouter();
-  const initial = () => Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, company[f.key] ?? ''])) as Record<CompanyField, string>;
-  const [values, setValues] = useState(initial);
+  // Only what was typed is kept: every other box follows what ESS holds, also after the page is loaded again.
+  const [edits, setEdits] = useState<Partial<Record<CompanyField, string>>>({});
+  const values = Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, edits[f.key] ?? company[f.key] ?? ''])) as Record<CompanyField, string>;
   const [step, setStep] = useState<'edit' | 'confirm' | 'sent'>('edit');
   const [state, setState] = useState<CompanyState>({});
   const [sending, start] = useTransition();
@@ -60,6 +61,10 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
   const reviewRef = useRef<HTMLButtonElement>(null);
   const messageRef = useRef<HTMLParagraphElement>(null);
   const questionId = useId();
+  const formHeading = useRef<HTMLHeadingElement>(null);
+  const waitingHeading = useRef<HTMLHeadingElement>(null);
+  const reloaded = useRef(false);
+  const waiting = pending !== null;
 
   const changes: CompanyChanges = changedCompanyFields(company, values);
   const checkedAgain = IDENTITY_FIELDS.some((f) => changes[f] !== undefined);
@@ -72,6 +77,16 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
     if (state.fields) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     else if (state.error) messageRef.current?.focus();
   }, [state]);
+  // A read-only refusal takes the form away once the page is loaded again: the focus goes to the sentence that stays.
+  useEffect(() => {
+    if (!canRequest && state.readOnly) messageRef.current?.focus();
+  }, [canRequest, state]);
+  useEffect(() => {
+    if (waiting && reloaded.current) {
+      reloaded.current = false;
+      waitingHeading.current?.focus();
+    }
+  }, [waiting]);
 
   function review(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -121,7 +136,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
       <>
         {sentMessage}
         <section aria-labelledby={questionId} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
-          <h2 id={questionId} className="text-lg font-bold">
+          <h2 ref={waitingHeading} tabIndex={-1} id={questionId} className="text-lg font-bold">
             Waiting for ESS
           </h2>
           <p className="text-sm text-muted">Sent on {formatReceived(pending.at)}. Nothing changes until ESS decides.</p>
@@ -131,7 +146,13 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
     );
   }
   if (step === 'sent') return sentMessage;
-  if (!canRequest) return null;
+  if (!canRequest) {
+    return state.readOnly && state.error ? (
+      <Alert ref={messageRef} tabIndex={-1}>
+        {state.error}
+      </Alert>
+    ) : null;
+  }
 
   if (step === 'confirm') {
     return (
@@ -162,7 +183,9 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
 
   return (
     <form ref={form} onSubmit={review} noValidate className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-      <h2 className="text-lg font-bold">Ask ESS for a change</h2>
+      <h2 ref={formHeading} tabIndex={-1} className="text-lg font-bold">
+        Ask ESS for a change
+      </h2>
       <p className="text-sm text-muted">Change what is wrong below. ESS checks your request before anything changes.</p>
       {COMPANY_FIELDS.map((f) => (
         <Field key={f.key} label={f.label} error={state.fields?.[f.key]}>
@@ -174,7 +197,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
               autoComplete: 'off',
               'aria-describedby': describedBy,
               'aria-invalid': invalid || undefined,
-              onChange: (e: { target: { value: string } }) => setValues((v) => ({ ...v, [f.key]: e.target.value })),
+              onChange: (e: { target: { value: string } }) => setEdits((v) => ({ ...v, [f.key]: e.target.value })),
             };
             return f.rows ? <Textarea rows={f.rows} {...props} /> : <Input {...props} />;
           }}
@@ -192,7 +215,11 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
               variant="glass"
               size="sm"
               onClick={() => {
+                // Start again from what ESS holds now; a request that is waiting takes the focus when it arrives.
+                reloaded.current = true;
                 setState({});
+                setEdits({});
+                formHeading.current?.focus();
                 router.refresh();
               }}
             >

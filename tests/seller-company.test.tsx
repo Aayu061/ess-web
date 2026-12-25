@@ -195,6 +195,63 @@ describe('the company page', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it('after a 409 and Reload, the fresh details are the starting point and only later edits are sent', async () => {
+    post = new PysError(409, 'CONFLICT', conflictText('CONFLICT', 'You already have a request waiting for ESS.'));
+    pys();
+    const view = await show();
+    type(/^Phone/, '+91 90000 00000');
+    click('Review changes');
+    click('Yes, send to ESS');
+    await screen.findByRole('alert');
+    click('Reload');
+    // ESS changed the details meanwhile: the page is loaded again with them.
+    pys();
+    const fresh = { ...company, tradeName: 'CoolCo India', phone: '+91 98200 33344' };
+    const before = answer;
+    answer = (method, path, body) => (path === '/company' ? { company: fresh, canRequest: true, pending: null } : before(method, path, body));
+    view.rerender((await CompanyPage()) as ReactElement);
+    expect(box(/Trade name/).value).toBe('CoolCo India');
+    expect(box(/^Phone/).value).toBe('+91 98200 33344');
+    expect(screen.queryByRole('alert')).toBeNull();
+    sent.length = 0;
+    post = { request: pending };
+    type(/Return policy/, '10 days.');
+    click('Review changes');
+    click('Yes, send to ESS');
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ changes: { returnPolicy: '10 days.' } });
+  });
+
+  it('after Reload, a waiting request takes the focus', async () => {
+    post = new PysError(409, 'CONFLICT', conflictText('CONFLICT', 'You already have a request waiting for ESS.'));
+    pys();
+    const view = await show();
+    type(/^Phone/, '1');
+    click('Review changes');
+    click('Yes, send to ESS');
+    await screen.findByRole('alert');
+    click('Reload');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Ask ESS for a change' }));
+    pys({ pending });
+    view.rerender((await CompanyPage()) as ReactElement);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Waiting for ESS' })));
+  });
+
+  it('after a read-only refusal the sentence stays, with the focus on it', async () => {
+    post = new SellerForbiddenError('FORBIDDEN', 'Your seller account is suspended.');
+    pys();
+    const view = await show();
+    type(/^Phone/, '1');
+    click('Review changes');
+    click('Yes, send to ESS');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    pys({ status: 'SUSPENDED' });
+    view.rerender((await CompanyPage()) as ReactElement);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('Your seller account is suspended.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
+  });
+
   it('an ended session goes to sign in with a full load', async () => {
     post = new SellerAuthError();
     pys();
@@ -215,6 +272,9 @@ describe('the send action', () => {
   });
 
   it.each([
+    [new SellerValidationError({}, undefined, 'Change at least one detail.'), { error: 'Change at least one detail.' }],
+    [new SellerValidationError({ changes: 'Change at least one detail.' }), { error: 'Change at least one detail.' }],
+    [new SellerValidationError({}, undefined, 'echo of what was typed'), { error: 'Please check the details and try again.' }],
     [new SellerForbiddenError('OWNER_ONLY'), { error: 'Only the owner login can ask for changes.' }],
     [new SellerForbiddenError('FORBIDDEN', 'Your seller account is suspended.'), { readOnly: true, error: 'Your seller account is suspended.' }],
     [new SellerForbiddenError('PASSWORD_CHANGE_REQUIRED'), { passwordStep: true, error: 'Please set your password first.' }],
