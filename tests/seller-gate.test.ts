@@ -18,6 +18,13 @@ describe('sellerGate', () => {
     }
   });
 
+  it('opens the seller privacy notice for everyone (S14 R2.5), and never as a place to go after signing in', () => {
+    expect(sellerGate('/seller/privacy', false)).toBeNull();
+    expect(sellerGate('/seller/privacy', true)).toBeNull();
+    expect(safeSellerNext('/seller/privacy')).toBeNull();
+    expect(sellerGate('/seller/privacy/x', false)).not.toBeNull(); // only that page
+  });
+
   it('ignores addresses outside /seller', () => {
     expect(isSellerPath('/seller')).toBe(true);
     expect(isSellerPath('/seller/x')).toBe(true);

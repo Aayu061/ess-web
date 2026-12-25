@@ -476,6 +476,63 @@ describe('/seller/welcome page', () => {
   });
 });
 
+describe('seller privacy notice (S14 R2.5)', () => {
+  const words = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+  const page = async () => (await import('@/app/seller/(auth)/privacy/page')).default;
+  const privacy = async () => renderToStaticMarkup(await (await page())());
+
+  it('shows without a session, and never asks who is there', async () => {
+    const html = await privacy();
+    expect(words(html)).toContain('Seller privacy notice');
+    expect(auth.getUser).not.toHaveBeenCalled();
+    expect(auth.getSession).not.toHaveBeenCalled();
+  });
+
+  it('says what is kept, for how long, who to contact and what the seller must do with customer details', async () => {
+    const text = words(await privacy());
+    for (const part of [
+      'your name, your email address',
+      'one-way',
+      'about 2 days',
+      'Activity',
+      'no automatic deletion',
+      'only to answer that enquiry',
+      'extremess0121@gmail.com',
+      '+91 7977805245',
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toMatch(/anonym|draft/i);
+  });
+
+  it('is not indexed and not stored', async () => {
+    const { metadata } = await import('@/app/seller/layout');
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+    expect((await import('@/app/seller/(auth)/privacy/page')).metadata.robots).toBeUndefined(); // nothing overrides the layout
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    const res = await proxy(new NextRequest('https://ess.example/seller/privacy'));
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toContain('noindex');
+  });
+
+  it('is linked from the sign-in page', async () => {
+    const Page = (await import('@/app/seller/(auth)/login/page')).default;
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+    expect(html).toMatch(/href="\/seller\/privacy"[^>]*>Seller privacy notice</);
+  });
+
+  it('is linked from the first password, with the confirm sentence', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, mustChangePassword: true } }));
+    const Page = (await import('@/app/seller/(auth)/welcome/page')).default;
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ step: 'password' }) }));
+    expect(words(html)).toContain('By continuing you confirm that you have read the seller privacy notice.');
+    expect(html).toMatch(/href="\/seller\/privacy"[^>]*>seller privacy notice</);
+  });
+});
+
 describe('proxy for /seller', () => {
   const call = async (path: string, method = 'GET') => {
     const { NextRequest } = await import('next/server');

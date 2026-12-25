@@ -1,10 +1,12 @@
 'use client';
 
 import { useActionState, useState, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Alert } from '@/components/admin/alert';
 import { SlowNote } from '@/components/admin/slow-note';
+import { SELLER_PRIVACY_PATH } from '@/lib/seller/gate';
 import { passwordProblem } from '@/lib/seller/messages';
 import { sellerSignIn, setSellerPassword, verifyWelcomeLink, type SellerFormState } from '@/app/seller/actions/auth';
 
@@ -80,6 +82,9 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
           </div>
         </form>
       )}
+      <Link href={SELLER_PRIVACY_PATH} className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+        Seller privacy notice
+      </Link>
     </SellerCard>
   );
 }
@@ -131,6 +136,13 @@ export function SellerPasswordForm() {
         )}
       </Field>
       {state.error && <Alert>{state.error}</Alert>}
+      <p className="text-sm text-muted">
+        By continuing you confirm that you have read the{' '}
+        <Link href={SELLER_PRIVACY_PATH} className="text-cool underline underline-offset-4">
+          seller privacy notice
+        </Link>
+        .
+      </p>
       <Button type="submit" disabled={pending}>
         {pending ? 'Saving…' : 'Save password'}
       </Button>
