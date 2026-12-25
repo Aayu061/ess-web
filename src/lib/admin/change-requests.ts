@@ -12,9 +12,11 @@ export function changeRequestsHref(view: ChangeRequestView, page = 1): string {
   return search ? `${CHANGE_REQUESTS_PATH}?${search}` : CHANGE_REQUESTS_PATH;
 }
 
+export const CHANGE_REQUEST_ALREADY_DECIDED = 'This request was already decided.';
+
 /** PYS's own 409 sentences for these routes; any other conflict text is replaced by `changed`. */
 export const CHANGE_REQUEST_CONFLICTS: readonly string[] = [
-  'This request was already decided.',
+  CHANGE_REQUEST_ALREADY_DECIDED,
   'These details changed after the request was sent. Reject it and ask the seller to send a new one.',
   'The seller was changed by someone else. Reload and try again.',
 ];

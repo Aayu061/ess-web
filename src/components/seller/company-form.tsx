@@ -107,6 +107,8 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
   function send() {
     if (inFlight.current) return;
     inFlight.current = true;
+    // A Reload that brought no waiting request must not take the focus from what this send says.
+    reloaded.current = false;
     start(async () => {
       let result: CompanyState;
       try {

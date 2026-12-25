@@ -2,9 +2,9 @@
 
 import { revalidatePath, updateTag } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
-import { CHANGE_REQUEST_CONFLICTS, CHANGE_REQUEST_TEXT } from '@/lib/admin/change-requests';
+import { CHANGE_REQUEST_ALREADY_DECIDED, CHANGE_REQUEST_CONFLICTS, CHANGE_REQUEST_TEXT } from '@/lib/admin/change-requests';
 import { AdminAuthError, AdminForbiddenError, AdminValidationError, adminRequest } from '@/lib/admin/pys-admin';
-import { SELLER_MESSAGES, missingLabel } from '@/lib/admin/sellers';
+import { MISSING_LABELS, SELLER_MESSAGES, missingLabel, sellerCodesOf } from '@/lib/admin/sellers';
 import { PysError } from '@/lib/pys/client';
 
 /**
@@ -32,9 +32,10 @@ const LIST = '/admin/sellers';
 const requestPath = (id: unknown): string | null => (typeof id === 'string' && UUID.test(id) ? `/change-requests/${id}` : null);
 const gone = (): ChangeRequestActionState => ({ conflict: true, error: CHANGE_REQUEST_TEXT.gone });
 
-function sellerCodesOf(details: unknown): string[] {
-  const codes = (details as { sellerCodes?: unknown } | null | undefined)?.sellerCodes;
-  return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string').slice(0, 10) : [];
+function refresh() {
+  // A seller's details are shown on the shop's product pages (seller disclosure).
+  updateTag('products');
+  revalidatePath(LIST, 'layout');
 }
 
 function failure(err: unknown, what: 'apply' | 'reject'): ChangeRequestActionState {
@@ -44,11 +45,11 @@ function failure(err: unknown, what: 'apply' | 'reject'): ChangeRequestActionSta
   if (err instanceof AdminValidationError) {
     if (err.fields.reason) return { fields: { reason: CHANGE_REQUEST_TEXT.reason } };
     // At apply PYS names the seller's missing details by their plain names (e.g. agreementAcceptedOn).
-    const missing = Object.entries(err.fields).map(([field, message]) => {
-      const name = field.replace(/^changes\./, '');
-      const label = missingLabel(name);
-      return label === name ? message : label;
-    });
+    // Only names we have our own words for: PYS's text for anything else is never shown.
+    const missing = Object.keys(err.fields)
+      .map((field) => field.replace(/^changes\./, ''))
+      .filter((name) => Object.hasOwn(MISSING_LABELS, name))
+      .map(missingLabel);
     return what === 'apply' && missing.length > 0 ? { missing } : { error: SELLER_MESSAGES.notSaved };
   }
   if (err instanceof PysError) {
@@ -69,11 +70,12 @@ export async function applyChangeRequestAction(id: unknown, confirmDuplicateGsti
   try {
     await adminRequest('POST', `${path}/apply`, confirmDuplicateGstin === true ? { confirmDuplicateGstin: true } : {});
   } catch (err) {
-    return failure(err, 'apply');
+    const state = failure(err, 'apply');
+    // PYS may have saved the change with the answer lost: then "unreachable" now, or "already decided" on the retry.
+    if (state.error === SELLER_MESSAGES.unreachable || state.error === CHANGE_REQUEST_ALREADY_DECIDED) refresh();
+    return state;
   }
-  // A seller's details are shown on the shop's product pages (seller disclosure).
-  updateTag('products');
-  revalidatePath(LIST, 'layout');
+  refresh();
   return { ok: true };
 }
 

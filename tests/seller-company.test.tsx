@@ -237,6 +237,27 @@ describe('the company page', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Waiting for ESS' })));
   });
 
+  it('after a Reload that brought no waiting request, a later send keeps the focus on its sentence', async () => {
+    post = new PysError(409, 'CONFLICT', conflictText('CONFLICT', 'You already have a request waiting for ESS.'));
+    pys();
+    const view = await show();
+    type(/^Phone/, '1');
+    click('Review changes');
+    click('Yes, send to ESS');
+    await screen.findByRole('alert');
+    click('Reload');
+    post = { request: pending };
+    type(/^Phone/, '2');
+    click('Review changes');
+    click('Yes, send to ESS');
+    const said = await screen.findByText('Your request is sent to ESS.');
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    pys({ pending });
+    view.rerender((await CompanyPage()) as ReactElement);
+    await screen.findByRole('heading', { name: 'Waiting for ESS' });
+    expect(document.activeElement).toBe(screen.getByText('Your request is sent to ESS.'));
+  });
+
   it('after a read-only refusal the sentence stays, with the focus on it', async () => {
     post = new SellerForbiddenError('FORBIDDEN', 'Your seller account is suspended.');
     pys();

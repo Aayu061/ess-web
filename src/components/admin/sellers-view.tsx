@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import { ButtonLink } from '@/components/ui/button';
 import { loadAdmin } from '@/lib/admin/guard';
 import { isEssAdmin } from '@/lib/admin/nav';
@@ -39,17 +40,19 @@ function SellerBadges({ seller }: { seller: AdminSeller }) {
   );
 }
 
+/** The "Change requests" link of the Sellers list. Only ESS Admin decides them; without the number there is no link. */
+export async function SellersChangeRequests() {
+  const me = await loadAdmin(getMe(), LIST);
+  if (!me.ok || !isEssAdmin(me.data.roles)) return null;
+  const overview = await loadAdmin(adminRequest<AdminOverview | undefined>('GET', '/overview'), LIST);
+  return <ChangeRequestsLink count={overview.ok ? overview.data?.changeRequests : undefined} />;
+}
+
 /** The Sellers list below its heading (rendered per request, inside <Suspense>). All text is rendered as text. */
 export async function SellersScreen() {
-  const [result, me] = await Promise.all([
-    loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers'), LIST),
-    loadAdmin(getMe(), LIST),
-  ]);
+  const result = await loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers'), LIST);
   if (!result.ok) return <PysUnreachable retryHref={LIST} />;
   const sellers = result.data.sellers;
-  // Only ESS Admin decides change requests. Without the number the list still shows.
-  const overview = me.ok && isEssAdmin(me.data.roles) ? await loadAdmin(adminRequest<AdminOverview | undefined>('GET', '/overview'), LIST) : null;
-  const waiting = overview?.ok ? overview.data?.changeRequests : undefined;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -57,7 +60,10 @@ export async function SellersScreen() {
           {sellers.length} {sellers.length === 1 ? 'seller' : 'sellers'} · {sellers.filter((s) => s.status === 'PENDING_REVIEW').length} pending review
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ChangeRequestsLink count={waiting} />
+          {/* The list does not wait for the number. */}
+          <Suspense fallback={null}>
+            <SellersChangeRequests />
+          </Suspense>
           <ButtonLink href="/admin/sellers/new" size="sm">
             Add a seller
           </ButtonLink>

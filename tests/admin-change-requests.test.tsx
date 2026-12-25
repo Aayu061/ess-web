@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { Suspense, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 // ---- Fakes: PYS (adminRequest + getMe), Next's cache calls, the router. The real server actions run. ----
 
@@ -38,11 +38,12 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-ess-admin
 
 import { AdminAuthError, AdminForbiddenError, AdminValidationError } from '@/lib/admin/pys-admin';
 import { PysError } from '@/lib/pys/client';
+import { SELLER_MESSAGES } from '@/lib/admin/sellers';
 import type { AdminChangeRequest } from '@/lib/admin/types';
 import { applyChangeRequestAction, rejectChangeRequestAction } from '@/app/admin/actions/change-requests';
 import { ChangeRequestsScreen } from '@/components/admin/change-requests-view';
 import { OverviewCards } from '@/components/admin/overview-view';
-import { SellersScreen } from '@/components/admin/sellers-view';
+import { SellersChangeRequests, SellersScreen } from '@/components/admin/sellers-view';
 
 const ADMIN = { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Test Admin', email: 'a@example.com' };
 const STAFF = { roles: ['ESS_STAFF'], isPysAdmin: false, name: 'Test Staff', email: 's@example.com' };
@@ -92,9 +93,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The Suspense boundaries of a server component's tree (jsdom cannot run the async component inside one). */
+function boundaries(node: ReactNode): ReactElement<{ children: ReactElement; fallback: ReactNode }>[] {
+  if (Array.isArray(node)) return node.flatMap(boundaries);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  const own = node.type === Suspense ? [node as ReactElement<{ children: ReactElement; fallback: ReactNode }>] : [];
+  return [...own, ...boundaries(node.props.children)];
+}
+
 describe('the link to change requests', () => {
   it.each([
-    ['Sellers', () => SellersScreen()],
+    ['Sellers', () => SellersChangeRequests()],
     ['Overview', () => OverviewCards()],
   ])('%s shows it with the number to an ESS Admin', async (_name, screenOf) => {
     pys();
@@ -102,31 +111,40 @@ describe('the link to change requests', () => {
     expect(screen.getByRole('link', { name: 'Change requests (2)' }).getAttribute('href')).toBe('/admin/sellers/changes');
   });
 
-  it.each([
-    ['Sellers', () => SellersScreen()],
-    ['Overview', () => OverviewCards()],
-  ])('%s does not show it to ESS Staff', async (_name, screenOf) => {
+  it('Sellers does not show it to ESS Staff, and does not ask for the number', async () => {
     me.current = STAFF;
     pys();
-    render((await screenOf()) as ReactElement);
+    expect(await SellersChangeRequests()).toBeNull();
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('Overview does not show it to ESS Staff', async () => {
+    me.current = STAFF;
+    pys();
+    render((await OverviewCards()) as ReactElement);
     expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
   });
 
-  it('an older PYS without the number shows no link and nothing else changes', async () => {
-    adminRequest.mockImplementation(async (_m, path) => (path === '/sellers' ? { sellers: [] } : { requests: {}, products: { total: 0, published: 0 } }));
-    render((await SellersScreen()) as ReactElement);
-    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
-    expect(screen.getByText('No sellers yet')).toBeTruthy();
+  it('the Sellers list does not wait for the number', async () => {
+    adminRequest.mockImplementation((_m, path) => (path === '/sellers' ? Promise.resolve({ sellers: [] }) : new Promise(() => undefined)));
+    const tree = await SellersScreen();
+    expect(adminRequest.mock.calls.map(([, path]) => path)).toEqual(['/sellers']);
+    const [boundary, ...others] = boundaries(tree);
+    expect(others).toEqual([]);
+    expect(boundary.props.fallback).toBeNull();
+    expect(boundary.props.children.type).toBe(SellersChangeRequests);
   });
 
-  it('the Sellers list still shows when the number cannot be read', async () => {
+  it('an older PYS without the number shows no link', async () => {
+    adminRequest.mockResolvedValue({ requests: {}, products: { total: 0, published: 0 } });
+    render((await SellersChangeRequests()) as ReactElement);
+    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
+  });
+
+  it('a number that cannot be read shows no link', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    adminRequest.mockImplementation(async (_m, path) => {
-      if (path === '/sellers') return { sellers: [] };
-      throw new TypeError('fetch failed');
-    });
-    render((await SellersScreen()) as ReactElement);
-    expect(screen.getByText('No sellers yet')).toBeTruthy();
+    adminRequest.mockRejectedValue(new TypeError('fetch failed'));
+    render((await SellersChangeRequests()) as ReactElement);
     expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
   });
 });
@@ -277,11 +295,73 @@ describe('deciding a request', () => {
     expect(alert.textContent).toBe(sentence);
     await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(card()).toBeTruthy();
-    expect(revalidatePath).not.toHaveBeenCalled();
+    // "Already decided" may be our own lost answer: the shop and the sellers are refreshed.
+    expect(revalidatePath.mock.calls.length > 0).toBe(sentence === 'This request was already decided.');
+    expect(updateTag.mock.calls.length > 0).toBe(sentence === 'This request was already decided.');
     // act(): the reload is a transition; without it jsdom can leave it unflushed under load.
     await act(async () => click('Reload'));
     expect(router.refresh).toHaveBeenCalled();
     expect(await screen.findByText('The list was reloaded.')).toBeTruthy();
+  });
+
+  it('a second Reload takes the focus to the sentence again', async () => {
+    write = () => {
+      throw new PysError(409, 'CONFLICT', 'something PYS never says');
+    };
+    pys();
+    await show();
+    for (let turn = 0; turn < 2; turn++) {
+      click('Apply');
+      click('Yes, apply');
+      await screen.findByRole('button', { name: 'Reload' });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
+      await act(async () => click('Reload'));
+      const said = await screen.findByText('The list was reloaded.');
+      await waitFor(() => expect(document.activeElement).toBe(said));
+    }
+  });
+
+  it('never shows PYS wording for a field it does not know', async () => {
+    write = () => {
+      throw new AdminValidationError({ internalThing: 'column internal_thing violates a rule', phone: 'raw phone text' });
+    };
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    const alert = await within(card()).findByRole('alert');
+    expect(within(alert).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Phone is required']);
+    expect(alert.textContent).not.toMatch(/internal|raw phone/);
+  });
+
+  it('says it could not be saved when only unknown fields are named', async () => {
+    write = () => {
+      throw new AdminValidationError({ internalThing: 'column internal_thing violates a rule' });
+    };
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    expect((await screen.findByRole('alert')).textContent).toBe(SELLER_MESSAGES.notSaved);
+  });
+
+  it.each([
+    [new PysError(409, 'CONFLICT', 'This request was already decided.'), 'This request was already decided.'],
+    [new TypeError('fetch failed'), SELLER_MESSAGES.unreachable],
+  ])('still says what happened when the refreshed list no longer has the request (%o)', async (refusal, sentence) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    write = () => {
+      throw refusal;
+    };
+    pys();
+    const view = await show();
+    click('Apply');
+    click('Yes, apply');
+    await screen.findByRole('alert');
+    pys([]);
+    view.rerender((await ChangeRequestsScreen({ searchParams: Promise.resolve({}) })) as ReactElement);
+    const said = await screen.findByText(`CoolCo: ${sentence}`);
+    await waitFor(() => expect(document.activeElement).toBe(said));
   });
 
   it('shows what is missing at the request, readably, when PYS names the bare field', async () => {
@@ -323,6 +403,30 @@ describe('the actions', () => {
     expect((await rejectChangeRequestAction(ID, '   ')).fields?.reason).toBeTruthy();
     expect((await rejectChangeRequestAction(ID, 'x'.repeat(501))).fields?.reason).toBeTruthy();
     expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('refresh the shop and the sellers when an apply may have been saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const refusal of [new TypeError('fetch failed'), new PysError(500, 'INTERNAL_SERVER_ERROR', 'x'), new PysError(409, 'CONFLICT', 'This request was already decided.')]) {
+      updateTag.mockClear();
+      revalidatePath.mockClear();
+      adminRequest.mockRejectedValue(refusal);
+      await applyChangeRequestAction(ID);
+      expect(updateTag).toHaveBeenCalledWith('products');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/sellers', 'layout');
+    }
+  });
+
+  it('refresh nothing on other refusals, or when a reject fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const refusal of [new PysError(404, 'NOT_FOUND', 'x'), new PysError(409, 'DUPLICATE_GSTIN', 'x'), new AdminValidationError({ phone: 'x' }), new AdminForbiddenError()]) {
+      adminRequest.mockRejectedValue(refusal);
+      await applyChangeRequestAction(ID);
+    }
+    adminRequest.mockRejectedValue(new TypeError('fetch failed'));
+    await rejectChangeRequestAction(ID, 'why');
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it('log status and code only', async () => {

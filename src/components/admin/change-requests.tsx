@@ -9,7 +9,7 @@ import { Field, Textarea } from '@/components/ui/field';
 import { handleAdminAccess } from '@/lib/admin/access-redirect';
 import { CHANGE_REQUEST_TEXT } from '@/lib/admin/change-requests';
 import { formatReceived } from '@/lib/admin/requests';
-import { SELLER_MESSAGES, sellerHref, sellerStatusLabel, type SellerStatus } from '@/lib/admin/sellers';
+import { SELLER_MESSAGES, duplicateGstinQuestion, sellerHref, sellerStatusLabel, type SellerStatus } from '@/lib/admin/sellers';
 import type { AdminChangeRequest } from '@/lib/admin/types';
 import { companyFieldLabel } from '@/lib/seller/company';
 import { Alert } from './alert';
@@ -22,7 +22,15 @@ const RELOAD = Symbol('reload');
 
 interface ListActions {
   onDone: (text: string) => void;
+  /** A failure to say above the list, only if the request is no longer in it. */
+  onFailed: (requestId: string, text: string) => void;
   onReload: () => void;
+}
+
+/** A new object each time, so that the same words take the focus again. */
+interface Notice {
+  text: string | typeof RELOAD;
+  unlessListed?: string;
 }
 
 /** Old, asked and current values, as plain text only (they are what the seller typed). */
@@ -50,7 +58,7 @@ function Values({ request }: { request: AdminChangeRequest }) {
 }
 
 /** Apply or Reject, each asking first. */
-function Decision({ request, headingId, onDone, onReload }: { request: AdminChangeRequest; headingId: string } & ListActions) {
+function Decision({ request, headingId, onDone, onFailed, onReload }: { request: AdminChangeRequest; headingId: string } & ListActions) {
   const router = useRouter();
   const [asking, setAsking] = useState<'apply' | 'reject' | null>(null);
   const [state, setState] = useState<ChangeRequestActionState>({});
@@ -114,6 +122,8 @@ function Decision({ request, headingId, onDone, onReload }: { request: AdminChan
       // A wrong reason keeps the question open; anything else is answered below the buttons.
       if (!result.fields) setAsking(null);
       if (result.ok) onDone(done);
+      // The page may come back without this request (a saved change whose answer was lost).
+      else if (result.error) onFailed(request.id, `${name}: ${result.error}`);
     });
   }
 
@@ -194,7 +204,7 @@ function Decision({ request, headingId, onDone, onReload }: { request: AdminChan
       {state.duplicateGstin && (
         <div role="group" aria-label="Duplicate GSTIN" className="flex flex-col gap-3 rounded-2xl border border-heat/40 bg-heat/8 p-4">
           <p className="font-semibold wrap-anywhere">
-            Another seller already has this GSTIN{state.duplicateGstin.sellerCodes.length > 0 ? ` (${state.duplicateGstin.sellerCodes.join(', ')})` : ''}. Save it anyway?
+            {duplicateGstinQuestion(state.duplicateGstin.sellerCodes)}
           </p>
           <div className="flex flex-wrap gap-3">
             <PendingButton ref={anywayRef} type="button" size="sm" pending={sending} pendingLabel="Saving…" onClick={() => apply(true)}>
@@ -251,7 +261,7 @@ function Decision({ request, headingId, onDone, onReload }: { request: AdminChan
   );
 }
 
-function RequestCard({ request, onDone, onReload }: { request: AdminChangeRequest } & ListActions) {
+function RequestCard({ request, onDone, onFailed, onReload }: { request: AdminChangeRequest } & ListActions) {
   const headingId = useId();
   const { seller, status } = request;
   return (
@@ -277,7 +287,7 @@ function RequestCard({ request, onDone, onReload }: { request: AdminChangeReques
       {status === 'PENDING' && (
         <>
           {request.clearsVerification && <p className="font-semibold text-heat-text">{CHANGE_REQUEST_TEXT.clearsVerification}</p>}
-          <Decision request={request} headingId={headingId} onDone={onDone} onReload={onReload} />
+          <Decision request={request} headingId={headingId} onDone={onDone} onFailed={onFailed} onReload={onReload} />
         </>
       )}
     </article>
@@ -287,24 +297,27 @@ function RequestCard({ request, onDone, onReload }: { request: AdminChangeReques
 /** One page of requests. What was just done is said above the list, because a decided request leaves the open list. */
 export function ChangeRequestList({ requests, emptyText }: { requests: readonly AdminChangeRequest[]; emptyText: string }) {
   const router = useRouter();
-  const [notice, setNotice] = useState<string | typeof RELOAD | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [reloading, startReload] = useTransition();
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const said = notice && !requests.some((r) => r.id === notice.unlessListed) ? notice : null;
   useEffect(() => {
-    if (notice) noticeRef.current?.focus();
-  }, [notice]);
+    if (said) noticeRef.current?.focus();
+  }, [said]);
 
+  const done = (text: string) => setNotice({ text });
+  const failed = (unlessListed: string, text: string) => setNotice({ text, unlessListed });
   const reload = () => {
-    setNotice(RELOAD);
+    setNotice({ text: RELOAD });
     startReload(() => router.refresh());
   };
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div role="status">
-        {notice && (
+        {said && (
           <p ref={noticeRef} tabIndex={-1} className="rounded-2xl bg-cool/10 px-4 py-3 font-semibold text-ink wrap-anywhere">
-            {notice === RELOAD ? (reloading ? RELOADING : RELOADED) : notice}
+            {said.text === RELOAD ? (reloading ? RELOADING : RELOADED) : said.text}
           </p>
         )}
       </div>
@@ -314,7 +327,7 @@ export function ChangeRequestList({ requests, emptyText }: { requests: readonly 
         <ul aria-label="Change requests" className="flex flex-col gap-4">
           {requests.map((r) => (
             <li key={r.id} className="min-w-0">
-              <RequestCard request={r} onDone={setNotice} onReload={reload} />
+              <RequestCard request={r} onDone={done} onFailed={failed} onReload={reload} />
             </li>
           ))}
         </ul>
