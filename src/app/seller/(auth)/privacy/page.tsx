@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { SellerCard } from '@/components/seller/seller-forms';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getSiteBasics } from '@/lib/data';
-import { SELLER_LOGIN_PATH } from '@/lib/seller/gate';
+import { formatDate } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Seller privacy notice' };
+
+/** The "Last updated" date shown. Change it whenever the wording below changes. */
+const UPDATED_ON = '2026-12-25';
 
 /**
  * The privacy notice for seller users (S14 R2.5), open without signing in; contact details come from the business
@@ -38,7 +40,15 @@ function sections(seller: { legalName: string; address: string; officer: string;
       heading: 'Who can see it',
       text: [
         "ESS staff. Other people with access to your company's account see your name next to what you did.",
-        'These companies handle data for us: Supabase stores our database, files and sign-in in Mumbai, India. Render runs our business system and Vercel runs this website, both in the United States. Google sends our emails and stores our encrypted backups.',
+        'These companies handle data for us: Supabase stores our database, files and sign-in in Mumbai, India. Render runs our business system in Singapore. Vercel runs this website. Google sends our emails and stores our encrypted backups.',
+      ],
+    },
+    {
+      heading: 'What the public and customers see',
+      text: [
+        "When one of your ACs is shown on the website, anyone can see the listing: its details (including the consumer care phone or email), photo and price. Next to it they see your business's name, legal name, address, GSTIN, phone, email, grievance contact (name, email and phone) and return policy.",
+        'A photo you upload is stored at a public web address as soon as you upload it, before ESS approves it. Do not upload a photo that others must not see.',
+        "When a price is sent for an enquiry, the price and the note with it are emailed to the customer with your business's name, if they gave an email address. The price and your business's name also show on their tracking page.",
       ],
     },
     {
@@ -75,6 +85,7 @@ export default async function SellerPrivacyPage() {
   return (
     <SellerCard title="Seller privacy notice">
       <div className="flex flex-col gap-6 wrap-anywhere">
+        <p className="text-sm text-muted">Last updated {formatDate(UPDATED_ON)}</p>
         {sections({ legalName: identity.legalName, address: identity.address, officer: name ?? 'our grievance officer', email: email ?? identity.email, phone: phone ?? identity.phone }).map((s) => (
           <section key={s.heading} className="flex flex-col gap-2">
             <h2 className="text-lg font-bold">{s.heading}</h2>
@@ -94,9 +105,10 @@ export default async function SellerPrivacyPage() {
             )}
           </section>
         ))}
-        <Link href={SELLER_LOGIN_PATH} className="inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
-          Back to sign in
-        </Link>
+        {/* /seller sends each person on: sign in, the first password, or home. A full page load, as every way in. */}
+        <a href="/seller" className="inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+          Back
+        </a>
       </div>
     </SellerCard>
   );

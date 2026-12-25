@@ -517,6 +517,60 @@ describe('seller privacy notice (S14 R2.5)', () => {
     expect(res.headers.get('x-robots-tag')).toContain('noindex');
   });
 
+  it('says where each company works only where that is known', async () => {
+    const text = words(await privacy());
+    expect(text).toContain('Mumbai, India');
+    expect(text).toContain('Render runs our business system in Singapore.');
+    expect(text).toContain('Vercel runs this website.');
+    expect(text).not.toContain('United States');
+  });
+
+  it('says what anyone can see and what a customer receives', async () => {
+    const text = words(await privacy());
+    for (const part of [
+      'anyone can see',
+      "your business's name, legal name, address, GSTIN, phone, email",
+      'grievance contact (name, email and phone)',
+      'return policy',
+      'public web address as soon as you upload it',
+      'emailed to the customer',
+      'if they gave an email address',
+      'tracking page',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('shows when it was last updated', async () => {
+    expect(words(await privacy())).toContain('Last updated Fri, 25 Dec 2026');
+  });
+
+  it('its Back link goes to /seller, which sends each person to the right place', async () => {
+    const html = await privacy();
+    expect(html).toMatch(/<a [^>]*href="\/seller"[^>]*>Back</);
+    expect(html).not.toContain('Back to sign in');
+
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    const open = () => proxy(new NextRequest('https://ess.example/seller'));
+    const home = async () => (await import('@/app/seller/(panel)/page')).default();
+    // no session: sign in
+    expect((await open()).headers.get('location')).toBe('https://ess.example/seller/login?next=%2Fseller');
+    signedIn();
+    expect((await open()).headers.get('location')).toBeNull();
+    // first password due: back to the password step, whichever way PYS says it
+    fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, mustChangePassword: true } }));
+    expect(await redirectOf(home())).toBe('/seller/welcome?step=password');
+    fetchMock.mockResolvedValue(pysFail(403, 'PASSWORD_CHANGE_REQUIRED', 'x'));
+    expect(await redirectOf(home())).toBe('/seller/welcome?step=password');
+    // signed in: the home page
+    fetchMock.mockImplementation(async () => json(200, { success: true, data: ME }));
+    expect(renderToStaticMarkup(await home())).toContain('CoolCo Appliances');
+    // switched off
+    fetchMock.mockImplementation(async () => pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'));
+    expect(renderToStaticMarkup(await home())).toContain('The seller area is not available yet.');
+  });
+
   it('is linked from the sign-in page', async () => {
     const Page = (await import('@/app/seller/(auth)/login/page')).default;
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
