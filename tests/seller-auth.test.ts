@@ -11,7 +11,7 @@ const cookieStore = {
   set: vi.fn((name: string, value: string) => void jar.set(name, value)),
   delete: vi.fn(),
 };
-vi.mock('next/headers', () => ({ cookies: async () => cookieStore }));
+vi.mock('next/headers', () => ({ cookies: async () => cookieStore, headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.7' }) }));
 vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), connection: async () => undefined }));
 
 class Redirected extends Error {
@@ -255,6 +255,58 @@ describe('a 422 sentence', () => {
 });
 
 describe('sellerSignIn', () => {
+  const ATTEMPT = 'https://pys.test/api/v1/ess/seller/sign-in/attempt';
+  const SUCCESS = 'https://pys.test/api/v1/ess/seller/sign-in/success';
+  const calledUrls = () => fetchMock.mock.calls.map((c) => c[0]);
+  type Answer = () => Response | Promise<Response>;
+  /** PYS: `attempt` answers the question before the password check, `success` the report after it. */
+  const pys = (attempt: Answer, success: Answer = () => json(200, { success: true, data: { ok: true } })) =>
+    fetchMock.mockImplementation(async (url: string) => (url === ATTEMPT ? attempt() : success()));
+  const allowed = () => json(200, { success: true, data: { allowed: true } });
+  const GOOD = { email: 'asha@coolco.example', password: 'pw-pw-pw-pw-1' };
+
+  beforeEach(() => {
+    pys(allowed);
+    auth.signInWithPassword.mockResolvedValue({ data: { user: { id: 'u1', user_metadata: {} }, session: { access_token: ACTOR_TOKEN } }, error: null });
+  });
+
+  it('asks PYS before Supabase', async () => {
+    const { sellerSignIn } = await actions();
+    let askedFirst: unknown[] = [];
+    auth.signInWithPassword.mockImplementation(async () => {
+      askedFirst = calledUrls();
+      return { data: { user: null }, error: { status: 400 } };
+    });
+    expect(await sellerSignIn({}, form(GOOD))).toEqual({ error: 'Email or password is wrong.' });
+    expect(askedFirst).toEqual([ATTEMPT]);
+    expect(calledUrls()).toEqual([ATTEMPT]); // a wrong password is never reported as a success
+  });
+
+  it.each<[string, Answer, string]>([
+    ['limited', () => json(429, { success: false, error: { code: 'SIGN_IN_LIMITED', message: 'x', details: { retryAfterMinutes: 12 } } }), 'Too many tries. Try again in 12 minutes.'],
+    ['unreachable', () => Promise.reject(new TypeError('fetch failed')), 'We could not reach the sign-in service. Please try again in a minute.'],
+    ['switched off', () => pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'), 'The seller area is not available yet.'],
+  ])('%s -> Supabase is not called', async (_name, attempt, error) => {
+    pys(attempt);
+    const { sellerSignIn } = await actions();
+    expect(await sellerSignIn({}, form(GOOD))).toEqual({ error });
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(logged()).toBe('[]');
+  });
+
+  it('a good sign-in calls /sign-in/success with the new token; its failure does not stop the sign-in', async () => {
+    const { sellerSignIn } = await actions();
+    const successes: Array<Answer | undefined> = [undefined, () => pysFail(503, 'SIGN_IN_CHECK_UNAVAILABLE', 'x'), () => Promise.reject(new TypeError('fetch failed'))];
+    for (const success of successes) {
+      fetchMock.mockClear();
+      pys(allowed, success);
+      expect(await redirectOf(sellerSignIn({}, form(GOOD)))).toBe('/seller');
+      expect(calledUrls()).toEqual([ATTEMPT, SUCCESS]);
+      expect(fetchMock.mock.calls[1][1].headers['X-PYS-Actor-Token']).toBe(ACTOR_TOKEN);
+    }
+    expect(logged()).toBe('[]');
+  });
+
   it('gives the same message for a wrong password and an unknown email', async () => {
     const { sellerSignIn } = await actions();
     auth.signInWithPassword.mockResolvedValue({ data: { user: null }, error: { status: 400, code: 'invalid_credentials' } });

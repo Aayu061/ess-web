@@ -6,6 +6,7 @@ import { serverEnv } from '@/lib/env';
 import { CHANGE_PASSWORD_PAGE, safeAdminNext } from '@/lib/admin/gate';
 import { DEV_TOKEN_COOKIE, DEV_TOKENS, devLoginEnabled } from '@/lib/admin/dev-login';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
+import { askToSignIn, signInWorked } from '@/lib/sign-in-limit';
 
 export interface AuthFormState {
   error?: string;
@@ -26,6 +27,10 @@ export async function signIn(_prev: AuthFormState, formData: FormData): Promise<
   const supabase = await createSupabaseServer();
   if (!supabase) return { error: NOT_SET_UP };
 
+  // PYS counts the try first; without its yes the password is not checked.
+  const asked = await askToSignIn('admin', email);
+  if (!asked.ok) return { error: asked.error };
+
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     // Never say whether the email has an account.
@@ -34,6 +39,7 @@ export async function signIn(_prev: AuthFormState, formData: FormData): Promise<
     if (status === 0 || status >= 500) return { error: 'We could not reach the sign-in service. Please try again in a minute.' };
     return { error: 'Email or password is wrong.' };
   }
+  if (data.session?.access_token) await signInWorked('admin', data.session.access_token);
   if (data.user.user_metadata?.must_change_password === true) redirect(CHANGE_PASSWORD_PAGE);
   redirect(safeAdminNext(text(formData, 'next')) ?? '/admin');
 }
@@ -51,7 +57,9 @@ export async function sendReset(_prev: AuthFormState, formData: FormData): Promi
   if (!email) return { error: 'Enter your email address.' };
   const supabase = await createSupabaseServer();
   if (!supabase) return { error: NOT_SET_UP };
-  // Same answer whatever happens, so this can't be used to find out who has an account.
+  // Same answer whatever happens, so this can't be used to find out who has an account. Counted like a sign-in try:
+  // without a yes from PYS no email is sent.
+  if (!(await askToSignIn('admin', email)).ok) return { message: RESET_ANSWER };
   await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${serverEnv().SITE_URL}/admin/reset` }).catch(() => undefined);
   return { message: RESET_ANSWER };
 }

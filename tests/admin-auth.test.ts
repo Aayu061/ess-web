@@ -11,7 +11,7 @@ const cookieStore = {
   set: vi.fn((name: string, value: string) => void jar.set(name, value)),
   delete: vi.fn((c: string | { name: string; path?: string }) => void jar.delete(typeof c === 'string' ? c : c.name)),
 };
-vi.mock('next/headers', () => ({ cookies: async () => cookieStore }));
+vi.mock('next/headers', () => ({ cookies: async () => cookieStore, headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.7' }) }));
 
 class Redirected extends Error {
   constructor(public url: string) {
@@ -59,6 +59,16 @@ function setEnv(env: Record<string, string | undefined>) {
   }
 }
 
+// ---- PYS sign-in limit (S14 R2.5): asked before each password check ----
+
+const PYS_ADMIN = 'http://localhost:4010/api/v1/ess/admin';
+const pysAnswer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const allowed = async () => pysAnswer(200, { success: true, data: { allowed: true, ok: true } });
+const limited = async () => pysAnswer(429, { success: false, error: { code: 'SIGN_IN_LIMITED', message: 'x', details: { retryAfterMinutes: 7 } } });
+const unreachable = async (): Promise<Response> => Promise.reject(new TypeError('fetch failed'));
+const fetchMock = vi.fn<(url: string, init: RequestInit & { headers: Record<string, string> }) => Promise<Response>>();
+const calledUrls = () => fetchMock.mock.calls.map((c) => c[0]);
+
 const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key' };
 
 beforeEach(() => {
@@ -70,9 +80,13 @@ beforeEach(() => {
   auth.updateUser.mockResolvedValue({ data: {}, error: null });
   vi.resetModules();
   setEnv({ NODE_ENV: 'development', PYS_API_URL: 'http://localhost:4010', SITE_URL: 'https://ess.example', ...SUPABASE });
+  setEnv({ PYS_INTEGRATION_KEY_ID: 'essweb_test', PYS_INTEGRATION_SECRET: 'secret-123' });
+  fetchMock.mockImplementation(allowed);
+  vi.stubGlobal('fetch', fetchMock);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 // ---- Pure rules ----
@@ -226,6 +240,38 @@ describe('proxy for /admin', () => {
 // ---- Server actions ----
 
 describe('signIn', () => {
+  const GOOD = { email: 'a@ess.example', password: 'right-password' };
+  const signedInUser = (metadata = {}) => ({ data: { user: { user_metadata: metadata }, session: { access_token: 'staff-token' } }, error: null });
+
+  it.each([
+    ['limited', limited, 'Too many tries. Try again in 7 minutes.'],
+    ['unreachable', unreachable, 'We could not reach the sign-in service. Please try again in a minute.'],
+  ])('%s -> the reason, and Supabase is not called', async (_name, answer, error) => {
+    fetchMock.mockImplementation(answer);
+    const { signIn } = await import('@/app/admin/actions/auth');
+    expect(await signIn({}, form(GOOD))).toEqual({ error });
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('uses the admin route and still works while the seller switch is off', async () => {
+    fetchMock.mockImplementation(async (url) =>
+      url.includes('/ess/seller/') ? pysAnswer(503, { success: false, error: { code: 'SELLER_PORTAL_DISABLED', message: 'x' } }) : allowed(),
+    );
+    auth.signInWithPassword.mockResolvedValue(signedInUser());
+    const { signIn } = await import('@/app/admin/actions/auth');
+    expect(await redirectOf(signIn({}, form(GOOD)))).toBe('/admin');
+    expect(calledUrls()).toEqual([`${PYS_ADMIN}/sign-in/attempt`, `${PYS_ADMIN}/sign-in/success`]);
+    expect(fetchMock.mock.calls[1][1].headers['X-PYS-Actor-Token']).toBe('staff-token');
+  });
+
+  it('reports a first sign-in too, and a failed report does not stop the sign-in', async () => {
+    fetchMock.mockImplementation(async (url) => (url.endsWith('/success') ? unreachable() : allowed()));
+    auth.signInWithPassword.mockResolvedValue(signedInUser({ must_change_password: true }));
+    const { signIn } = await import('@/app/admin/actions/auth');
+    expect(await redirectOf(signIn({}, form(GOOD)))).toBe('/admin/change-password');
+    expect(calledUrls()).toEqual([`${PYS_ADMIN}/sign-in/attempt`, `${PYS_ADMIN}/sign-in/success`]);
+  });
+
   it('never says whether the email exists', async () => {
     auth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { status: 400, code: 'invalid_credentials' } });
     const { signIn } = await import('@/app/admin/actions/auth');
@@ -322,6 +368,24 @@ describe('sign out (POST /admin/sign-out)', () => {
 });
 
 describe('sendReset', () => {
+  it('asks the admin sign-in route first, with the typed email', async () => {
+    const { sendReset } = await import('@/app/admin/actions/auth');
+    await sendReset({}, form({ email: 'who@ess.example' }));
+    expect(calledUrls()).toEqual([`${PYS_ADMIN}/sign-in/attempt`]);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).email).toBe('who@ess.example');
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['limited', limited],
+    ['unreachable', unreachable],
+  ])('%s -> same answer, Supabase not called', async (_name, answer) => {
+    fetchMock.mockImplementation(answer);
+    const { sendReset } = await import('@/app/admin/actions/auth');
+    expect(await sendReset({}, form({ email: 'who@ess.example' }))).toEqual({ message: 'If this email has an account, we sent a link.' });
+    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
   it('gives the same answer whether or not the email has an account, with a link back to this site', async () => {
     const { sendReset } = await import('@/app/admin/actions/auth');
     expect(await sendReset({}, form({ email: 'who@ess.example' }))).toEqual({ message: 'If this email has an account, we sent a link.' });

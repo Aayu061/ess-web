@@ -100,6 +100,46 @@ function verify(req, body) {
   return createHmac('sha256', SECRET).update(canonical).digest('hex') === h('x-pys-signature');
 }
 
+// ---------------------------------------------------------------- sign-in limit ({/ess/seller,/ess/admin}/sign-in/*)  S14 R2.5
+// Like PYS signInLimits.service: tries are counted before the password check, in one place for both areas, with the same
+// limits; a good sign-in clears the account's counters but not the visitor's. In memory, so a restart clears them.
+const SIGN_IN_LIMITS = [
+  { max: 8, minutes: 15, key: (visitor, email) => `${visitor}:${email}` },
+  { max: 40, minutes: 15, key: (visitor) => `visitor:${visitor}` },
+  { max: 100, minutes: 60, key: (_visitor, email) => `email:${email}` },
+];
+const signInTries = new Map();
+
+function signInRoute(req, res, path, rawBody) {
+  if (req.method !== 'POST' || (path !== '/sign-in/attempt' && path !== '/sign-in/success')) return false;
+  const body = readJson(rawBody);
+  if (!body) return fail(res, 400, 'BAD_REQUEST', 'Invalid JSON body'), true;
+  const visitor = /^[0-9a-f]{64}$/.test(body.clientIpHash) ? body.clientIpHash : 'unknown';
+  if (path === '/sign-in/success') {
+    const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
+    const email = (SELLER_ACTORS[token] ?? ACTORS[token])?.email;
+    if (!email) return fail(res, 401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.'), true;
+    signInTries.delete(SIGN_IN_LIMITS[0].key(visitor, email));
+    signInTries.delete(SIGN_IN_LIMITS[2].key(visitor, email));
+    return ok(res, { ok: true }), true;
+  }
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+    return fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'email', message: 'Invalid email address' }]), true;
+  }
+  for (const { max, minutes, key } of SIGN_IN_LIMITS) {
+    const k = key(visitor, email);
+    let row = signInTries.get(k);
+    if (!row || row.startedAt + minutes * 60_000 <= Date.now()) signInTries.set(k, (row = { startedAt: Date.now(), hits: 0 }));
+    row.hits += 1;
+    if (row.hits > max) {
+      const retryAfterMinutes = Math.max(1, Math.ceil((row.startedAt - Date.now()) / 60_000 + minutes));
+      return fail(res, 429, 'SIGN_IN_LIMITED', `Too many sign-in tries. Please try again in ${retryAfterMinutes} minutes.`, { retryAfterMinutes }), true;
+    }
+  }
+  return ok(res, { allowed: true }), true;
+}
+
 // ---------------------------------------------------------------- ESS admin area (/ess/admin/*)
 // In memory, same response shapes as PYS (server/src/services/essAdmin.service.ts and
 // intake.service.ts). The site's dev sign-in sends one of these fixed tokens; anything else is 401.
@@ -2298,6 +2338,7 @@ function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
 function sellerRoute(req, res, path, body, url) {
   res.setHeader('Cache-Control', 'no-store');
   if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
+  if (signInRoute(req, res, path, body)) return; // no session yet
   const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
   if (!token) return fail(res, 401, 'UNAUTHORIZED', 'Please sign in to the seller area.');
   const actor = SELLER_ACTORS[token];
@@ -2391,6 +2432,7 @@ function sellerUsersRoute(path, method, rawBody, actor) {
 /** Like PYS requireEssRole: the person's token decides who is acting. */
 function adminRoute(req, res, path, url, body) {
   res.setHeader('Cache-Control', 'no-store');
+  if (signInRoute(req, res, path, body)) return; // no session yet
   const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
   if (!token) return fail(res, 401, 'UNAUTHORIZED', 'Please sign in to the ESS admin area.');
   const actor = ACTORS[token];
