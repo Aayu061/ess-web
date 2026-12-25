@@ -141,3 +141,13 @@ export async function saveNote(lineId: string, rawNote: string): Promise<Enquiry
   if (note.length > NOTE_MAX) return { fields: { note: ENQUIRY_MESSAGES.noteTooLong } };
   return callPys(`${path}/note`, { note });
 }
+
+/**
+ * "Remove customer details from the seller" (S14 R2.4), after a sale or "not taken": PYS hides the customer from that
+ * seller's view for good and refuses any line that may not be hidden. Staff keep seeing the customer.
+ */
+export async function removeCustomerAction(lineId: string): Promise<EnquiryActionState> {
+  const path = linePath(lineId);
+  if (!path) return { error: ENQUIRY_MESSAGES.gone };
+  return callPys(`${path}/remove-customer`, {});
+}

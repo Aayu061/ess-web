@@ -114,7 +114,7 @@ export default async function SellerHomePage() {
     <>
       <header>
         <p className="text-sm font-semibold text-muted">{me.seller.code}</p>
-        <h1 className="text-2xl font-bold text-ink">{me.seller.name}</h1>
+        <h1 className="text-2xl font-bold wrap-anywhere text-ink">{me.seller.name}</h1>
         <p className="mt-1 text-muted">You are signed in as {me.role === 'OWNER' ? 'owner' : 'member'}.</p>
       </header>
       <p className="text-ink">Add listings, change your products, and keep your stock up to date.</p>

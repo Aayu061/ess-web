@@ -12,7 +12,7 @@ vi.mock('next/cache', () => ({ revalidatePath: (p: string) => revalidatePath(p) 
 
 import { AdminAuthError, AdminForbiddenError, AdminValidationError } from '@/lib/admin/pys-admin';
 import { PysError } from '@/lib/pys/client';
-import { closeEnquiry, getHandoverText, handoverAction, saveNote, sendPrice } from '@/app/admin/actions/enquiries';
+import { closeEnquiry, getHandoverText, handoverAction, saveNote, sendPrice, removeCustomerAction } from '@/app/admin/actions/enquiries';
 
 function form(fields: Record<string, string>) {
   const fd = new FormData();
@@ -235,5 +235,34 @@ describe('saveNote (the chase note)', () => {
   it('shows PYS field messages as the note message', async () => {
     adminRequest.mockRejectedValue(new AdminValidationError({ note: 'Too big' }));
     expect((await saveNote('line-1-1', 'ok')).fields?.note).toBe('Keep the note to 500 characters or fewer.');
+  });
+});
+
+describe('removeCustomerAction (S14 R2.4)', () => {
+  it('posts to the line’s remove-customer address and refreshes the list', async () => {
+    adminRequest.mockImplementation(async () => ({ lineId: 'line-3-1', lineIds: ['line-3-1'], removedAt: '2026-12-25T00:00:00Z' }));
+    expect(await removeCustomerAction('line-3-1')).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-3-1/remove-customer', {});
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
+  });
+
+  it('refuses a bad id without calling PYS', async () => {
+    expect((await removeCustomerAction('  ')).error).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'This enquiry was not passed to a seller.',
+    'Close this seller\'s other lines of this enquiry first.',
+    'This enquiry changed, reload it.',
+    'This enquiry is not approved yet or is already closed.',
+  ])('passes on "%s"', async (sentence) => {
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', sentence));
+    expect(await removeCustomerAction('line-3-1')).toEqual({ conflict: true, error: sentence });
+  });
+
+  it('an older PYS without the route says the enquiry was not found', async () => {
+    adminRequest.mockRejectedValue(new PysError(404, 'NOT_FOUND', 'Not found'));
+    expect(await removeCustomerAction('line-3-1')).toMatchObject({ conflict: true });
   });
 });

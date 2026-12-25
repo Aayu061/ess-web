@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect } from 'react';
  * server: after a suspension, a "not taken" or the end of the session that would show details that are no longer the
  * person's to see. So the links into, within and out of the page are plain <a> (a full page load), and the two cases a
  * link does not cover are handled here: a sign-in page reached by client navigation, and a page the browser restores.
+ * The admin area shares these two (S14 R2.4); its links stay client navigations while someone is signed in.
  */
 
 // One per document: a full page load starts again at false, so the reload below cannot repeat.
@@ -34,8 +35,14 @@ export function SellerDocument() {
   return null;
 }
 
+/** The same for the signed-in admin layout: staff pages hold customer and seller details. */
+export function AdminDocument() {
+  useCustomerDetails();
+  return null;
+}
+
 /**
- * On the sign-in pages. Reached without a page load from the enquiries (the session ended while the list was loading
+ * On the sign-in pages (seller and admin). Reached without a page load from the enquiries (the session ended while the list was loading
  * again, or Back after signing in straight to them), it loads the document afresh, so nothing stays behind.
  */
 export function ReloadAfterEnquiries() {

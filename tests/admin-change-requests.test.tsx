@@ -1,0 +1,335 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+
+// ---- Fakes: PYS (adminRequest + getMe), Next's cache calls, the router. The real server actions run. ----
+
+const adminRequest = vi.fn<(method: string, path: string, body?: unknown) => Promise<unknown>>();
+const me = { current: {} as { roles: string[]; isPysAdmin: boolean; name: string; email: string } };
+vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
+  adminRequest: (method: string, path: string, body?: unknown) => adminRequest(method, path, body),
+  getMe: async () => me.current,
+}));
+const updateTag = vi.fn();
+const revalidatePath = vi.fn();
+vi.mock('next/cache', () => ({
+  updateTag: (tag: string) => updateTag(tag),
+  revalidatePath: (p: string, type?: string) => revalidatePath(p, type),
+}));
+const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
+class Redirected extends Error {
+  constructor(public url: string) {
+    super(`redirect ${url}`);
+  }
+}
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/admin/sellers/changes',
+  redirect: (url: string) => {
+    throw new Redirected(url);
+  },
+  unstable_rethrow: (err: unknown) => {
+    if (err instanceof Redirected) throw err;
+  },
+}));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-ess-admin-path': '/admin/sellers/changes' }) }));
+
+import { AdminAuthError, AdminForbiddenError, AdminValidationError } from '@/lib/admin/pys-admin';
+import { PysError } from '@/lib/pys/client';
+import type { AdminChangeRequest } from '@/lib/admin/types';
+import { applyChangeRequestAction, rejectChangeRequestAction } from '@/app/admin/actions/change-requests';
+import { ChangeRequestsScreen } from '@/components/admin/change-requests-view';
+import { OverviewCards } from '@/components/admin/overview-view';
+import { SellersScreen } from '@/components/admin/sellers-view';
+
+const ADMIN = { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Test Admin', email: 'a@example.com' };
+const STAFF = { roles: ['ESS_STAFF'], isPysAdmin: false, name: 'Test Staff', email: 's@example.com' };
+const ID = 'c0000000-0000-4000-8000-000000000001';
+const request = (over: Partial<AdminChangeRequest> = {}): AdminChangeRequest => ({
+  id: ID,
+  status: 'PENDING',
+  changes: [
+    { field: 'phone', from: '+91 98200 11122', to: '+91 90000 00000', current: '+91 98200 11199' },
+    { field: 'tradeName', from: 'CoolCo', to: null, current: 'CoolCo' },
+  ],
+  at: '2026-12-20T09:45:00Z',
+  decidedAt: null,
+  reason: null,
+  seller: { id: '22222222-2222-4222-8222-222222222222', code: 'COOLCO', name: 'CoolCo', status: 'ACTIVE' },
+  clearsVerification: false,
+  ...over,
+});
+const WARNING = 'Applying this clears the verification. Verify the seller again.';
+
+/** What PYS answers: the list for a GET, and `write` for a POST. */
+let write: () => unknown;
+const pys = (requests: AdminChangeRequest[] = [request()], extra: { hasMore?: boolean } = {}) =>
+  adminRequest.mockImplementation(async (method, path) => {
+    if (method === 'POST') return write();
+    if (path === '/sellers') return { sellers: [] };
+    if (path === '/enquiries') return { enquiries: [] };
+    if (path === '/overview') return { requests: { pendingReview: 0, last24Hours: 0, sellerInterestPending: 0 }, products: { total: 0, published: 0 }, content: { blocksWithUnpublishedChanges: 0 }, changeRequests: 2 };
+    return { requests, page: 1, hasMore: extra.hasMore ?? false };
+  });
+const posts = () => adminRequest.mock.calls.filter(([m]) => m === 'POST').map(([, path, body]) => ({ path, body }));
+const show = async (search: Record<string, string> = {}) => render((await ChangeRequestsScreen({ searchParams: Promise.resolve(search) })) as ReactElement);
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const card = () => screen.getByRole('article', { name: /CoolCo/ });
+
+beforeEach(() => {
+  adminRequest.mockReset();
+  updateTag.mockClear();
+  revalidatePath.mockClear();
+  router.replace.mockClear();
+  router.refresh.mockClear();
+  me.current = ADMIN;
+  write = () => ({ request: request({ status: 'APPLIED' }) });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('the link to change requests', () => {
+  it.each([
+    ['Sellers', () => SellersScreen()],
+    ['Overview', () => OverviewCards()],
+  ])('%s shows it with the number to an ESS Admin', async (_name, screenOf) => {
+    pys();
+    render((await screenOf()) as ReactElement);
+    expect(screen.getByRole('link', { name: 'Change requests (2)' }).getAttribute('href')).toBe('/admin/sellers/changes');
+  });
+
+  it.each([
+    ['Sellers', () => SellersScreen()],
+    ['Overview', () => OverviewCards()],
+  ])('%s does not show it to ESS Staff', async (_name, screenOf) => {
+    me.current = STAFF;
+    pys();
+    render((await screenOf()) as ReactElement);
+    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
+  });
+
+  it('an older PYS without the number shows no link and nothing else changes', async () => {
+    adminRequest.mockImplementation(async (_m, path) => (path === '/sellers' ? { sellers: [] } : { requests: {}, products: { total: 0, published: 0 } }));
+    render((await SellersScreen()) as ReactElement);
+    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
+    expect(screen.getByText('No sellers yet')).toBeTruthy();
+  });
+
+  it('the Sellers list still shows when the number cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    adminRequest.mockImplementation(async (_m, path) => {
+      if (path === '/sellers') return { sellers: [] };
+      throw new TypeError('fetch failed');
+    });
+    render((await SellersScreen()) as ReactElement);
+    expect(screen.getByText('No sellers yet')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
+  });
+});
+
+describe('the change requests page', () => {
+  it('refuses ESS Staff on the server, without reading any request', async () => {
+    me.current = STAFF;
+    pys();
+    await show();
+    expect(screen.getByRole('heading', { name: 'You don’t have access to this'.replace('’', "'") })).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('lists open requests with the seller and old, asked and current values', async () => {
+    pys();
+    await show();
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/change-requests?status=PENDING&page=1', undefined);
+    const c = within(card());
+    expect(c.getByRole('link', { name: 'CoolCo' }).getAttribute('href')).toBe('/admin/sellers/22222222-2222-4222-8222-222222222222');
+    for (const text of ['Phone', '+91 98200 11122', '+91 90000 00000', '+91 98200 11199', 'Trade name', 'Not set']) expect(card().textContent).toContain(text);
+    expect(c.queryByText(WARNING)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Decided' }).getAttribute('href')).toBe('/admin/sellers/changes?show=decided');
+  });
+
+  it('warns that applying clears the verification', async () => {
+    pys([request({ clearsVerification: true })]);
+    await show();
+    expect(within(card()).getByText(WARNING)).toBeTruthy();
+  });
+
+  it('shows the values as text only', async () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    pys([request({ changes: [{ field: 'returnPolicy', from: evil, to: evil, current: evil }] })]);
+    const { container } = await show();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain(evil);
+  });
+
+  it('decided requests show the decision and the reason, and no buttons', async () => {
+    pys([request({ status: 'REJECTED', decidedAt: '2026-12-21T09:45:00Z', reason: 'Send the new certificate.' })], { hasMore: true });
+    await show({ show: 'decided', page: '2' });
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/change-requests?status=DECIDED&page=2', undefined);
+    expect(card().textContent).toContain('Rejected on');
+    expect(card().textContent).toContain('Send the new certificate.');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Newer' }).getAttribute('href')).toBe('/admin/sellers/changes?show=decided');
+    expect(screen.getByRole('link', { name: 'Older' }).getAttribute('href')).toBe('/admin/sellers/changes?show=decided&page=3');
+  });
+
+  it('says when nothing is waiting', async () => {
+    pys([]);
+    await show();
+    expect(screen.getByText('No change requests are waiting.')).toBeTruthy();
+  });
+
+  it('an older PYS without this list says PYS could not be reached', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    adminRequest.mockRejectedValue(new PysError(404, 'NOT_FOUND', 'Not found'));
+    await show();
+    expect(screen.getByRole('alert').textContent).toContain("We couldn't reach PYS.");
+  });
+});
+
+describe('deciding a request', () => {
+  it('Apply asks first, then applies and refreshes the shop and the sellers', async () => {
+    pys([request({ clearsVerification: true })]);
+    await show();
+    click('Apply');
+    const group = screen.getByRole('group', { name: 'Apply these changes to CoolCo?' });
+    expect(posts()).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'Yes, apply' })));
+    click('Yes, apply');
+    const done = await screen.findByText(/CoolCo: the changes are saved\./);
+    expect(done.textContent).toContain('Verify the seller again.');
+    await waitFor(() => expect(document.activeElement).toBe(done));
+    expect(posts()).toEqual([{ path: `/change-requests/${ID}/apply`, body: {} }]);
+    expect(updateTag).toHaveBeenCalledWith('products');
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/sellers', 'layout');
+  });
+
+  it('"No, go back" sends nothing and returns to the button', async () => {
+    pys();
+    await show();
+    click('Apply');
+    click('No, go back');
+    expect(screen.queryByRole('group')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Apply' })));
+    expect(posts()).toEqual([]);
+  });
+
+  it('Reject asks first and needs a reason', async () => {
+    write = () => ({ request: request({ status: 'REJECTED' }) });
+    pys();
+    await show();
+    click('Reject');
+    const box = screen.getByLabelText(/^Reason/) as HTMLTextAreaElement;
+    expect(screen.getByText('The seller will see this reason.')).toBeTruthy();
+    expect(box.getAttribute('maxlength')).toBe('500');
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    click('Yes, reject');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(posts()).toEqual([]);
+    fireEvent.change(box, { target: { value: '  Send the certificate.  ' } });
+    click('Yes, reject');
+    expect(await screen.findByText(/CoolCo: request rejected\./)).toBeTruthy();
+    expect(posts()).toEqual([{ path: `/change-requests/${ID}/reject`, body: { reason: 'Send the certificate.' } }]);
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/sellers', 'layout');
+  });
+
+  it('a GSTIN another seller has asks before it is saved', async () => {
+    let calls = 0;
+    write = () => {
+      if (calls++ === 0) throw new PysError(409, 'DUPLICATE_GSTIN', 'Another seller already has this GSTIN. Confirm to save it anyway.', { sellerCodes: ['ACME'] });
+      return { request: request({ status: 'APPLIED' }) };
+    };
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    const group = await screen.findByRole('group', { name: 'Duplicate GSTIN' });
+    expect(group.textContent).toContain('Another seller already has this GSTIN (ACME). Save it anyway?');
+    expect(updateTag).not.toHaveBeenCalled();
+    const anyway = await within(group).findByRole('button', { name: 'Save anyway' });
+    await waitFor(() => expect(document.activeElement).toBe(anyway));
+    fireEvent.click(anyway);
+    expect(await screen.findByText(/CoolCo: the changes are saved\./)).toBeTruthy();
+    expect(posts().map((p) => p.body)).toEqual([{}, { confirmDuplicateGstin: true }]);
+  });
+
+  it.each([
+    [new PysError(409, 'CONFLICT', 'These details changed after the request was sent. Reject it and ask the seller to send a new one.'), 'These details changed after the request was sent. Reject it and ask the seller to send a new one.'],
+    [new PysError(409, 'CONFLICT', 'This request was already decided.'), 'This request was already decided.'],
+    [new PysError(409, 'RETRYABLE_CONFLICT', 'The seller was changed by someone else. Reload and try again.'), 'The seller was changed by someone else. Reload and try again.'],
+    [new PysError(409, 'CONFLICT', 'something PYS never says'), 'This request changed. Reload and try again.'],
+    [new PysError(404, 'NOT_FOUND', 'Change request not found'), 'This request is no longer there. Reload the list.'],
+  ])('a conflict (%o) keeps the request and offers Reload', async (refusal, sentence) => {
+    write = () => {
+      throw refusal;
+    };
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(sentence);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+    expect(card()).toBeTruthy();
+    expect(revalidatePath).not.toHaveBeenCalled();
+    // act(): the reload is a transition; without it jsdom can leave it unflushed under load.
+    await act(async () => click('Reload'));
+    expect(router.refresh).toHaveBeenCalled();
+    expect(await screen.findByText('The list was reloaded.')).toBeTruthy();
+  });
+
+  it('shows what is missing at the request, readably, when PYS names the bare field', async () => {
+    write = () => {
+      throw new AdminValidationError({ agreementAcceptedOn: 'Agreement date is required (and cannot be in the future)', grievanceContact: 'Grievance officer phone or email is required' });
+    };
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    const alert = await within(card()).findByRole('alert');
+    expect(alert.textContent).toContain('An active seller must keep its required details');
+    expect(alert.textContent).toContain('Agreement date is required (and cannot be in the future)');
+    expect(alert.textContent).toContain('Grievance officer phone or email is required');
+    expect(alert.textContent).not.toContain('agreementAcceptedOn');
+    expect(screen.getByRole('link', { name: 'Open the seller’s page' }).getAttribute('href')).toBe('/admin/sellers/22222222-2222-4222-8222-222222222222');
+  });
+
+  it.each([
+    [new AdminAuthError(), '/admin/login?expired=1&next=%2Fadmin%2Fsellers%2Fchanges'],
+    [new AdminForbiddenError(), '/admin/no-access'],
+  ])('%o sends the person on', async (refusal, href) => {
+    write = () => {
+      throw refusal;
+    };
+    window.history.replaceState({}, '', '/admin/sellers/changes');
+    pys();
+    await show();
+    click('Apply');
+    click('Yes, apply');
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(href));
+  });
+});
+
+describe('the actions', () => {
+  it('refuse an id that is not one, and an empty or long reason, without calling PYS', async () => {
+    expect((await applyChangeRequestAction('../sellers')).conflict).toBe(true);
+    expect((await rejectChangeRequestAction('x', 'why')).conflict).toBe(true);
+    expect((await rejectChangeRequestAction(ID, '   ')).fields?.reason).toBeTruthy();
+    expect((await rejectChangeRequestAction(ID, 'x'.repeat(501))).fields?.reason).toBeTruthy();
+    expect(adminRequest).not.toHaveBeenCalled();
+  });
+
+  it('log status and code only', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    adminRequest.mockRejectedValue(new PysError(500, 'INTERNAL_SERVER_ERROR', 'phone +91 90000 00000 of CoolCo'));
+    await rejectChangeRequestAction(ID, 'secret reason');
+    expect(JSON.stringify(log.mock.calls)).toContain('500');
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/90000|CoolCo|secret/);
+  });
+});

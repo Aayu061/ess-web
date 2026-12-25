@@ -5,9 +5,11 @@ import { loadAdmin } from '@/lib/admin/guard';
 import { isEssAdmin } from '@/lib/admin/nav';
 import { adminRequest, getMe } from '@/lib/admin/pys-admin';
 import { sellerActions, sellerHref, sellerStatusLabel, type AdminSeller, type SellerStatus } from '@/lib/admin/sellers';
+import type { AdminOverview } from '@/lib/admin/types';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { PysError } from '@/lib/pys/client';
+import { ChangeRequestsLink } from './change-requests-view';
 import { PysUnreachable } from './pys-link';
 import { SellerForm } from './seller-form';
 import { SellerStatusActions, SellerVerificationForm } from './seller-verification-form';
@@ -39,18 +41,27 @@ function SellerBadges({ seller }: { seller: AdminSeller }) {
 
 /** The Sellers list below its heading (rendered per request, inside <Suspense>). All text is rendered as text. */
 export async function SellersScreen() {
-  const result = await loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers'), LIST);
+  const [result, me] = await Promise.all([
+    loadAdmin(adminRequest<{ sellers: AdminSeller[] }>('GET', '/sellers'), LIST),
+    loadAdmin(getMe(), LIST),
+  ]);
   if (!result.ok) return <PysUnreachable retryHref={LIST} />;
   const sellers = result.data.sellers;
+  // Only ESS Admin decides change requests. Without the number the list still shows.
+  const overview = me.ok && isEssAdmin(me.data.roles) ? await loadAdmin(adminRequest<AdminOverview | undefined>('GET', '/overview'), LIST) : null;
+  const waiting = overview?.ok ? overview.data?.changeRequests : undefined;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted tabular-nums">
           {sellers.length} {sellers.length === 1 ? 'seller' : 'sellers'} · {sellers.filter((s) => s.status === 'PENDING_REVIEW').length} pending review
         </p>
-        <ButtonLink href="/admin/sellers/new" size="sm">
-          Add a seller
-        </ButtonLink>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ChangeRequestsLink count={waiting} />
+          <ButtonLink href="/admin/sellers/new" size="sm">
+            Add a seller
+          </ButtonLink>
+        </div>
       </div>
       {sellers.length === 0 ? (
         <div className="glass rounded-[24px] p-6 text-ink">
@@ -62,7 +73,7 @@ export async function SellersScreen() {
           {sellers.map((s) => (
             <li key={s.id} className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Link href={sellerHref(s.id)} className={cn(linkStyles, 'min-w-0 flex-1 basis-56 break-words')}>
+                <Link href={sellerHref(s.id)} className={cn(linkStyles, 'min-w-0 flex-1 basis-56 wrap-anywhere')}>
                   {s.name}
                 </Link>
                 <SellerBadges seller={s} />

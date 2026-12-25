@@ -478,7 +478,7 @@ function enquiryView(it, line) {
   };
   if (line.legacy) return out; // old PYS: no seller, due or flag keys at all
   const sellerNotifiedVia = line.sellerNotifiedAt ? (line.notifiedVia ?? 'STAFF') : null;
-  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line) };
+  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line), customerRemovedAt: line.customerRemovedAt ?? null };
 }
 
 /** GET /enquiries: AC lines of approved requests, newest first; `sellerId` only narrows the list. */
@@ -948,6 +948,7 @@ function overview() {
     },
     products: { total: productList.length, published: productList.filter((p) => p.isPublished !== false).length },
     enquiries: enquiryCounts(),
+    changeRequests: changeRequests.filter((r) => r.status === 'PENDING').length,
     content: { blocksWithUnpublishedChanges: [...contentBlocks.values()].filter((b) => JSON.stringify(b.draft) !== JSON.stringify(b.published)).length },
   };
 }
@@ -1708,8 +1709,7 @@ const SELLER_ACTORS = {
 // ---------------------------------------------------------------- seller messages, activity, company (/ess/seller/*)  S14 R2.4
 // Like PYS sellerNotifications / sellerActivity / sellerChangeRequests services: the seller is the session's; a seller that
 // is not ACTIVE may read but every POST is 403; only the OWNER may ask for a change. Messages and activity rows are seeded;
-// new ones come only from a status change in the admin area and from a change request. There are no staff screens for
-// change requests here yet (they come with those screens).
+// new ones come from a status change in the admin area, a change request, ESS Admin's decision on it and a removed customer.
 const sellerMessages = [];
 const sellerActivity = [];
 const changeRequests = [];
@@ -1811,6 +1811,99 @@ function changeRequestWrite(rawBody, actor) {
   changeRequests.push(request);
   addActivity(row.id, 'SELLER_CHANGE_REQUESTED', { actorKind: 'SELLER', actorProfileId: actor.profileId, actorName: actor.name, detail: diff.map((c) => c.field).join(', ') });
   return { data: { request: requestView(request) }, status: 201 };
+}
+
+// ---- ESS Admin decides them (/ess/admin/change-requests), like PYS sellerChangeRequestsService listForStaff / apply / reject.
+const IDENTITY = ['legalName', 'gstin', 'address'];
+const applyClears = (row, fields) =>
+  !row.isFirstParty && IDENTITY.some((f) => fields.includes(f)) && (row.status === 'ACTIVE' || row.status === 'SUSPENDED' || Boolean(row.verification));
+
+function staffRequestView(r) {
+  const row = sellerRows.find((x) => x.id === r.sellerId);
+  const current = companyOf(row);
+  const changes = r.changes.map((c) => ({ ...c, current: current[c.field] }));
+  return {
+    ...requestView(r),
+    changes,
+    seller: { id: row.id, code: row.code, name: row.tradeName || row.legalName, status: row.status },
+    clearsVerification: r.status === 'PENDING' && applyClears(row, changes.filter((c) => c.current !== c.to).map((c) => c.field)),
+  };
+}
+
+function changeRequestsRoute(path, method, rawBody, actor, url) {
+  const one = /^\/change-requests\/([^/]+)\/(apply|reject)$/.exec(path);
+  if (!(method === 'GET' && path === '/change-requests') && !(method === 'POST' && one)) return null;
+  if (!actor.roles.includes('ESS_ADMIN')) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can decide change requests.' };
+  if (!one) {
+    const status = url.searchParams.get('status') || 'PENDING';
+    if (status !== 'PENDING' && status !== 'DECIDED') return notValid([{ field: 'status', message: 'Invalid option', code: 'custom' }]);
+    const key = status === 'PENDING' ? 'at' : 'decidedAt';
+    const list = changeRequests.filter((r) => (r.status === 'PENDING') === (status === 'PENDING')).sort((a, b) => Date.parse(b[key]) - Date.parse(a[key]) || b.id.localeCompare(a.id));
+    const found = pageOf(list, url);
+    if (!found) return notValid([{ field: 'page', message: 'Invalid page', code: 'custom' }]);
+    return { data: { requests: found.rows.map(staffRequestView), page: found.page, hasMore: found.hasMore } };
+  }
+  const [, id, what] = one;
+  const request = changeRequests.find((r) => r.id === id);
+  if (!request) return { status: 404, code: 'NOT_FOUND', message: 'Change request not found' };
+  if (request.status !== 'PENDING') return { status: 409, code: 'CONFLICT', message: 'This request was already decided.' };
+  const body = readJson(rawBody);
+  if (!body) return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  const row = sellerRows.find((x) => x.id === request.sellerId);
+  const decide = (status, reason = null) => {
+    Object.assign(request, { status, reason, decidedAt: new Date().toISOString() });
+    addMessage(row.id, 'CHANGE_REQUEST_DECIDED', { subject: status, note: reason });
+    return { data: { request: staffRequestView(request) } };
+  };
+  const names = request.changes.map((c) => c.field).join(', ');
+  if (what === 'reject') {
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reason || reason.length > 500) return notValid([{ field: 'reason', message: reason ? 'Too big: expected string to have <=500 characters' : 'Write a reason', code: 'custom' }]);
+    addActivity(row.id, 'SELLER_CHANGE_REJECTED', { actorProfileId: actor.profileId, detail: names });
+    return decide('REJECTED', reason);
+  }
+  const current = companyOf(row);
+  const patch = {};
+  for (const c of request.changes) {
+    if (current[c.field] === c.to) continue;
+    if (current[c.field] !== c.from) {
+      return { status: 409, code: 'CONFLICT', message: 'These details changed after the request was sent. Reject it and ask the seller to send a new one.' };
+    }
+    patch[c.field] = c.to;
+  }
+  if (patch.gstin && body.confirmDuplicateGstin !== true) {
+    const others = sellerRows.filter((r) => r.gstin === patch.gstin && r.id !== row.id);
+    if (others.length) return { status: 409, code: 'DUPLICATE_GSTIN', message: 'Another seller already has this GSTIN. Confirm to save it anyway.', details: { sellerCodes: others.map((r) => r.code) } };
+  }
+  if (!row.isFirstParty && row.status === 'ACTIVE') {
+    const missing = sellerMissing({ ...row, ...patch }).filter((f) => f !== 'verification');
+    if (missing.length) return notValid(missing.map((f) => ({ field: f, message: SELLER_LABELS[f], code: 'required' })), 'An active seller must keep its required details');
+  }
+  const changed = Object.keys(patch);
+  if (applyClears(row, changed)) {
+    Object.assign(row, { verification: null, verifiedAt: null, verifiedBy: null, reverifyDueOn: row.status === 'ACTIVE' || row.status === 'SUSPENDED' ? todayIso() : null });
+  }
+  Object.assign(row, patch);
+  if (changed.length) addActivity(row.id, 'ESS_SELLER_UPDATED', { actorProfileId: actor.profileId, detail: changed.join(', ') });
+  return decide('APPLIED');
+}
+
+/** POST /ess/admin/enquiries/:lineId/remove-customer, like PYS enquiriesService.removeCustomer. */
+function removeCustomerRoute(path, method, actor) {
+  const m = /^\/enquiries\/([^/]+)\/remove-customer$/.exec(path);
+  if (!m || method !== 'POST') return null;
+  const lineId = decodeURIComponent(m[1]);
+  const found = allEnquiryLines().find(({ line }) => line.id === lineId);
+  if (!found) return { status: 404, code: 'NOT_FOUND', message: 'Enquiry not found' };
+  const sellerId = lineSellerId(found.line);
+  const own = found.it.items.filter((l) => l.type === 'PRODUCT' && lineSellerId(l) === sellerId);
+  if (sellerId === ESS_SELLER_ID || !own.some((l) => l.sellerNotifiedAt)) return { status: 409, code: 'CONFLICT', message: 'This enquiry was not passed to a seller.' };
+  if (own.some(isOpen)) return { status: 409, code: 'CONFLICT', message: "Close this seller's other lines of this enquiry first." };
+  const removedAt = own.find((l) => l.customerRemovedAt)?.customerRemovedAt ?? new Date().toISOString();
+  const fresh = own.filter((l) => !l.customerRemovedAt);
+  for (const l of fresh) l.customerRemovedAt = removedAt;
+  if (fresh.length === own.length) addActivity(sellerId, 'ESS_ENQUIRY_CUSTOMER_REMOVED', { actorProfileId: actor.profileId, subject: found.it.intakeNumber });
+  return { data: { lineId, lineIds: own.map((l) => l.id), removedAt } };
 }
 
 function sellerAccountRoute(path, method, rawBody, actor, url) {
@@ -2362,6 +2455,8 @@ function adminRoute(req, res, path, url, body) {
       ? ok(res, contentChange.data, contentChange.status)
       : fail(res, contentChange.status, contentChange.code, contentChange.message, contentChange.details);
   }
+  const decision = changeRequestsRoute(path, req.method, body, actor, url) ?? removeCustomerRoute(path, req.method, actor);
+  if (decision) return decision.data ? ok(res, decision.data) : fail(res, decision.status, decision.code, decision.message, decision.details);
   const write = enquiryWrite(path, req.method, body);
   if (write) return write.data ? ok(res, write.data) : fail(res, write.status, write.code, write.message, write.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');
