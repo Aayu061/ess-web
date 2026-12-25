@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect } from 'react';
 // One per document: a full page load starts again at false, so the reload below cannot repeat.
 let shown = false;
 
-/** For the enquiry list: notes that this document holds enquiries, and reloads if the browser restores it as it was. */
+/** Notes that this document holds a seller's data (the enquiry list and every signed-in page), and reloads if the browser restores it as it was. */
 export function useCustomerDetails() {
   useEffect(() => {
     shown = true;
@@ -23,6 +23,15 @@ export function useCustomerDetails() {
     window.addEventListener('pageshow', restored);
     return () => window.removeEventListener('pageshow', restored);
   }, []);
+}
+
+/**
+ * In the signed-in seller layout (S14 R2.4): every seller page is this seller's own, so none of them may be shown again
+ * after sign-out or to the next person who signs in in the same tab.
+ */
+export function SellerDocument() {
+  useCustomerDetails();
+  return null;
 }
 
 /**

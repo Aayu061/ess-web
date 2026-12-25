@@ -66,6 +66,8 @@ const KNOWN_CONFLICTS = new Set([
   'The product was changed by someone else. Reload and try again.',
   'The listing was being changed at the same time. Please try again.',
   ...ENQUIRY_CONFLICTS,
+  // S14 R2.4: change requests
+  'You already have a request waiting for ESS.',
 ]);
 
 /** The words for a 409 from the seller API: TAKEN_DOWN_BY_ESS by its code, PYS's known sentences as they are. */
