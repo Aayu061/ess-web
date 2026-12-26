@@ -15,7 +15,7 @@ const search = (value: string) => fireEvent.change(screen.getByLabelText('Search
 describe('the AC model list', () => {
   it('has every model and its link in the server HTML, with only the first 12 showing', () => {
     const box = document.createElement('div');
-    box.innerHTML = renderToString(<AcModelList />);
+    box.innerHTML = renderToString(<AcModelList models={AC_MODELS} />);
     const links = [...box.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(AC_MODELS.map((m) => acModelPriceHref(m).replace('&', '&')));
     expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(85);
@@ -23,7 +23,7 @@ describe('the AC model list', () => {
   });
 
   it('shows the facts of a model on its card, with a button named after the model, and no price or photo', () => {
-    const { container } = render(<AcModelList />);
+    const { container } = render(<AcModelList models={AC_MODELS} />);
     const first = AC_MODELS[0];
     const card = cards()[0];
     for (const text of [first.brand, first.model, '1.2 ton', '2 star', 'Split', 'Non-inverter']) expect(within(card).getByText(text)).toBeTruthy();
@@ -35,14 +35,14 @@ describe('the AC model list', () => {
   });
 
   it('leaves the stars out when the model has none', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     const none = AC_MODELS.find((m) => m.stars === null)!;
     search(none.model);
     expect(within(cards()[0]).queryByText(/star$/)).toBeNull();
   });
 
   it('adds 12 more with "Show more", moves to the first new one, and drops the button at the end', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     expect(count()).toBe('85 ACs');
     expect(cards()).toHaveLength(12);
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
@@ -54,7 +54,7 @@ describe('the AC model list', () => {
   });
 
   it('filters by brand, size, stars and type, starts again at 12, and clears', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     choose('Brand', 'Voltas');
@@ -77,7 +77,7 @@ describe('the AC model list', () => {
   });
 
   it('searches the model number, and offers another AC when nothing matches', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     search('ms agz13vf');
     expect(count()).toBe('1 AC');
     search('zzzz');
@@ -90,7 +90,7 @@ describe('the AC model list', () => {
   });
 
   it('tells apart the sizes and ratings sold under one model number', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     search('rwm he13sg');
     expect(screen.getAllByRole('link', { name: /Ask for a price/ }).map((l) => l.getAttribute('aria-label'))).toEqual([
       'Ask for a price: Akabishi RWM-HE13SG, 1 ton, 3 star',
@@ -100,7 +100,7 @@ describe('the AC model list', () => {
   });
 
   it('keeps the filters out of the address', () => {
-    render(<AcModelList />);
+    render(<AcModelList models={AC_MODELS} />);
     choose('Brand', 'Voltas');
     search('sac');
     expect(window.location.search).toBe('');

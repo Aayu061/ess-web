@@ -140,7 +140,8 @@ describe('sitemap', () => {
 describe('home page teaser', () => {
   it('asks the visitor to choose a model, links to /shop, and promises nothing more', async () => {
     const { NewAcTeaser } = await import('@/components/home/new-ac-teaser');
-    const { container } = render(<NewAcTeaser />);
+    const { AC_MODELS } = await import('@/lib/ac-models');
+    const { container } = render(<NewAcTeaser models={AC_MODELS} />);
     expect(screen.getByRole('heading', { name: 'New ACs' })).toBeTruthy();
     expect(screen.getByText('Choose a model and ask us for a price. We sell it, deliver it and install it.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Choose a model' }).getAttribute('href')).toBe('/shop');

@@ -161,7 +161,7 @@ describe('sellerStatusLabel', () => {
 describe('nav', () => {
   it('has Sellers after Products, for staff too', () => {
     const hrefs = ADMIN_NAV.map((n) => n.href);
-    expect(hrefs.indexOf('/admin/sellers')).toBe(hrefs.indexOf('/admin/products') + 1);
+    expect(hrefs.indexOf('/admin/sellers')).toBe(hrefs.indexOf('/admin/products') + 2); // "AC models" sits between
     expect(visibleNav(['ESS_STAFF']).map((n) => n.href)).toContain('/admin/sellers');
   });
 });

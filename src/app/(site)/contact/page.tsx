@@ -8,7 +8,8 @@ import { ContactForm } from '@/components/forms/contact-form';
 import { JsonLd } from '@/components/site/json-ld';
 import { serverEnv } from '@/lib/env';
 import { localBusinessLd } from '@/lib/seo';
-import { FALLBACK_HERO, FALLBACK_IDENTITY, getServiceAreas, getSiteBasics } from '@/lib/data';
+import { FALLBACK_HERO, FALLBACK_IDENTITY, getPublicAcModels, getServiceAreas, getSiteBasics } from '@/lib/data';
+import { acModelPriceMessage } from '@/lib/ac-models';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { identity } = await getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY }));
@@ -20,10 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ContactPage() {
-  const [{ identity }, areas] = await Promise.all([
+  const [{ identity }, areas, acModels] = await Promise.all([
     getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO })),
     getServiceAreas().catch(() => []),
+    getPublicAcModels(),
   ]);
+  // For "Ask for a price": the line written into the message, for each AC on the website.
+  const modelLines = Object.fromEntries(acModels.map((m) => [m.id, acModelPriceMessage(m)]));
   const tel = identity.phone.replace(/[^+\d]/g, '');
   const wa = (identity.whatsapp ?? identity.phone).replace(/\D/g, '');
   const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${identity.legalName}, ${identity.address}`)}`;
@@ -84,7 +88,7 @@ export default async function ContactPage() {
         <section aria-labelledby="msg" className="glass-strong rounded-3xl p-6 text-ink sm:p-8">
           <h2 id="msg" className="text-2xl">Send us a message</h2>
           <div className="mt-5">
-            <ContactForm />
+            <ContactForm modelLines={modelLines} />
           </div>
         </section>
       </Container>
