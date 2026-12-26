@@ -5,16 +5,15 @@ import { useSitePath } from '@/lib/site-path';
 import { useEffect, useState } from 'react';
 import { CalendarCheck, Phone } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { SHOP_OPEN } from '@/lib/shop-mode';
 import { WhatsAppIcon } from './whatsapp-icon';
 
 /**
- * Pages whose first screen has its own contact buttons: the home hero (its Book button, #hero-book) and, while the
- * AC shop is closed, the coming-soon /shop (its button rows, [data-page-cta]). On these pages the floating buttons
- * wait until those buttons have scrolled past (above the screen), so they never cover the first screen's heading,
- * text or buttons, even on a short phone where the buttons start below the first screen.
+ * Pages whose first screen has its own contact buttons: the home hero (its Book button, #hero-book, or any
+ * [data-page-cta] row). On these pages the floating buttons wait until those buttons have scrolled past (above the
+ * screen), so they never cover the first screen's heading, text or buttons, even on a short phone where the buttons
+ * start below the first screen.
  */
-const PAGES_WITH_OWN_CTA: readonly string[] = SHOP_OPEN ? ['/'] : ['/', '/shop'];
+const PAGES_WITH_OWN_CTA: readonly string[] = ['/'];
 
 /** Booking and tracking are the job itself: no phone bar (and no space kept for it) there. */
 const PAGES_WITHOUT_BAR: readonly string[] = ['/book', '/track'];

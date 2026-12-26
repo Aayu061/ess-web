@@ -62,8 +62,8 @@ describe('FloatingContact: computer buttons', () => {
     expect(computer()).toBe('shown');
   });
 
-  it('on the coming-soon /shop, waits until its own button row ([data-page-cta]) scrolls away', async () => {
-    pathname = '/shop';
+  it('on a page with its own buttons, waits until its own button row ([data-page-cta]) scrolls away', async () => {
+    pathname = '/';
     document.body.innerHTML = '<div data-page-cta id="row"></div>';
     await renderContact();
     const row = document.getElementById('row');
@@ -75,7 +75,7 @@ describe('FloatingContact: computer buttons', () => {
   });
 
   it('keeps waiting while the button row is still below the screen (short screens)', async () => {
-    pathname = '/shop';
+    pathname = '/';
     document.body.innerHTML = '<div data-page-cta id="row"></div>';
     await renderContact();
     fire([{ target: document.getElementById('row'), isIntersecting: false, boundingClientRect: { top: 900 } }]);
@@ -83,7 +83,7 @@ describe('FloatingContact: computer buttons', () => {
   });
 
   it('steps aside again while a later button group of the page is on screen ("Need an AC now?")', async () => {
-    pathname = '/shop';
+    pathname = '/';
     document.body.innerHTML = '<div data-page-cta id="hero-row"></div><section data-page-cta id="now-box"></section>';
     await renderContact();
     const hero = document.getElementById('hero-row');
@@ -97,7 +97,7 @@ describe('FloatingContact: computer buttons', () => {
   });
 
   it('steps aside while the site footer is on screen, so its links are never under the round buttons', async () => {
-    pathname = '/shop';
+    pathname = '/';
     document.body.innerHTML = '<div data-page-cta id="hero-row"></div><footer><a href="/legal/terms">Terms</a></footer>';
     await renderContact();
     const hero = document.getElementById('hero-row');
@@ -164,7 +164,15 @@ describe('FloatingContact on phones: one bottom bar', () => {
     expect(container.querySelector('[data-phone-bar-space]')).toBeNull();
   });
 
-  it.each(['/', '/shop'])('%s: waits for the first screen\'s own buttons to scroll away, keeping the space', async (path) => {
+  it('on /shop (the model list, no contact buttons on the first screen) both are there at once', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<section data-page-cta></section>';
+    await renderContact();
+    expect(bar()).not.toBeNull();
+    expect(computer()).toBe('shown');
+  });
+
+  it.each(['/'])('%s: waits for the first screen\'s own buttons to scroll away, keeping the space', async (path) => {
     pathname = path;
     document.body.innerHTML = '<div data-page-cta id="first"></div>';
     const { container } = await renderContact();
@@ -180,7 +188,7 @@ describe('FloatingContact on phones: one bottom bar', () => {
   });
 
   it('stays while later button groups and the footer are on screen (the space keeps them reachable)', async () => {
-    pathname = '/shop';
+    pathname = '/';
     document.body.innerHTML = '<div data-page-cta id="first"></div><section data-page-cta id="later"></section><footer></footer>';
     await renderContact();
     fire([{ target: document.getElementById('first'), isIntersecting: false, boundingClientRect: { top: -300 } }]);

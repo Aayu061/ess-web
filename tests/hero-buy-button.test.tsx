@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 
-// B4: while the AC shop is closed the hero's second button asks about a new AC (the enquiry way that works today);
-// when it opens it is "Buy an AC" again.
+// B4: while the AC shop is closed the hero's second button leads to the AC model list on /shop, to choose a model and
+// ask for its price; when the shop opens it is "Buy an AC" again.
 
 vi.mock('@/components/home/hero/hero-photos', () => ({ HeroPhotos: () => null }));
 vi.mock('@/components/home/hero/hero-scene', () => ({ HeroScene: () => null }));
@@ -24,10 +24,10 @@ async function heroLinks(open: boolean) {
 }
 
 describe('the hero buttons', () => {
-  it('shop closed: "Ask about a new AC" goes straight to the enquiry message', async () => {
+  it('shop closed: "Choose a new AC" goes to the model list', async () => {
     expect(await heroLinks(false)).toEqual([
       ['Book a service', '/book'],
-      ['Ask about a new AC', '/contact?topic=new-ac'],
+      ['Choose a new AC', '/shop'],
     ]);
   });
 

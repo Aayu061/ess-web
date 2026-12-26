@@ -5,7 +5,7 @@ import type React from 'react';
 import { renderToString } from 'react-dom/server';
 
 // S14 Task 6: while the AC shop is closed (src/lib/shop-mode.ts) no product reaches a visitor, and the old
-// addresses lead to the coming-soon page.
+// addresses lead to /shop, which shows the AC model list with "Ask for a price" (26 Dec 2026).
 
 const { getProducts, getProduct, getSiteBasics, getCatalog, getHeroCard } = vi.hoisted(() => ({
   getProducts: vi.fn(),
@@ -36,7 +36,8 @@ describe('the switch', () => {
   it('is closed, with temporary redirects for AC pages and the AC enquiry list', async () => {
     const mode = await import('@/lib/shop-mode');
     expect(mode.SHOP_OPEN).toBe(false);
-    expect(mode.SHOP_NAV_LABEL).toBe('AC Marketplace');
+    expect(mode.SHOP_NAV_LABEL).toBe('New ACs');
+    expect(mode.NEW_AC_CONTACT_HREF).toBe('/contact?topic=new-ac');
     const config = (await import('../next.config')).default;
     const redirects = await config.redirects!();
     expect(redirects).toEqual(expect.arrayContaining([
@@ -66,45 +67,44 @@ describe('clean /shop address (proxy)', () => {
   });
 });
 
-describe('ShopComingSoon', () => {
-  it('shows the approved wording, the ways to ask, and the dealer interest link', async () => {
-    const { ShopComingSoon } = await import('@/components/shop/coming-soon');
-    render(<ShopComingSoon identity={IDENTITY} />);
-    expect(screen.getByRole('heading', { name: 'A better way to buy a new AC is on its way.' })).toBeTruthy();
-    expect(screen.getByText('ESS AC Marketplace · Coming soon')).toBeTruthy();
-    for (const h of ['Every type of AC', 'Checked sellers', 'One enquiry, real prices', 'Need an AC now?', 'Sell ACs?']) {
-      expect(screen.getByRole('heading', { name: h })).toBeTruthy();
-    }
-    expect(screen.getByRole('link', { name: 'Ask us about a new AC' }).getAttribute('href')).toBe('/contact?topic=new-ac');
-    expect(screen.getByRole('link', { name: 'Send a message' }).getAttribute('href')).toBe('/contact?topic=new-ac');
-    expect(screen.getByRole('link', { name: 'Register your interest' }).getAttribute('href')).toBe('/sell');
-    expect(screen.getByRole('link', { name: 'Call us' }).getAttribute('href')).toBe('tel:+917977805245');
-    expect(screen.getByRole('link', { name: /WhatsApp us/ }).getAttribute('href')).toBe('https://wa.me/917977805245');
-    expect(screen.getByRole('link', { name: 'Book a service' }).getAttribute('href')).toBe('/book');
-    expect(screen.getByRole('link', { name: 'See AMC plans' }).getAttribute('href')).toBe('/amc');
-    const types = screen.getByRole('list', { name: 'AC types coming to the marketplace' });
-    expect(within(types).getAllByText('Soon')).toHaveLength(4);
-  });
-
-  it('makes no price, GST, seller-account or sign-up promise', async () => {
-    const { ShopComingSoon } = await import('@/components/shop/coming-soon');
-    const { container } = render(<ShopComingSoon identity={IDENTITY} />);
-    const text = container.textContent ?? '';
-    expect(text).not.toMatch(/GST|₹|full price|sign up|log ?in|create an account|seller account/i);
-  });
-});
+/** /shop's HTML as the server sends it. */
+async function shopHtml() {
+  getSiteBasics.mockResolvedValue({ identity: { ...IDENTITY, email: 'x@y.z' }, hero: {} });
+  const page = await import('@/app/(site)/shop/page');
+  // The page returns <ModelListPage/>, an async server component: resolve it, then render its HTML.
+  const outer = (await page.default()) as React.ReactElement<object, (p: object) => Promise<React.ReactElement>>;
+  return { page, html: renderToString(await outer.type(outer.props)) };
+}
 
 describe('/shop', () => {
-  it('shows the coming-soon page and never reads a product', async () => {
-    getSiteBasics.mockResolvedValue({ identity: { ...IDENTITY, email: 'x@y.z' }, hero: {} });
-    const page = await import('@/app/(site)/shop/page');
-    expect(page.metadata.title).toBe('AC Marketplace: coming soon');
-    // The page returns <ComingSoonPage/>, an async server component: resolve it, then render its HTML.
-    const outer = (await page.default()) as React.ReactElement<object, (p: object) => Promise<React.ReactElement>>;
-    const html = renderToString(await outer.type(outer.props));
-    expect(html).toContain('A better way to buy a new AC is on its way.');
+  it('lists the AC models in the server HTML and never reads a product', async () => {
+    const { page, html } = await shopHtml();
+    expect(page.metadata.title).toBe('New ACs');
+    expect(JSON.stringify(page.metadata)).not.toMatch(/marketplace|seller|coming soon/i);
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('h1')!.textContent).toBe('New ACs');
+    expect(box.textContent).toContain('Choose a model and ask us for a price. We sell it, deliver it and install it.');
+    expect(box.textContent).toContain('We confirm the price and whether the AC is available when we reply. Star rating as given by the brand; please check the label.');
+    expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(78);
     expect(html).not.toContain('Dummy');
     expect(getProducts).not.toHaveBeenCalled();
+  });
+
+  it('keeps a way to call, WhatsApp and write, and has no seller or coming-soon text', async () => {
+    const box = document.createElement('div');
+    box.innerHTML = (await shopHtml()).html;
+    document.body.append(box);
+    const q = within(box);
+    expect(q.getByRole('heading', { name: 'Need an AC now?' })).toBeTruthy();
+    expect(q.getByRole('link', { name: 'Call us' }).getAttribute('href')).toBe('tel:+917977805245');
+    expect(q.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe('https://wa.me/917977805245');
+    expect(q.getByRole('link', { name: 'Send a message' }).getAttribute('href')).toBe('/contact?topic=new-ac');
+    expect(q.getByRole('link', { name: 'Book a service' }).getAttribute('href')).toBe('/book');
+    expect(q.getByRole('link', { name: 'See AMC plans' }).getAttribute('href')).toBe('/amc');
+    expect(box.textContent).not.toMatch(/marketplace|seller|vendor|coming soon|\bsoon\b|Sell ACs|₹/i);
+    expect(box.querySelector('a[href="/sell"]')).toBeNull();
+    box.remove();
   });
 });
 
@@ -138,14 +138,15 @@ describe('sitemap', () => {
 });
 
 describe('home page teaser', () => {
-  it('shows the four AC types with "Soon" and no price', async () => {
-    const { MarketplaceTeaser } = await import('@/components/home/marketplace-teaser');
-    const { container } = render(<MarketplaceTeaser />);
-    expect(screen.getByRole('heading', { name: 'The ESS AC Marketplace' })).toBeTruthy();
-    expect(screen.getAllByText('Soon')).toHaveLength(4);
-    expect(screen.getByRole('link', { name: 'Ask about a new AC' }).getAttribute('href')).toBe('/contact?topic=new-ac');
-    expect(screen.getByRole('link', { name: "See what's coming" }).getAttribute('href')).toBe('/shop');
-    expect(container.textContent).not.toMatch(/₹|GST|From /);
+  it('asks the visitor to choose a model, links to /shop, and promises nothing more', async () => {
+    const { NewAcTeaser } = await import('@/components/home/new-ac-teaser');
+    const { container } = render(<NewAcTeaser />);
+    expect(screen.getByRole('heading', { name: 'New ACs' })).toBeTruthy();
+    expect(screen.getByText('Choose a model and ask us for a price. We sell it, deliver it and install it.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Choose a model' }).getAttribute('href')).toBe('/shop');
+    // Only the types that are in the list.
+    expect(within(screen.getByRole('list', { name: 'AC types in our list' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Split', 'Window']);
+    expect(container.textContent).not.toMatch(/₹|GST|From |soon|marketplace|seller/i);
   });
 });
 
@@ -162,7 +163,8 @@ describe('header', () => {
     const { SiteHeader } = await import('@/components/site/site-header');
     render(<SiteHeader />);
     expect(screen.queryByRole('link', { name: /Your AC enquiry/ })).toBeNull();
-    expect(screen.getAllByRole('link', { name: 'AC Marketplace Soon' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'New ACs' }).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Soon')).toBeNull();
     localStorage.clear();
   });
 });
