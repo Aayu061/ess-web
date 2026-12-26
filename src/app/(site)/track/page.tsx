@@ -14,6 +14,7 @@ export default function TrackPage() {
   return (
     <>
       <PageBanner
+        slim
         title="Track your request"
         intro="Use the tracking code from your confirmation and the mobile number you gave us."
         crumbs={[{ href: '/track', label: 'Track' }]}
