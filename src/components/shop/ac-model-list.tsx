@@ -133,7 +133,7 @@ export function AcModelList() {
         <Field label="Type">
           {({ id }) => (
             <Select id={id} value={filters.type ?? ''} onChange={(e) => change({ type: (e.target.value || null) as AcModel['type'] | null })}>
-              <option value="">Any type</option>
+              <option value="">Any</option>
               <option value="split">Split</option>
               <option value="window">Window</option>
             </Select>
