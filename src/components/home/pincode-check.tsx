@@ -66,7 +66,7 @@ export function PincodeCheck() {
           Check
         </button>
       </div>
-      <p aria-live="polite" className={cn('mt-3 min-h-6 font-semibold', state.kind === 'done' && state.tone === 'yes' ? 'text-cool' : state.kind === 'done' && state.tone === 'error' ? 'text-heat' : 'text-ink')}>
+      <p aria-live="polite" className={cn('mt-3 min-h-6 font-semibold', state.kind === 'done' && state.tone === 'yes' ? 'text-cool' : state.kind === 'done' && state.tone === 'error' ? 'text-heat-text' : 'text-ink')}>
         {state.kind === 'checking' ? 'Checking…' : state.kind === 'done' ? state.message : ''}
       </p>
     </form>

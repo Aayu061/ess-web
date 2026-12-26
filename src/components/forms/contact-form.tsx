@@ -95,7 +95,7 @@ export function ContactForm() {
         <ConsentFields value={consent} onChange={setConsent} error={f['consent.privacy']} />
       </div>
       {submit.error && (
-        <p role="alert" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat sm:col-span-2">
+        <p role="alert" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text sm:col-span-2">
           {submit.error}
         </p>
       )}

@@ -26,7 +26,7 @@ export function ProductCard({ product: p }: { product: Product }) {
         <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
           {ton !== null && <span className="rounded-full bg-cool/12 px-2.5 py-1 text-cool">{ton} ton</span>}
           {star !== null && <span className="rounded-full bg-cool/12 px-2.5 py-1 text-cool">{star} star</span>}
-          {!p.inStock && <span className="rounded-full bg-heat/15 px-2.5 py-1 text-heat">Out of stock</span>}
+          {!p.inStock && <span className="rounded-full bg-heat/15 px-2.5 py-1 text-heat-text">Out of stock</span>}
         </div>
         <div className="mt-auto pt-4">
           {p.price !== null ? (

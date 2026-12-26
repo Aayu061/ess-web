@@ -166,7 +166,7 @@ export function EnquiryFlow({
                       {name}
                     </Link>
                     {p.status === 'unavailable' ? (
-                      <p className="mt-1 text-sm font-semibold text-heat">No longer available</p>
+                      <p className="mt-1 text-sm font-semibold text-heat-text">No longer available</p>
                     ) : p.unchecked ? (
                       <p className="mt-1 text-sm text-muted">Couldn&apos;t check this AC right now; the seller will confirm it.</p>
                     ) : (
@@ -175,7 +175,7 @@ export function EnquiryFlow({
                         {p.breakup && <span className="block text-xs text-muted">{gstBreakupText(p.breakup)}</span>}
                       </p>
                     )}
-                    {lineErrors[l.key] && <p className="mt-1 text-sm font-semibold text-heat">{lineErrors[l.key]}</p>}
+                    {lineErrors[l.key] && <p className="mt-1 text-sm font-semibold text-heat-text">{lineErrors[l.key]}</p>}
                   </div>
                   <button type="button" onClick={() => remove(l.key)} aria-label={`Remove ${name}`} className="inline-flex size-11 items-center justify-center rounded-full text-muted hover:bg-heat/10 hover:text-heat">
                     <Trash2 aria-hidden="true" size={18} />
@@ -233,7 +233,7 @@ export function EnquiryFlow({
             <p className="font-bold">Prices on request</p>
           )}
           {totals.hasUnpriced && totals.known > 0 && <p className="mt-2 text-sm text-muted">Some ACs are priced on request (not included).</p>}
-          {unavailable && <p className="mt-2 text-sm font-semibold text-heat">Remove ACs that are no longer available to send.</p>}
+          {unavailable && <p className="mt-2 text-sm font-semibold text-heat-text">Remove ACs that are no longer available to send.</p>}
           <p className="mt-2 text-sm text-muted">This is an enquiry, not an order. The seller confirms the final price and stock. Installation is quoted separately.</p>
         </section>
         <Link href="/shop" className="mt-4 inline-block text-sm font-semibold text-cool hover:underline">
@@ -268,7 +268,7 @@ export function EnquiryFlow({
           <Field
             label="Pincode"
             error={f.pincode}
-            hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat')}>{pinNote.text}</span> : undefined}
+            hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat-text')}>{pinNote.text}</span> : undefined}
           >
             {({ id, describedBy, invalid }) => (
               <Input id={id} inputMode="numeric" maxLength={7} className="tabular" aria-describedby={describedBy} aria-invalid={invalid || undefined} value={pincode} onChange={(e) => setPincode(e.target.value)} onBlur={onPinBlur} />
@@ -286,7 +286,7 @@ export function EnquiryFlow({
           </div>
         </div>
         {submit.error && (
-          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
+          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
             {submit.error}
           </p>
         )}

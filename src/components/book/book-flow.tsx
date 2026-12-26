@@ -253,7 +253,7 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
         {priced.length > 0 && <BasketSummary priced={priced} compact={step > 1} />}
 
         {submit.error && step === 3 && (
-          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
+          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
             {submit.alreadySent
               ? `We already got your earlier request, so your latest changes were not added. Call us on ${phone} to change it. Send a new request only if you want a second booking.`
               : submit.error}
