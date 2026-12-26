@@ -201,7 +201,7 @@ export function XraySection({ services }: { services: PickerService[] }) {
                   {selected && answer ? (
                     <>
                       <p className="text-sm text-muted">{selected.label}</p>
-                      <p className="mt-1 font-bold text-heat">{selected.symptom}</p>
+                      <p className="mt-1 font-bold text-heat-text">{selected.symptom}</p>
                       <h3 className="mt-2 text-2xl">{answer.serviceName ?? 'We will check it for you'}</h3>
                       <p className="tabular mt-3 text-3xl font-extrabold">{answer.priceText}</p>
                       {answer.priceText.includes('₹') && <p className="text-sm text-muted">incl. GST</p>}

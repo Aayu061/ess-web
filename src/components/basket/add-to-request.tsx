@@ -54,7 +54,7 @@ function AddButton({
             {viewLabel}
           </Link>
         )}
-        {state === 'full' && <span className="text-heat">This list is full (30 items)</span>}
+        {state === 'full' && <span className="text-heat-text">This list is full (30 items)</span>}
       </span>
     </div>
   );

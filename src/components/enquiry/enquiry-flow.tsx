@@ -9,7 +9,7 @@ import { useEnquiry } from '@/components/basket/use-basket';
 import { Confirmation } from '@/components/book/confirmation';
 import { ConsentFields, type ConsentValue } from '@/components/forms/consent-fields';
 import { EMPTY_CONSENT, EMPTY_PERSON, PersonFields, type PersonValue } from '@/components/forms/contact-form';
-import { useRequestSubmit } from '@/components/forms/use-request-submit';
+import { startsOverAfterSend, useRequestSubmit } from '@/components/forms/use-request-submit';
 import { checkPincode } from '@/components/home/pincode-check';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -21,27 +21,30 @@ import type { Product } from '@/lib/pys/types';
 
 const NO_CATALOG = { services: [], amcPlans: [] };
 
-/**
- * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
- * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
- */
-export function EnquiryFlow({
-  products,
-  productsKnown = true,
-  phone,
-  shareEmail = true,
-}: {
+type EnquiryProps = {
   products: Product[];
   productsKnown?: boolean;
   phone: string;
   /** Whether PYS passes the customer's email to sellers; unknown means yes, so the consent names it (S14 R1). */
   shareEmail?: boolean;
-}) {
+};
+
+/**
+ * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
+ * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
+ */
+function EnquiryForm({
+  products,
+  productsKnown = true,
+  phone,
+  shareEmail = true,
+  startOver,
+}: EnquiryProps & { startOver: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
-  const { basket, add, has, remove, setQuantity, clear } = useEnquiry();
-  const submit = useRequestSubmit();
+  const { basket, add, has, remove, setQuantity } = useEnquiry();
+  const submit = useRequestSubmit(undefined, startOver);
   const [install, setInstall] = useState<Record<string, boolean>>({});
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
   const [city, setCity] = useState('Mumbai');
@@ -56,6 +59,8 @@ export function EnquiryFlow({
   const prefilled = useRef(false);
   const done = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLDivElement>(null);
+  // The ACs in the enquiry being sent: only these leave the list, not ones added while it was on its way.
+  const sent = useRef<string[]>([]);
 
   // AC links (?product=): add it once, then tidy the address bar.
   useEffect(() => {
@@ -81,10 +86,11 @@ export function EnquiryFlow({
 
   useEffect(() => {
     if (submit.state !== 'done') return;
-    clear();
+    sent.current.forEach(remove);
+    sent.current = [];
     done.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     done.current?.focus();
-  }, [submit.state, clear]);
+  }, [submit.state, remove]);
 
   async function onPinBlur() {
     const pin = pincode.replace(/\s+/g, '');
@@ -101,19 +107,22 @@ export function EnquiryFlow({
       return;
     }
     const sentLines = basket.lines;
-    const fields = await submit.send((ref) => ({
-      kind: 'PRODUCT_ENQUIRY',
-      ref,
-      items: sentLines.map((l) => ({ type: 'PRODUCT' as const, ref: l.ref, quantity: l.quantity, ...(install[l.key] ? { notes: 'Installation needed' } : {}) })),
-      contact: person,
-      city: city === 'Other' ? cityOther : city,
-      area,
-      pincode: pincode.replace(/\s+/g, ''),
-      message,
-      consent: { privacy: consent.privacy as true, marketing: consent.marketing },
-      hp: consent.hp,
-      elapsedMs: submit.elapsedMs(),
-    }));
+    const fields = await submit.send((ref) => {
+      sent.current = sentLines.map((l) => l.key);
+      return {
+        kind: 'PRODUCT_ENQUIRY',
+        ref,
+        items: sentLines.map((l) => ({ type: 'PRODUCT' as const, ref: l.ref, quantity: l.quantity, ...(install[l.key] ? { notes: 'Installation needed' } : {}) })),
+        contact: person,
+        city: city === 'Other' ? cityOther : city,
+        area,
+        pincode: pincode.replace(/\s+/g, ''),
+        message,
+        consent: { privacy: consent.privacy as true, marketing: consent.marketing },
+        hp: consent.hp,
+        elapsedMs: submit.elapsedMs(),
+      };
+    });
     setLineErrors(
       Object.fromEntries(
         Object.entries(fields)
@@ -166,7 +175,7 @@ export function EnquiryFlow({
                       {name}
                     </Link>
                     {p.status === 'unavailable' ? (
-                      <p className="mt-1 text-sm font-semibold text-heat">No longer available</p>
+                      <p className="mt-1 text-sm font-semibold text-heat-text">No longer available</p>
                     ) : p.unchecked ? (
                       <p className="mt-1 text-sm text-muted">Couldn&apos;t check this AC right now; the seller will confirm it.</p>
                     ) : (
@@ -175,7 +184,7 @@ export function EnquiryFlow({
                         {p.breakup && <span className="block text-xs text-muted">{gstBreakupText(p.breakup)}</span>}
                       </p>
                     )}
-                    {lineErrors[l.key] && <p className="mt-1 text-sm font-semibold text-heat">{lineErrors[l.key]}</p>}
+                    {lineErrors[l.key] && <p className="mt-1 text-sm font-semibold text-heat-text">{lineErrors[l.key]}</p>}
                   </div>
                   <button type="button" onClick={() => remove(l.key)} aria-label={`Remove ${name}`} className="inline-flex size-11 items-center justify-center rounded-full text-muted hover:bg-heat/10 hover:text-heat">
                     <Trash2 aria-hidden="true" size={18} />
@@ -233,7 +242,7 @@ export function EnquiryFlow({
             <p className="font-bold">Prices on request</p>
           )}
           {totals.hasUnpriced && totals.known > 0 && <p className="mt-2 text-sm text-muted">Some ACs are priced on request (not included).</p>}
-          {unavailable && <p className="mt-2 text-sm font-semibold text-heat">Remove ACs that are no longer available to send.</p>}
+          {unavailable && <p className="mt-2 text-sm font-semibold text-heat-text">Remove ACs that are no longer available to send.</p>}
           <p className="mt-2 text-sm text-muted">This is an enquiry, not an order. The seller confirms the final price and stock. Installation is quoted separately.</p>
         </section>
         <Link href="/shop" className="mt-4 inline-block text-sm font-semibold text-cool hover:underline">
@@ -268,7 +277,7 @@ export function EnquiryFlow({
           <Field
             label="Pincode"
             error={f.pincode}
-            hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat')}>{pinNote.text}</span> : undefined}
+            hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat-text')}>{pinNote.text}</span> : undefined}
           >
             {({ id, describedBy, invalid }) => (
               <Input id={id} inputMode="numeric" maxLength={7} className="tabular" aria-describedby={describedBy} aria-invalid={invalid || undefined} value={pincode} onChange={(e) => setPincode(e.target.value)} onBlur={onPinBlur} />
@@ -286,7 +295,7 @@ export function EnquiryFlow({
           </div>
         </div>
         {submit.error && (
-          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
+          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
             {submit.error}
           </p>
         )}
@@ -304,3 +313,5 @@ export function EnquiryFlow({
     </div>
   );
 }
+
+export const EnquiryFlow = startsOverAfterSend<EnquiryProps>(EnquiryForm);

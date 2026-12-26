@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
@@ -28,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -36,59 +38,48 @@ async function renderContact() {
   return render(<FloatingContact phone="+91 7977805245" whatsapp="+91 7977805245" />);
 }
 
-describe('FloatingContact', () => {
+const bar = () => screen.queryByTestId('phone-bar');
+const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
+/** The round WhatsApp/Call pair (computers): 'waiting' = only where the margin holds it, 'shown' = from 768 px. */
+const computer = () => {
+  const c = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className;
+  return c.includes('min-[1360px]:flex') ? 'waiting' : c.includes('md:flex') ? 'shown' : 'other';
+};
+
+describe('FloatingContact: computer buttons', () => {
   it('opens WhatsApp and the phone dialler', async () => {
     await renderContact();
     expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/917977805245/);
     expect(screen.getByRole('link', { name: 'Call us on +91 7977805245' }).getAttribute('href')).toBe('tel:+917977805245');
   });
 
-  it('shows the phone Book pill only after the hero Book button scrolls away', async () => {
-    await renderContact();
-    act(() => ioCallback?.([{ isIntersecting: true }]));
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    act(() => ioCallback?.([{ isIntersecting: false }]));
-    expect(screen.getByTestId('floating-book').getAttribute('href')).toBe('/book');
-  });
-
   it('keeps WhatsApp and Call off the hero below 1360 px (shown at once where the margin holds them)', async () => {
     await renderContact();
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    act(() => ioCallback?.([{ isIntersecting: true }]));
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
-    expect(stack.className).toContain('min-[1360px]:flex');
-    expect(stack.className).not.toContain('md:flex');
-    act(() => ioCallback?.([{ isIntersecting: false }]));
-    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    const hero = document.getElementById('hero-book');
+    fire([{ target: hero, isIntersecting: true, boundingClientRect: { top: 300 } }]);
+    expect(computer()).toBe('waiting');
+    fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -100 } }]);
+    expect(computer()).toBe('shown');
   });
 
   it('on the coming-soon /shop, waits until its own button row ([data-page-cta]) scrolls away', async () => {
     pathname = '/shop';
-    document.body.innerHTML = '<div data-page-cta><a href="/contact?topic=new-ac">Ask us about a new AC</a></div>';
+    document.body.innerHTML = '<div data-page-cta id="row"></div>';
     await renderContact();
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    // Before the observer reports, and while the row is on screen: nothing floats over the first screen.
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
-    act(() => ioCallback?.([{ isIntersecting: true }]));
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
-    act(() => ioCallback?.([{ isIntersecting: false }]));
-    expect(screen.getByTestId('floating-book').getAttribute('href')).toBe('/book');
-    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    const row = document.getElementById('row');
+    expect(computer()).toBe('waiting');
+    fire([{ target: row, isIntersecting: true, boundingClientRect: { top: 400 } }]);
+    expect(computer()).toBe('waiting');
+    fire([{ target: row, isIntersecting: false, boundingClientRect: { top: -200 } }]);
+    expect(computer()).toBe('shown');
   });
 
-  it('keeps waiting while the button row is still below the screen (short phones), shows once it is above', async () => {
+  it('keeps waiting while the button row is still below the screen (short screens)', async () => {
     pathname = '/shop';
-    document.body.innerHTML = '<div data-page-cta><a href="/contact?topic=new-ac">Ask us about a new AC</a></div>';
+    document.body.innerHTML = '<div data-page-cta id="row"></div>';
     await renderContact();
-    const row = document.querySelector('[data-page-cta]');
-    const below = { target: row, isIntersecting: false, boundingClientRect: { top: 900 } };
-    const above = { target: row, isIntersecting: false, boundingClientRect: { top: -200 } };
-    act(() => (ioCallback as unknown as (e: unknown[]) => void)?.([below]));
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    act(() => (ioCallback as unknown as (e: unknown[]) => void)?.([above]));
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    fire([{ target: document.getElementById('row'), isIntersecting: false, boundingClientRect: { top: 900 } }]);
+    expect(computer()).toBe('waiting');
   });
 
   it('steps aside again while a later button group of the page is on screen ("Need an AC now?")', async () => {
@@ -97,121 +88,183 @@ describe('FloatingContact', () => {
     await renderContact();
     const hero = document.getElementById('hero-row');
     const box = document.getElementById('now-box');
-    const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
-    // Hero row scrolled past, box not yet on screen: the floating buttons show.
     fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -300 } }, { target: box, isIntersecting: false, boundingClientRect: { top: 900 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-    // The box comes on screen: they step aside, so they never sit on its Call / WhatsApp / message buttons.
+    expect(computer()).toBe('shown');
     fire([{ target: box, isIntersecting: true, boundingClientRect: { top: 300 } }]);
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    // The box scrolls away: they come back.
+    expect(computer()).toBe('waiting');
     fire([{ target: box, isIntersecting: false, boundingClientRect: { top: -400 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    expect(computer()).toBe('shown');
   });
 
-  it('steps aside while the site footer is on screen, so its links are never under the floating buttons', async () => {
+  it('steps aside while the site footer is on screen, so its links are never under the round buttons', async () => {
     pathname = '/shop';
     document.body.innerHTML = '<div data-page-cta id="hero-row"></div><footer><a href="/legal/terms">Terms</a></footer>';
     await renderContact();
     const hero = document.getElementById('hero-row');
     const footer = document.querySelector('footer');
-    const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
     fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -300 } }, { target: footer, isIntersecting: false, boundingClientRect: { top: 900 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
+    expect(computer()).toBe('shown');
     fire([{ target: footer, isIntersecting: true, boundingClientRect: { top: 500 } }]);
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(computer()).toBe('waiting');
   });
 
-  it('on phones, steps aside while the "What\'s coming" cards ([data-float-aside]) are on screen; desktop unchanged', async () => {
-    pathname = '/shop';
-    document.body.innerHTML = '<div data-page-cta id="hero-row"></div><section data-float-aside id="cards"></section>';
-    await renderContact();
-    const hero = document.getElementById('hero-row');
-    const cards = document.getElementById('cards');
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    const fire = (entries: unknown[]) => act(() => (ioCallback as unknown as (e: unknown[]) => void)?.(entries));
-    // Hero row scrolled past (over the AC-type tiles), cards not yet on screen: the floating buttons show.
-    fire([{ target: hero, isIntersecting: false, boundingClientRect: { top: -300 } }, { target: cards, isIntersecting: false, boundingClientRect: { top: 900 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
-    // Cards on screen: the phone Book pill and the WhatsApp/Call pair step aside below 768 px only.
-    fire([{ target: cards, isIntersecting: true, boundingClientRect: { top: 200 } }]);
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
-    expect(stack.className).toContain('md:flex');
-    // Cards scrolled away: they come back.
-    fire([{ target: cards, isIntersecting: false, boundingClientRect: { top: -500 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
-  });
-
-  it('the page\'s own buttons still win over a [data-float-aside] section (hidden up to 1360 px, not just phones)', async () => {
-    pathname = '/shop';
-    document.body.innerHTML = '<div data-page-cta id="hero-row"></div><section data-float-aside id="cards"></section>';
-    await renderContact();
-    const hero = document.getElementById('hero-row');
-    const cards = document.getElementById('cards');
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    act(() => (ioCallback as unknown as (e: unknown[]) => void)?.([
-      { target: hero, isIntersecting: true, boundingClientRect: { top: 400 } },
-      { target: cards, isIntersecting: true, boundingClientRect: { top: 700 } },
-    ]));
-    expect(stack.className).toContain('min-[1360px]:flex');
-    expect(stack.className).not.toContain('md:flex');
-  });
-
-  it('on a page without its own buttons (the open shop), still steps aside on phones over a [data-float-aside] area', async () => {
-    pathname = '/shop';
-    document.body.innerHTML = '<div data-float-aside id="toolbar"></div>';
-    // Here the Book pill shows at first, so Next's <Link> observes too: use the observer that watches the toolbar.
-    let watcher: ((e: unknown[]) => void) | null = null;
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(private cb: (e: unknown[]) => void) {}
-        observe(el: Element) {
-          if (el.id === 'toolbar') watcher = this.cb;
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    await renderContact();
-    const toolbar = document.getElementById('toolbar');
-    const stack = screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!;
-    const fire = (entries: unknown[]) => act(() => watcher?.(entries));
-    expect(watcher).not.toBeNull();
-    fire([{ target: toolbar, isIntersecting: true, boundingClientRect: { top: 450 } }]);
-    expect(screen.queryByTestId('floating-book')).toBeNull();
-    expect(stack.className).toMatch(/(^|\s)hidden(\s|$)/);
-    expect(stack.className).toContain('md:flex');
-    fire([{ target: toolbar, isIntersecting: false, boundingClientRect: { top: -200 } }]);
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-    expect(stack.className).not.toMatch(/(^|\s)hidden(\s|$)/);
-  });
-
-  it('other pages keep their behaviour near the footer (no footer rule)', async () => {
-    pathname = '/services';
-    document.body.innerHTML = '<footer><a href="/legal/terms">Terms</a></footer>';
-    await renderContact();
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-  });
-
-  it('shows the Book pill straight away on pages without the hero', async () => {
-    pathname = '/services';
-    document.body.innerHTML = '';
-    await renderContact();
-    expect(screen.getByTestId('floating-book')).toBeTruthy();
-    // Unchanged on other pages: WhatsApp and Call show at once too.
-    expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className).not.toMatch(/(^|\s)hidden(\s|$)/);
-  });
-
-  it('never shows the Book pill on the booking page itself', async () => {
+  it('never shows the phone bar on the booking page', async () => {
     pathname = '/book';
     document.body.innerHTML = '';
     await renderContact();
-    expect(screen.queryByTestId('floating-book')).toBeNull();
+    expect(bar()).toBeNull();
+  });
+});
+
+describe('FloatingContact on phones: one bottom bar', () => {
+
+  it('has Book, WhatsApp and Call, each at least 44 px high, only below 768 px', async () => {
+    pathname = '/services';
+    document.body.innerHTML = '';
+    await renderContact();
+    const nav = screen.getByRole('navigation', { name: 'Book or contact us' });
+    expect(nav.className).toContain('md:hidden');
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((l) => l.textContent)).toEqual(['Book', 'WhatsApp', 'Call']);
+    expect(links[0].getAttribute('href')).toBe('/book');
+    expect(links[1].getAttribute('href')).toMatch(/^https:\/\/wa\.me\/917977805245/);
+    expect(links[2].getAttribute('href')).toBe('tel:+917977805245');
+    for (const l of links) expect(l.className).toContain('min-h-12');
+    // The old round buttons are for computers only now.
+    expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className).toContain('md:flex');
+  });
+
+  it('is not drawn over the open phone menu', async () => {
+    pathname = '/services';
+    document.body.innerHTML = '';
+    await renderContact();
+    // Tailwind: display none while the header's menu (#page-menu) is in the page.
+    expect(bar()!.className).toContain('[body:has(#page-menu)_&]:hidden');
+  });
+
+  it('leaves matching space at the page bottom', async () => {
+    pathname = '/services';
+    document.body.innerHTML = '';
+    const { container } = await renderContact();
+    const space = container.querySelector('[data-phone-bar-space]')!;
+    // The same height as the bar. No safe-area sums: without viewport-fit=cover the inset is always 0 and the
+    // browser itself keeps the page above the home indicator.
+    expect(space.className).toContain('h-16');
+    expect(space.className).toContain('md:hidden');
+    expect(bar()!.className).toContain('h-16');
+    expect(space.className + bar()!.className).not.toContain('safe-area');
+  });
+
+  it.each(['/book', '/track'])('%s has no bar and no empty space', async (path) => {
+    pathname = path;
+    document.body.innerHTML = '';
+    const { container } = await renderContact();
+    expect(bar()).toBeNull();
+    expect(container.querySelector('[data-phone-bar-space]')).toBeNull();
+  });
+
+  it.each(['/', '/shop'])('%s: waits for the first screen\'s own buttons to scroll away, keeping the space', async (path) => {
+    pathname = path;
+    document.body.innerHTML = '<div data-page-cta id="first"></div>';
+    const { container } = await renderContact();
+    const first = document.getElementById('first');
+    expect(bar()).toBeNull();
+    expect(container.querySelector('[data-phone-bar-space]')).not.toBeNull();
+    fire([{ target: first, isIntersecting: true, boundingClientRect: { top: 300 } }]);
+    expect(bar()).toBeNull();
+    fire([{ target: first, isIntersecting: false, boundingClientRect: { top: 900 } }]);
+    expect(bar()).toBeNull();
+    fire([{ target: first, isIntersecting: false, boundingClientRect: { top: -200 } }]);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('stays while later button groups and the footer are on screen (the space keeps them reachable)', async () => {
+    pathname = '/shop';
+    document.body.innerHTML = '<div data-page-cta id="first"></div><section data-page-cta id="later"></section><footer></footer>';
+    await renderContact();
+    fire([{ target: document.getElementById('first'), isIntersecting: false, boundingClientRect: { top: -300 } }]);
+    fire([{ target: document.getElementById('later'), isIntersecting: true, boundingClientRect: { top: 300 } }]);
+    fire([{ target: document.querySelector('footer'), isIntersecting: true, boundingClientRect: { top: 500 } }]);
+    expect(bar()).not.toBeNull();
+  });
+
+  const form = () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<input id="name"><textarea id="msg"></textarea><input type="checkbox" id="ok"><button id="send">Send</button>';
+    document.body.append(el);
+    return (id: string) => document.getElementById(id)!;
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  async function onContact() {
+    pathname = '/contact';
+    document.body.innerHTML = '';
+    await renderContact();
+    vi.useFakeTimers();
+    return form();
+  }
+
+  it('gets out of the way while the keyboard is up, and comes back', async () => {
+    const el = await onContact();
+    for (const id of ['name', 'msg']) {
+      act(() => el(id).focus());
+      expect(bar()).toBeNull();
+      act(() => el(id).blur());
+      wait(400);
+      expect(bar()).not.toBeNull();
+    }
+    act(() => el('ok').focus());
+    expect(bar()).not.toBeNull();
+  });
+
+  // The finger is still down when the field loses focus: a bar that comes back at once takes the tap meant for a
+  // form button low on the screen.
+  it('does not come back before the tap that closed the keyboard is over', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    act(() => el('msg').blur());
+    expect(bar()).toBeNull();
+    wait(350);
+    expect(bar()).toBeNull();
+    wait(50);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('a button taking the focus does not bring it back early, nor keep it away', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    act(() => el('send').focus());
+    expect(bar()).toBeNull();
+    wait(400);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('stays away when the focus goes on to the next field', async () => {
+    const el = await onContact();
+    act(() => el('name').focus());
+    act(() => el('name').blur());
+    wait(200);
+    act(() => el('msg').focus());
+    wait(1000);
+    expect(bar()).toBeNull();
+  });
+
+  it('leaves no timer behind', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    act(() => el('msg').blur());
+    const back = set.mock.results[set.mock.calls.findIndex((c) => c[1] === 400)].value;
+    clear.mockClear();
+    cleanup();
+    expect(clear).toHaveBeenCalledWith(back);
+    set.mockRestore();
+    clear.mockRestore();
+  });
+
+  it('keeps a focused button clear of the bar when the page scrolls to it', () => {
+    const css = readFileSync('src/app/globals.css', 'utf8').replace(/\r\n/g, '\n');
+    expect(css).toMatch(/html:has\(\[data-phone-bar-space\]\) \{\n\s+scroll-padding-bottom: 5rem;/);
   });
 });

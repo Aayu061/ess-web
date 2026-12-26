@@ -74,7 +74,7 @@ export function StepWhere({ value, onChange, errors }: { value: WhereValue; onCh
       <Field
         label="Pincode"
         error={errors['address.pincode']}
-        hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat')}>{pinNote.text}</span> : undefined}
+        hint={pinNote ? <span className={cn('font-semibold', pinNote.tone === 'yes' ? 'text-cool' : 'text-heat-text')}>{pinNote.text}</span> : undefined}
       >
         {({ id, describedBy, invalid }) => (
           <Input

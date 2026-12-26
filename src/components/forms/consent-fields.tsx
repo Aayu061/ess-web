@@ -80,7 +80,7 @@ export function ConsentFields({
           </ul>
         )}
         {error && (
-          <p id="consent-error" className="mt-1 pl-8 text-sm font-semibold text-heat">
+          <p id="consent-error" className="mt-1 pl-8 text-sm font-semibold text-heat-text">
             {error}
           </p>
         )}

@@ -74,9 +74,9 @@ export function StepItems({
                   <p className="text-xs font-semibold text-muted">{TYPE_LABEL[l.type]}</p>
                   <p className="font-bold">{name}</p>
                   {p.status === 'unavailable' ? (
-                    <p className="mt-1 text-sm font-semibold text-heat">No longer available</p>
+                    <p className="mt-1 text-sm font-semibold text-heat-text">No longer available</p>
                   ) : p.notForAc ? (
-                    <p className="mt-1 text-sm font-semibold text-heat">
+                    <p className="mt-1 text-sm font-semibold text-heat-text">
                       This plan is not for this AC type. Change the AC type, or remove it and choose another plan.
                     </p>
                   ) : p.unchecked ? (
@@ -88,7 +88,7 @@ export function StepItems({
                       {p.unit !== null && l.quantity > 1 && <span className="text-muted"> · {formatInr(Math.round(p.unit * l.quantity * 100) / 100)}</span>}
                     </p>
                   )}
-                  {error && <p className="mt-1 text-sm font-semibold text-heat">{error}</p>}
+                  {error && <p className="mt-1 text-sm font-semibold text-heat-text">{error}</p>}
                 </div>
                 <button
                   type="button"

@@ -82,7 +82,7 @@ export default async function ServicePage({ params }: Props) {
               <ul className="mt-3 space-y-2">
                 {s.excludes.map((i) => (
                   <li key={i} className="flex gap-2">
-                    <X aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-heat" />
+                    <X aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-heat-text" />
                     {i}
                   </li>
                 ))}
