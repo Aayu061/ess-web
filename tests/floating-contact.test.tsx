@@ -135,6 +135,14 @@ describe('FloatingContact on phones: one bottom bar', () => {
     expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className).toContain('md:flex');
   });
 
+  it('is not drawn over the open phone menu', async () => {
+    pathname = '/services';
+    document.body.innerHTML = '';
+    await renderContact();
+    // Tailwind: display none while the header's menu (#page-menu) is in the page.
+    expect(bar()!.className).toContain('[body:has(#page-menu)_&]:hidden');
+  });
+
   it('leaves matching space at the page bottom, with the safe area', async () => {
     pathname = '/services';
     document.body.innerHTML = '';

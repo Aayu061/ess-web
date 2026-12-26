@@ -103,7 +103,7 @@ export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: 
         <nav
           aria-label="Book or contact us"
           data-testid="phone-bar"
-          className="pop-in fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center gap-2 border-t border-line bg-surface px-3 pb-[env(safe-area-inset-bottom)] text-ink md:hidden"
+          className="pop-in fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center gap-2 border-t border-line bg-surface px-3 pb-[env(safe-area-inset-bottom)] text-ink md:hidden [body:has(#page-menu)_&]:hidden"
         >
           <Link href="/book" className={cn(BAR_ITEM, 'bg-taxi text-taxi-ink')}>
             <CalendarCheck aria-hidden="true" size={20} />
