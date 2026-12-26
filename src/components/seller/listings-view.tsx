@@ -19,6 +19,9 @@ import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerReque
  * sellerRequest (the seller comes from the session on PYS); nothing is cached. Listing text is always shown as text.
  */
 
+/** For the read-only notice on the pages that are not about products (S14 R2.4). */
+export const READ_ONLY_PAGE = 'You can read this page, but you cannot change anything.';
+
 export const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
 
 /* ------------------------------------------------------------- loading */
@@ -79,11 +82,11 @@ export function SellerMessage({ title, children }: { title: string; children: st
 }
 
 /** The R2.1 notice for a seller that is not active: the page is read-only. */
-export function ReadOnlyNotice({ notice }: { notice: string | null }) {
+export function ReadOnlyNotice({ notice, rest = 'You can look at your products, but not change them.' }: { notice: string | null; rest?: string }) {
   if (!notice) return null;
   return (
     <p role="note" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
-      <span>{notice}</span> You can look at your products, but not change them.
+      <span>{notice}</span> {rest}
     </p>
   );
 }

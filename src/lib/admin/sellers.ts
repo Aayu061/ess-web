@@ -102,6 +102,15 @@ export const MISSING_LABELS: Record<string, string> = {
 
 export const missingLabel = (name: string) => MISSING_LABELS[name] ?? name;
 
+/** The other sellers' codes in a DUPLICATE_GSTIN answer of PYS. */
+export function sellerCodesOf(details: unknown): string[] {
+  const codes = (details as { sellerCodes?: unknown } | null | undefined)?.sellerCodes;
+  return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string').slice(0, 10) : [];
+}
+
+export const duplicateGstinQuestion = (codes: readonly string[]) =>
+  `Another seller already has this GSTIN${codes.length > 0 ? ` (${codes.join(', ')})` : ''}. Save it anyway?`;
+
 export const SELLER_MESSAGES = {
   sellerCode: 'Use 2 to 31 capital letters, digits or dashes, like ACME-PUNE.',
   legalName: 'Enter the seller’s legal name (2 to 200 characters).',

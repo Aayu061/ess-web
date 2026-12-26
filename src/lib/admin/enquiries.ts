@@ -126,6 +126,9 @@ export const ENQUIRY_MESSAGES = {
   copyFailed: "We couldn't copy the details. Select and copy them yourself, or try again.",
   noteSaved: 'Note saved.',
   detailsFirst: 'Send details to the seller first',
+  removeQuestion: 'The seller will no longer see this customer. This cannot be undone.',
+  removeLimit: 'Details the seller has already seen or received cannot be taken back.',
+  removed: "Removed from the seller's view.",
 } as const;
 
 /** Quote, close and chase notes: up to 500 characters (PYS). */

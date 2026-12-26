@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { MessageCircle, Phone } from 'lucide-react';
-import { closeEnquiry, getHandoverText, handoverAction, saveNote, sendPrice, type EnquiryActionState } from '@/app/admin/actions/enquiries';
+import { closeEnquiry, getHandoverText, handoverAction, removeCustomerAction, saveNote, sendPrice, type EnquiryActionState } from '@/app/admin/actions/enquiries';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { CLOSE_REASONS, ENQUIRY_MESSAGES, NOTE_MAX, closeReasonLabel, dueLabel, telHref, whatsappHref } from '@/lib/admin/enquiries';
@@ -427,7 +427,7 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line p-4">
-      <p className="font-semibold">Details for {line.seller?.name}</p>
+      <p className="font-semibold wrap-anywhere">Details for {line.seller?.name}</p>
       {line.sellerNotifiedAt ? (
         <p>
           {line.sellerNotifiedVia === 'AUTO' ? "Shown in the seller's account since" : 'Details sent to the seller on'} {formatReceived(line.sellerNotifiedAt)}
@@ -494,13 +494,86 @@ function ChaseNote({ line, onResult }: { line: AdminEnquiryLine; onResult: Resul
   );
 }
 
+/**
+ * After a sale or "not taken", an outside seller can be stopped from seeing the customer (S14 R2.4). It cannot be undone,
+ * so it asks first, with the focus on the way back.
+ */
+function RemoveCustomer({ lineId, onResult }: { lineId: string; onResult: Result }) {
+  const [asking, setAsking] = useState(false);
+  const [removing, startRemoving] = useTransition();
+  const inFlight = useRef(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const noRef = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+
+  // Also after a failed try: the pressed button was disabled, which drops the focus.
+  useEffect(() => {
+    if (asking && !removing) noRef.current?.focus();
+  }, [asking, removing]);
+
+  function back() {
+    if (removing) return;
+    setAsking(false);
+    requestAnimationFrame(() => openerRef.current?.focus());
+  }
+
+  function remove() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    startRemoving(async () => {
+      let state: EnquiryActionState;
+      try {
+        state = await removeCustomerAction(lineId);
+      } catch {
+        state = { error: ENQUIRY_MESSAGES.unreachable };
+      } finally {
+        inFlight.current = false;
+      }
+      // A failed try keeps the question open, to try again.
+      if (state.ok || state.conflict) setAsking(false);
+      onResult(state, ENQUIRY_MESSAGES.removed);
+    });
+  }
+
+  if (!asking) {
+    return (
+      <Button ref={openerRef} variant="glass" size="sm" className="max-w-full self-start py-2 text-center whitespace-normal" onClick={() => setAsking(true)}>
+        Remove customer details from the seller
+      </Button>
+    );
+  }
+  return (
+    <div
+      role="group"
+      aria-labelledby={questionId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') back();
+      }}
+      className="flex flex-col gap-3 rounded-2xl border border-heat/40 bg-heat/8 p-4"
+    >
+      <p id={questionId} className="font-semibold">
+        {ENQUIRY_MESSAGES.removeQuestion}
+      </p>
+      <p>{ENQUIRY_MESSAGES.removeLimit}</p>
+      <div className="flex flex-wrap gap-3">
+        <PendingButton type="button" size="sm" pending={removing} pendingLabel="Removing…" onClick={remove}>
+          Yes, remove
+        </PendingButton>
+        <Button ref={noRef} variant="glass" size="sm" disabled={removing} onClick={back}>
+          No, go back
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Where the line stands: seller, how long it has waited, and the deadlines while it is open. */
 function Timing({ line }: { line: AdminEnquiryLine }) {
   const open = isOpen(line);
   const badge = open ? dueLabel(line.due) : null;
   return (
     <div className="flex flex-col gap-1">
-      {line.seller && <p className="font-semibold">Seller: {line.seller.name}</p>}
+      {line.seller && <p className="font-semibold wrap-anywhere">Seller: {line.seller.name}</p>}
       {line.seller && line.seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Seller status: {sellerStatusLabel(line.seller.status as SellerStatus)}</p>}
       {open && line.waitingSince && <p className="text-sm text-muted tabular-nums">Waiting since {formatReceived(line.waitingSince)}</p>}
       {badge && (
@@ -579,7 +652,7 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
   return (
     <article aria-label={line.productName} className="glass rounded-[24px] p-5 text-ink">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <h3 className="text-lg font-bold">{line.productName}</h3>
           <p className="text-sm text-muted tabular-nums">
             Request <span className="font-semibold text-ink">{line.intakeNumber}</span> · {formatReceived(line.receivedAt)}
@@ -620,6 +693,9 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
               {line.closeNote && <p className="whitespace-pre-line">{line.closeNote}</p>}
             </div>
           )}
+          {line.customerRemovedAt && <p className="font-semibold">Removed from the seller&apos;s view on {formatReceived(line.customerRemovedAt)}</p>}
+          {/* Strictly null: an older PYS sends no field and has no way to remove. */}
+          {!isOpen(line) && isOutside(line) && line.sellerNotifiedAt !== null && line.customerRemovedAt === null && <RemoveCustomer lineId={line.lineId} onResult={onResult} />}
           {message && <Problem>{message}</Problem>}
         </div>
       </div>

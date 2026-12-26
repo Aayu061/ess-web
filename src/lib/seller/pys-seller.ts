@@ -3,6 +3,7 @@ import { connection } from 'next/server';
 import { PysError, pysRequest } from '@/lib/pys/client';
 import { getSellerSession } from './session';
 import { accountText, conflictText } from './messages';
+import { COMPANY_TEXT } from './company';
 
 /**
  * Calls to the PYS seller API (/api/v1/ess/seller). Each call is signed by this server AND carries
@@ -45,12 +46,16 @@ export class SellerForbiddenError extends Error {
 
 /** PYS refused the input (422). `fields`: PYS's sentence per field ("payload.imageUrl" → "Use a photo you uploaded …"). */
 export class SellerValidationError extends Error {
+  /** PYS's own sentence, only when it is one of the known ones that names no field (S14 R2.4): other text is dropped. */
+  public readonly summary: string | null;
   constructor(
     public readonly fields: Record<string, string>,
     options?: ErrorOptions,
+    summary?: string,
   ) {
     super('Please check the highlighted details.', options);
     this.name = 'SellerValidationError';
+    this.summary = summary === COMPANY_TEXT.nothing ? summary : null;
   }
 }
 
@@ -90,7 +95,7 @@ export async function sellerRequest<T>(method: Method, path: string, body?: unkn
       if (err.status === 503 && err.code === 'SELLER_PORTAL_DISABLED') throw new SellerDisabledError();
       if (err.status === 401 && err.code !== 'INVALID_SIGNATURE') throw new SellerAuthError();
       if (err.status === 403 && err.code !== 'INSUFFICIENT_SCOPE') throw new SellerForbiddenError(err.code, err.message);
-      if (err.status === 422) throw new SellerValidationError(fieldErrors(err.details));
+      if (err.status === 422) throw new SellerValidationError(fieldErrors(err.details), undefined, err.message);
       // A conflict keeps only one of PYS's fixed sentences (TAKEN_DOWN_BY_ESS, "ESS is preparing a change …"); otherwise
       // keep only status and code: the original error text must not travel (it could echo input).
       if (err.status === 409) throw new PysError(409, err.code, conflictText(err.code, err.message));

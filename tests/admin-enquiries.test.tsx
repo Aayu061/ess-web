@@ -11,7 +11,9 @@ const closeEnquiry = vi.fn<(lineId: string, result: string, extra?: { reason?: s
 const handoverAction = vi.fn<(lineId: string) => Promise<State>>(async () => ({ ok: true }));
 const getHandoverText = vi.fn<(lineId: string) => Promise<State>>(async () => ({ ok: true, text: 'x' }));
 const saveNote = vi.fn<(lineId: string, note: string) => Promise<State>>(async () => ({ ok: true }));
+const removeCustomerAction = vi.fn<(lineId: string) => Promise<State>>(async () => ({ ok: true }));
 vi.mock('@/app/admin/actions/enquiries', () => ({
+  removeCustomerAction: (id: string) => removeCustomerAction(id),
   sendPrice: (...args: [string, State, FormData]) => sendPrice(...args),
   closeEnquiry: (...args: [string, string, { reason?: string; note?: string }?]) => closeEnquiry(...args),
   handoverAction: (id: string) => handoverAction(id),
@@ -131,6 +133,8 @@ beforeEach(() => {
   getHandoverText.mockImplementation(async () => ({ ok: true, text: 'x' }));
   saveNote.mockReset();
   saveNote.mockImplementation(async () => ({ ok: true }));
+  removeCustomerAction.mockReset();
+  removeCustomerAction.mockImplementation(async () => ({ ok: true }));
   router.replace.mockClear();
   router.refresh.mockClear();
   router.push.mockClear();
@@ -888,5 +892,75 @@ describe('S14 R2.3: the staff row with a seller who has their own login', () => 
     rerender(<EnquiryRow line={quoted({ sellerNotifiedVia: null, quotedVia: 'SELLER', quote: { total: 30000, note: null, at: '2026-11-21T10:00:00Z' } })} />);
     expect(screen.queryByLabelText(/Price per AC/)).toBeNull();
     expect(screen.getByText('Price sent ₹30,000')).toBeTruthy();
+  });
+});
+
+describe('removing the customer from the seller’s view (S14 R2.4)', () => {
+  const REMOVE = 'Remove customer details from the seller';
+  const closed = (extra: Partial<AdminEnquiryLine> = {}) =>
+    outside({ status: 'FULFILLED', sellerNotifiedAt: '2026-11-21T09:00:00Z', customerRemovedAt: null, ...extra });
+  const remove = () => screen.queryByRole('button', { name: REMOVE });
+
+  it.each(['FULFILLED', 'CANCELLED'] as const)('a %s row of an outside seller has the button', (status) => {
+    render(<EnquiryRow line={closed({ status })} />);
+    expect(remove()).toBeTruthy();
+  });
+
+  it.each([
+    ['ESS’s own row', line({ status: 'FULFILLED', sellerNotifiedAt: '2026-11-21T09:00:00Z', customerRemovedAt: null })],
+    ['an open row', closed({ status: 'QUOTED', quote: { total: 1, note: null, at: null } })],
+    ['a waiting row', closed({ status: 'QUOTE_PENDING' })],
+    ['a row never sent to the seller', closed({ sellerNotifiedAt: null })],
+    ['a row from an older PYS', closed({ customerRemovedAt: undefined })],
+    ['a row without a seller (older PYS)', line({ status: 'FULFILLED', seller: undefined })],
+  ])('%s does not', (_name, row) => {
+    render(<EnquiryRow line={row} />);
+    expect(remove()).toBeNull();
+    expect(screen.queryByText(/Removed from the seller/)).toBeNull();
+  });
+
+  it('asks first, then removes, and says so above the list', async () => {
+    render(<EnquiryList lines={[closed()]} emptyText="None" />);
+    fireEvent.click(remove()!);
+    const group = screen.getByRole('group', { name: 'The seller will no longer see this customer. This cannot be undone.' });
+    expect(group.textContent).toContain('Details the seller has already seen or received cannot be taken back.');
+    expect(removeCustomerAction).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'No, go back' })));
+    fireEvent.click(within(group).getByRole('button', { name: 'Yes, remove' }));
+    const done = await screen.findByText('Removed from the seller’s view.'.replace('’', "'"));
+    expect(removeCustomerAction).toHaveBeenCalledWith('line-3-1');
+    await waitFor(() => expect(document.activeElement).toBe(done));
+  });
+
+  it('"No, go back" removes nothing', async () => {
+    render(<EnquiryRow line={closed()} />);
+    fireEvent.click(remove()!);
+    fireEvent.click(screen.getByRole('button', { name: 'No, go back' }));
+    await waitFor(() => expect(document.activeElement).toBe(remove()));
+    expect(removeCustomerAction).not.toHaveBeenCalled();
+  });
+
+  it('after removal says when, and staff still see the customer', () => {
+    render(<EnquiryRow line={closed({ customerRemovedAt: '2026-11-25T09:45:00Z' })} />);
+    expect(screen.getByText(/^Removed from the seller's view on .*2026/)).toBeTruthy();
+    expect(screen.getByText('Priya Shah')).toBeTruthy();
+    expect(remove()).toBeNull();
+  });
+
+  it('a failed try keeps the question, with the focus back on it', async () => {
+    removeCustomerAction.mockImplementation(async () => ({ error: 'We could not reach PYS.' }));
+    render(<EnquiryRow line={closed()} />);
+    fireEvent.click(remove()!);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('We could not reach PYS.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'No, go back' })));
+  });
+
+  it('shows PYS’s refusal', async () => {
+    removeCustomerAction.mockImplementation(async () => ({ conflict: true, error: 'Close this seller\'s other lines of this enquiry first.' }));
+    render(<EnquiryList lines={[closed()]} emptyText="None" />);
+    fireEvent.click(remove()!);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("Close this seller's other lines of this enquiry first.");
   });
 });

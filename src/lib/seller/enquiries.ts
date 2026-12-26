@@ -25,6 +25,8 @@ export interface SellerEnquiryLine {
   priceDueAt: string | null;
   late: boolean;
   closeReason: EnquiryCloseReason | null;
+  /** ESS removed the customer's details from this seller's view (S14 R2.4). Missing from an older PYS. */
+  customerRemoved?: boolean;
   /**
    * null when not taken: the customer details are removed. There is no email (decision D-EMAIL = no): if that changes,
    * this type and the card (components/seller/enquiry-card.tsx) must change too. `area` can hold a whole street line.

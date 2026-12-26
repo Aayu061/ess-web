@@ -437,6 +437,12 @@ mpIntake(50, 3, { name: 'Lakshmi Venkataraman', phone: '9819911223', email: null
   { id: 'mp-line-10', sellerId: COOLCO_ID, status: 'QUOTE_PENDING', productId: P1, quantity: 2, sellerNotifiedAt: '2026-12-13T09:00:00+05:30', notifiedVia: 'AUTO', due: due(null, '2026-12-18T13:00:00+05:30', '2026-12-19T13:00:00+05:30', 'ON_TIME') },
 ]);
 
+// A sold line whose customer details ESS removed from the seller's view (S14 R2.4).
+mpIntake(51, 200, { name: 'Removed Customer', phone: '9800000051', email: null }, { area: 'Thane', pincode: '400601' }, null, [
+  { id: 'mp-line-11', sellerId: COOLCO_ID, status: 'FULFILLED', productId: P1, sellerNotifiedAt: '2026-12-01T10:00:00+05:30', quotedVia: 'SELLER', quote: { total: 39000, note: 'Installed.', at: ago(190) }, due: due(null, null, null, null) },
+]);
+mpIntakes.at(-1).items[0].customerRemovedAt = ago(100);
+
 const allEnquiryLines = () => [...intakes, ...mpIntakes].filter((it) => it.status === 'APPROVED').flatMap((it) => it.items.filter((l) => l.type === 'PRODUCT').map((l) => ({ it, line: l })));
 const lineSellerId = (line) => line.sellerId ?? ESS_SELLER_ID;
 const isOpen = (line) => line.status === 'QUOTE_PENDING' || line.status === 'QUOTED';
@@ -472,7 +478,7 @@ function enquiryView(it, line) {
   };
   if (line.legacy) return out; // old PYS: no seller, due or flag keys at all
   const sellerNotifiedVia = line.sellerNotifiedAt ? (line.notifiedVia ?? 'STAFF') : null;
-  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line) };
+  return { ...out, seller: sellerStub(lineSellerId(line)), sellerNotifiedVia, due: lineDue(line), customerRemovedAt: line.customerRemovedAt ?? null };
 }
 
 /** GET /enquiries: AC lines of approved requests, newest first; `sellerId` only narrows the list. */
@@ -942,6 +948,7 @@ function overview() {
     },
     products: { total: productList.length, published: productList.filter((p) => p.isPublished !== false).length },
     enquiries: enquiryCounts(),
+    changeRequests: changeRequests.filter((r) => r.status === 'PENDING').length,
     content: { blocksWithUnpublishedChanges: [...contentBlocks.values()].filter((b) => JSON.stringify(b.draft) !== JSON.stringify(b.published)).length },
   };
 }
@@ -1643,8 +1650,10 @@ function sellersRoute(path, method, rawBody, actor) {
       const missing = sellerMissing(row);
       if (missing.length) return issues(missing.map((f) => [f, SELLER_LABELS[f]]));
     }
+    const from = row.status;
     row.status = body.to;
     row.statusReason = reason;
+    sellerStatusChanged(row, from, actor);
     return { data: sellerView(row) };
   }
 
@@ -1696,6 +1705,265 @@ const SELLER_ACTORS = {
   'dev-seller-suspended': { profileId: 'dev-seller-frosty', name: 'Test Owner', email: 'frosty@example.com', role: 'OWNER', seller: { id: FROSTY_ID, code: 'FROSTY', name: 'Frosty Cool', status: 'SUSPENDED' }, mustChangePassword: false },
   'dev-seller-pending': { profileId: 'dev-seller-owner', name: 'Test Owner', email: 'waiting@example.com', role: 'OWNER', seller: { id: COOLCO_ID, code: 'COOLCO', name: 'CoolCo Appliances', status: 'PENDING_REVIEW' }, mustChangePassword: false },
 };
+
+// ---------------------------------------------------------------- seller messages, activity, company (/ess/seller/*)  S14 R2.4
+// Like PYS sellerNotifications / sellerActivity / sellerChangeRequests services: the seller is the session's; a seller that
+// is not ACTIVE may read but every POST is 403; only the OWNER may ask for a change. Messages and activity rows are seeded;
+// new ones come from a status change in the admin area, a change request, ESS Admin's decision on it and a removed customer.
+const sellerMessages = [];
+const sellerActivity = [];
+const changeRequests = [];
+const addMessage = (sellerId, kind, extra = {}) =>
+  sellerMessages.push({ id: randomUUID(), sellerId, kind, subject: null, note: null, revisionId: null, at: new Date().toISOString(), read: false, ...extra });
+const addActivity = (sellerId, action, extra = {}) =>
+  sellerActivity.push({ id: randomUUID(), sellerId, action, actorKind: 'ESS_STAFF', actorProfileId: 'dev-admin', actorName: null, subject: null, detail: null, at: new Date().toISOString(), ...extra });
+
+/** Suspending (or reactivating) a seller in the admin area also changes that seller's signed-in session, as on PYS. */
+function sellerStatusChanged(row, from, staff) {
+  for (const a of Object.values(SELLER_ACTORS)) if (a.seller.id === row.id && a.seller.status === from) a.seller.status = row.status;
+  addActivity(row.id, 'ESS_SELLER_STATUS_CHANGED', { actorProfileId: staff.profileId, detail: row.status });
+  if (row.isFirstParty) return;
+  if (from === 'ACTIVE' && row.status === 'SUSPENDED') addMessage(row.id, 'SELLER_SUSPENDED');
+  if (from === 'SUSPENDED' && row.status === 'ACTIVE') addMessage(row.id, 'SELLER_REACTIVATED');
+}
+
+{
+  const listingRev = 'a1c2e3f4-0b1d-4e2f-8a3b-4c5d6e7f8091';
+  const live = 'CoolCo 1.5 Ton 3 Star Split AC';
+  addMessage(COOLCO_ID, 'LISTING_APPROVED', { subject: live, revisionId: listingRev, at: ago(190), read: true });
+  addMessage(COOLCO_ID, 'LISTING_REJECTED', { subject: live, note: 'The photo is blurred. Upload a clear one.', revisionId: listingRev, at: ago(50) });
+  addMessage(COOLCO_ID, 'ENQUIRY_ASSIGNED', { subject: 'WEB-2026-DEV046', at: ago(30) });
+  addMessage(COOLCO_ID, 'ENQUIRY_OVERDUE', { subject: 'WEB-2026-DEV042', at: ago(5) });
+  addMessage(FROSTY_ID, 'SELLER_SUSPENDED', { at: ago(48) });
+  addActivity(COOLCO_ID, 'ESS_LISTING_APPROVED', { subject: live, at: ago(190) });
+  addActivity(COOLCO_ID, 'ESS_PRODUCT_STOCK_SET', { actorKind: 'SELLER', actorProfileId: 'dev-seller-member', actorName: 'Test Member', subject: live, detail: '6', at: ago(70) });
+  addActivity(COOLCO_ID, 'ESS_ENQUIRY_HANDED_OVER', { subject: 'WEB-2026-DEV043', at: ago(40) });
+  addActivity(COOLCO_ID, 'ESS_ENQUIRY_QUOTED', { actorKind: 'SELLER', actorProfileId: 'dev-seller-owner', actorName: 'Test Owner', subject: 'WEB-2026-DEV043', detail: '41500', at: ago(20) });
+  addActivity(FROSTY_ID, 'ESS_SELLER_STATUS_CHANGED', { detail: 'SUSPENDED', at: ago(48) });
+}
+
+// The fields and limits of PYS sellerChangeRequestSchema.
+const CHANGE_LIMITS = { legalName: 200, tradeName: 200, gstin: 15, address: 500, phone: 20, email: 254, grievanceOfficerName: 120, grievanceOfficerEmail: 254, grievanceOfficerPhone: 20, returnPolicy: 2000 };
+const CHANGE_FIELDS = Object.keys(CHANGE_LIMITS);
+const detailOf = (v) => (typeof v === 'string' && v !== '' ? v.replace(/\r\n/g, '\n') : null);
+const companyOf = (row) => Object.fromEntries(CHANGE_FIELDS.map((f) => [f, detailOf(row[f])]));
+const requestView = ({ id, status, changes, at, decidedAt, reason }) => ({ id, status, changes, at, decidedAt, reason });
+const pendingRequest = (sellerId) => changeRequests.find((r) => r.sellerId === sellerId && r.status === 'PENDING');
+const pageOf = (list, url) => {
+  const page = Number(url.searchParams.get('page') || 1);
+  if (!Number.isInteger(page) || page < 1 || page > 10_000) return null;
+  return { page, rows: list.slice((page - 1) * 20, page * 20), hasMore: list.length > page * 20 };
+};
+const newest = (list, sellerId) => list.filter((x) => x.sellerId === sellerId).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
+const notValid = (details, message = 'Request validation failed') => ({ status: 422, code: 'VALIDATION_ERROR', message, details });
+const readJson = (rawBody) => {
+  try {
+    const body = JSON.parse(rawBody || '{}');
+    return body && typeof body === 'object' ? body : {};
+  } catch {
+    return null;
+  }
+};
+
+function changeRequestWrite(rawBody, actor) {
+  const body = readJson(rawBody);
+  if (!body) return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  const changes = body.changes;
+  if (Object.keys(body).some((k) => k !== 'changes') || !changes || typeof changes !== 'object') return notValid([{ field: 'changes', message: 'Invalid input', code: 'custom' }]);
+  const details = [];
+  const asked = {};
+  for (const [field, value] of Object.entries(changes)) {
+    if (!CHANGE_FIELDS.includes(field)) {
+      details.push({ field: 'changes', message: `Unrecognized key: '${field}'`, code: 'unrecognized_keys' });
+      continue;
+    }
+    if (value !== null && typeof value !== 'string') {
+      details.push({ field: `changes.${field}`, message: 'Invalid input: expected string', code: 'invalid_type' });
+      continue;
+    }
+    let next = detailOf((value ?? '').trim());
+    if (field === 'gstin' && next) next = next.toUpperCase();
+    if (field === 'legalName' && (!next || next.length < 2)) details.push({ field: 'changes.legalName', message: 'Too small: expected string to have >=2 characters', code: 'too_small' });
+    else if (field === 'gstin' && next && !/^[0-9]{2}[A-Z0-9]{13}$/.test(next)) details.push({ field: 'changes.gstin', message: 'Enter a valid 15-character GSTIN with a real state code', code: 'custom' });
+    else if (next && next.length > CHANGE_LIMITS[field]) details.push({ field: `changes.${field}`, message: `Too big: expected string to have <=${CHANGE_LIMITS[field]} characters`, code: 'too_big' });
+    asked[field] = next;
+  }
+  if (!details.length && Object.keys(changes).length === 0) details.push({ field: 'changes', message: 'Change at least one detail.', code: 'custom' });
+  if (details.length) return notValid(details);
+
+  const row = sellerRows.find((r) => r.id === actor.seller.id);
+  if (pendingRequest(row.id)) return { status: 409, code: 'CONFLICT', message: 'You already have a request waiting for ESS.' };
+  const current = companyOf(row);
+  const diff = CHANGE_FIELDS.filter((f) => f in asked && asked[f] !== current[f]).map((f) => ({ field: f, from: current[f], to: asked[f] }));
+  if (!diff.length) return notValid(undefined, 'Change at least one detail.');
+  // Only what this request would newly leave empty.
+  const after = { ...row, ...Object.fromEntries(diff.map((c) => [c.field, c.to])) };
+  const already = new Set(sellerMissing(row));
+  // Like PYS: also a detail that has a value but already counted as missing may not be emptied.
+  const emptied = sellerMissing(after).filter((f) => !already.has(f) || (asked[f] === null && current[f] !== null));
+  if (emptied.length) {
+    return notValid(
+      emptied.map((f) => ({ field: `changes.${f === 'grievanceContact' ? 'grievanceOfficerPhone' : f}`, message: SELLER_LABELS[f], code: 'required' })),
+      'An active seller must keep its required details',
+    );
+  }
+  const request = { id: randomUUID(), sellerId: row.id, status: 'PENDING', changes: diff, at: new Date().toISOString(), decidedAt: null, reason: null };
+  changeRequests.push(request);
+  addActivity(row.id, 'SELLER_CHANGE_REQUESTED', { actorKind: 'SELLER', actorProfileId: actor.profileId, actorName: actor.name, detail: diff.map((c) => c.field).join(', ') });
+  return { data: { request: requestView(request) }, status: 201 };
+}
+
+// ---- ESS Admin decides them (/ess/admin/change-requests), like PYS sellerChangeRequestsService listForStaff / apply / reject.
+const IDENTITY = ['legalName', 'gstin', 'address'];
+const applyClears = (row, fields) =>
+  !row.isFirstParty && IDENTITY.some((f) => fields.includes(f)) && (row.status === 'ACTIVE' || row.status === 'SUSPENDED' || Boolean(row.verification));
+
+function staffRequestView(r) {
+  const row = sellerRows.find((x) => x.id === r.sellerId);
+  const current = companyOf(row);
+  const changes = r.changes.map((c) => ({ ...c, current: current[c.field] }));
+  return {
+    ...requestView(r),
+    changes,
+    seller: { id: row.id, code: row.code, name: row.tradeName || row.legalName, status: row.status },
+    clearsVerification: r.status === 'PENDING' && applyClears(row, changes.filter((c) => c.current !== c.to).map((c) => c.field)),
+  };
+}
+
+function changeRequestsRoute(path, method, rawBody, actor, url) {
+  const one = /^\/change-requests\/([^/]+)\/(apply|reject)$/.exec(path);
+  if (!(method === 'GET' && path === '/change-requests') && !(method === 'POST' && one)) return null;
+  if (!actor.roles.includes('ESS_ADMIN')) return { status: 403, code: 'FORBIDDEN', message: 'Only an ESS Admin can decide change requests.' };
+  if (!one) {
+    const status = url.searchParams.get('status') || 'PENDING';
+    if (status !== 'PENDING' && status !== 'DECIDED') return notValid([{ field: 'status', message: 'Invalid option', code: 'custom' }]);
+    const key = status === 'PENDING' ? 'at' : 'decidedAt';
+    const list = changeRequests.filter((r) => (r.status === 'PENDING') === (status === 'PENDING')).sort((a, b) => Date.parse(b[key]) - Date.parse(a[key]) || b.id.localeCompare(a.id));
+    const found = pageOf(list, url);
+    if (!found) return notValid([{ field: 'page', message: 'Invalid page', code: 'custom' }]);
+    return { data: { requests: found.rows.map(staffRequestView), page: found.page, hasMore: found.hasMore } };
+  }
+  const [, id, what] = one;
+  const request = changeRequests.find((r) => r.id === id);
+  if (!request) return { status: 404, code: 'NOT_FOUND', message: 'Change request not found' };
+  if (request.status !== 'PENDING') return { status: 409, code: 'CONFLICT', message: 'This request was already decided.' };
+  const body = readJson(rawBody);
+  if (!body) return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  const row = sellerRows.find((x) => x.id === request.sellerId);
+  const decide = (status, reason = null) => {
+    Object.assign(request, { status, reason, decidedAt: new Date().toISOString() });
+    addMessage(row.id, 'CHANGE_REQUEST_DECIDED', { subject: status, note: reason });
+    return { data: { request: staffRequestView(request) } };
+  };
+  const names = request.changes.map((c) => c.field).join(', ');
+  if (what === 'reject') {
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reason || reason.length > 500) return notValid([{ field: 'reason', message: reason ? 'Too big: expected string to have <=500 characters' : 'Write a reason', code: 'custom' }]);
+    addActivity(row.id, 'SELLER_CHANGE_REJECTED', { actorProfileId: actor.profileId, detail: names });
+    return decide('REJECTED', reason);
+  }
+  const current = companyOf(row);
+  const patch = {};
+  for (const c of request.changes) {
+    if (current[c.field] === c.to) continue;
+    if (current[c.field] !== c.from) {
+      return { status: 409, code: 'CONFLICT', message: 'These details changed after the request was sent. Reject it and ask the seller to send a new one.' };
+    }
+    patch[c.field] = c.to;
+  }
+  if (patch.gstin && body.confirmDuplicateGstin !== true) {
+    const others = sellerRows.filter((r) => r.gstin === patch.gstin && r.id !== row.id);
+    if (others.length) return { status: 409, code: 'DUPLICATE_GSTIN', message: 'Another seller already has this GSTIN. Confirm to save it anyway.', details: { sellerCodes: others.map((r) => r.code) } };
+  }
+  if (!row.isFirstParty && row.status === 'ACTIVE') {
+    const missing = sellerMissing({ ...row, ...patch }).filter((f) => f !== 'verification');
+    if (missing.length) return notValid(missing.map((f) => ({ field: f, message: SELLER_LABELS[f], code: 'required' })), 'An active seller must keep its required details');
+  }
+  const changed = Object.keys(patch);
+  if (applyClears(row, changed)) {
+    Object.assign(row, { verification: null, verifiedAt: null, verifiedBy: null, reverifyDueOn: row.status === 'ACTIVE' || row.status === 'SUSPENDED' ? todayIso() : null });
+  }
+  Object.assign(row, patch);
+  if (changed.length) addActivity(row.id, 'ESS_SELLER_UPDATED', { actorProfileId: actor.profileId, detail: changed.join(', ') });
+  return decide('APPLIED');
+}
+
+/** POST /ess/admin/enquiries/:lineId/remove-customer, like PYS enquiriesService.removeCustomer. */
+function removeCustomerRoute(path, method, actor) {
+  const m = /^\/enquiries\/([^/]+)\/remove-customer$/.exec(path);
+  if (!m || method !== 'POST') return null;
+  const lineId = decodeURIComponent(m[1]);
+  const found = allEnquiryLines().find(({ line }) => line.id === lineId);
+  if (!found) return { status: 404, code: 'NOT_FOUND', message: 'Enquiry not found' };
+  const sellerId = lineSellerId(found.line);
+  const own = found.it.items.filter((l) => l.type === 'PRODUCT' && lineSellerId(l) === sellerId);
+  if (sellerId === ESS_SELLER_ID || !own.some((l) => l.sellerNotifiedAt)) return { status: 409, code: 'CONFLICT', message: 'This enquiry was not passed to a seller.' };
+  if (own.some(isOpen)) return { status: 409, code: 'CONFLICT', message: "Close this seller's other lines of this enquiry first." };
+  const removedAt = own.find((l) => l.customerRemovedAt)?.customerRemovedAt ?? new Date().toISOString();
+  const fresh = own.filter((l) => !l.customerRemovedAt);
+  for (const l of fresh) l.customerRemovedAt = removedAt;
+  if (fresh.length === own.length) addActivity(sellerId, 'ESS_ENQUIRY_CUSTOMER_REMOVED', { actorProfileId: actor.profileId, subject: found.it.intakeNumber });
+  return { data: { lineId, lineIds: own.map((l) => l.id), removedAt } };
+}
+
+function sellerAccountRoute(path, method, rawBody, actor, url) {
+  const one = /^\/notifications\/([^/]+)\/read$/.exec(path);
+  const read = method === 'GET' && ['/activity', '/notifications', '/company', '/change-requests'].includes(path);
+  const write = method === 'POST' && (one || path === '/notifications/read' || path === '/change-requests');
+  if (!read && !write) return null;
+  if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
+  const sellerId = actor.seller.id;
+
+  if (read) {
+    if (path === '/company') {
+      const pending = pendingRequest(sellerId);
+      return {
+        data: {
+          company: companyOf(sellerRows.find((r) => r.id === sellerId)),
+          canRequest: actor.role === 'OWNER' && actor.seller.status === 'ACTIVE' && !pending,
+          pending: pending ? requestView(pending) : null,
+        },
+      };
+    }
+    const source = path === '/activity' ? sellerActivity : path === '/notifications' ? sellerMessages : changeRequests;
+    const found = pageOf(newest(source, sellerId), url);
+    if (!found) return notValid([{ field: 'page', message: 'Invalid page', code: 'custom' }]);
+    const { page, rows, hasMore } = found;
+    if (path === '/change-requests') return { data: { requests: rows.map(requestView), page, hasMore } };
+    if (path === '/notifications') return { data: { messages: rows.map(({ id, kind, subject, note, revisionId, at, read }) => ({ id, kind, subject, note, revisionId, at, read })), page, hasMore } };
+    const items = rows.map((a) => {
+      const who = a.actorKind !== 'SELLER' ? 'ESS' : a.actorProfileId === actor.profileId ? 'YOU' : 'COLLEAGUE';
+      return { id: a.id, at: a.at, who, name: who === 'COLLEAGUE' ? a.actorName : null, action: a.action, subject: a.subject, detail: a.detail };
+    });
+    return { data: { items, page, hasMore } };
+  }
+
+  if (actor.seller.status !== 'ACTIVE') {
+    return { status: 403, code: 'FORBIDDEN', message: actor.seller.status === 'SUSPENDED' ? 'Your seller account is suspended.' : 'Your seller account is not active.' };
+  }
+  if (path === '/change-requests') {
+    if (actor.role !== 'OWNER') return { status: 403, code: 'OWNER_ONLY', message: 'Only the owner login can ask for this change.' };
+    return changeRequestWrite(rawBody, actor);
+  }
+  const mine = sellerMessages.filter((m) => m.sellerId === sellerId);
+  if (one) {
+    const id = decodeURIComponent(one[1]);
+    if (!UUID_RE.test(id)) return notValid([{ field: 'id', message: 'Not a valid message id', code: 'custom' }]);
+    const message = mine.find((m) => m.id === id);
+    if (!message) return { status: 404, code: 'NOT_FOUND', message: 'Message not found' };
+    message.read = true;
+    return { data: { id } };
+  }
+  const body = readJson(rawBody);
+  if (!body) return { status: 400, code: 'BAD_REQUEST', message: 'Invalid JSON body' };
+  const { ids } = body;
+  if (Object.keys(body).some((k) => k !== 'ids') || !Array.isArray(ids) || ids.length < 1 || ids.length > 20 || !ids.every((id) => typeof id === 'string' && UUID_RE.test(id))) {
+    return notValid([{ field: 'ids', message: 'Invalid input', code: 'custom' }]);
+  }
+  const unread = mine.filter((m) => ids.includes(m.id) && !m.read);
+  for (const m of unread) m.read = true;
+  return { data: { marked: unread.length } };
+}
 
 // ---------------------------------------------------------------- seller listings and stock (/ess/seller/*)  S14 R2.2
 // Like PYS routes/ess/seller.ts + listingsService in seller scope: the seller is the session's (never the body's);
@@ -1904,7 +2172,8 @@ const handedOver = (sellerId, statuses) => allEnquiryLines().filter(({ line }) =
 
 /** SellerEnquiryLine: its own whitelist, so no tracking code, email, staff note or staff field ever goes out. */
 function sellerEnquiryView(it, line) {
-  const gone = line.status === 'CANCELLED'; // not taken: the customer's details and both notes disappear
+  const removed = Boolean(line.customerRemovedAt); // ESS removed the details after a sale (S14 R2.4)
+  const gone = removed || line.status === 'CANCELLED'; // not taken: the customer's details and both notes disappear
   const due = lineDue(line);
   return {
     lineId: line.id,
@@ -1921,6 +2190,7 @@ function sellerEnquiryView(it, line) {
     priceDueAt: line.status === 'QUOTE_PENDING' ? due.priceDueAt : null,
     late: due.flag === 'OVERDUE' || due.flag === 'ESCALATE',
     closeReason: line.closeReason ?? null,
+    customerRemoved: removed,
     customer: gone
       ? null
       : {
@@ -1965,7 +2235,18 @@ function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
 
   if (path === '/overview') {
     const flags = handedOver(sellerId, SELLER_TABS.waiting).map(({ line }) => lineDue(line).flag);
-    return { data: { enquiries: { waiting: flags.length, overdue: flags.filter((f) => f === 'OVERDUE').length, escalated: flags.filter((f) => f === 'ESCALATE').length } } };
+    const count = (list) => list.filter((x) => x.sellerId === sellerId).length;
+    return {
+      data: {
+        enquiries: { waiting: flags.length, overdue: flags.filter((f) => f === 'OVERDUE').length, escalated: flags.filter((f) => f === 'ESCALATE').length },
+        listings: {
+          live: count(productList.filter((p) => p.isPublished !== false)),
+          waiting: count(revisions.filter((r) => r.status === 'SUBMITTED')),
+          drafts: count(revisions.filter((r) => r.status === 'DRAFT')),
+        },
+        unread: count(sellerMessages.filter((m) => !m.read)),
+      },
+    };
   }
   if (actor.seller.status !== 'ACTIVE') {
     return { status: 403, code: 'FORBIDDEN', message: actor.seller.status === 'SUSPENDED' ? 'Your seller account is suspended. Customer details are not available.' : 'Your seller account is not active.' };
@@ -2035,7 +2316,8 @@ function sellerRoute(req, res, path, body, url) {
     if (new Set([...password]).size === 1) return fail(res, 400, 'BAD_REQUEST', 'Choose a password that is not one character repeated.');
     return ok(res, { ok: true });
   }
-  const listing = sellerListingsRoute(path, req.method, body, actor, url) ?? sellerEnquiriesRoute(path, req.method, body, actor, url);
+  const listing =
+    sellerAccountRoute(path, req.method, body, actor, url) ?? sellerListingsRoute(path, req.method, body, actor, url) ?? sellerEnquiriesRoute(path, req.method, body, actor, url);
   if (listing) return listing.data !== undefined ? ok(res, listing.data, listing.status) : fail(res, listing.status, listing.code, listing.message, listing.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');
 }
@@ -2173,6 +2455,8 @@ function adminRoute(req, res, path, url, body) {
       ? ok(res, contentChange.data, contentChange.status)
       : fail(res, contentChange.status, contentChange.code, contentChange.message, contentChange.details);
   }
+  const decision = changeRequestsRoute(path, req.method, body, actor, url) ?? removeCustomerRoute(path, req.method, actor);
+  if (decision) return decision.data ? ok(res, decision.data) : fail(res, decision.status, decision.code, decision.message, decision.details);
   const write = enquiryWrite(path, req.method, body);
   if (write) return write.data ? ok(res, write.data) : fail(res, write.status, write.code, write.message, write.details);
   return fail(res, 404, 'NOT_FOUND', 'Not found');

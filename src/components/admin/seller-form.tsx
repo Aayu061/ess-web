@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { handleAdminAccess } from '@/lib/admin/access-redirect';
 import {
+  duplicateGstinQuestion,
   EMPTY_SELLER_FORM,
   SELLER_MESSAGES,
   changedSellerFields,
@@ -169,7 +170,7 @@ export function SellerForm(props: Props) {
       {duplicate && (
         <div role="group" aria-label="Duplicate GSTIN" className="rounded-2xl border border-heat/40 bg-heat/8 p-3">
           <p className="font-semibold break-words">
-            Another seller already has this GSTIN{duplicate.length > 0 ? ` (${duplicate.join(', ')})` : ''}. Save it anyway?
+            {duplicateGstinQuestion(duplicate)}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <PendingButton type="button" size="sm" pending={pending} pendingLabel="Saving…" onClick={() => send(true)}>

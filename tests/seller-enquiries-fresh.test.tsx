@@ -7,6 +7,8 @@ import { cleanup, render } from '@testing-library/react';
  * has been shown when it starts.
  */
 vi.mock('@/app/seller/actions/enquiries', () => ({ sendSellerPrice: vi.fn(), closeSellerEnquiry: vi.fn() }));
+// The badge is an async server component with its own tests (seller-messages).
+vi.mock('@/components/seller/unread-badge', () => ({ UnreadBadge: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 import { SellerEnquiryList } from '@/components/seller/enquiry-card';
@@ -51,6 +53,35 @@ describe('customer details and the browser', () => {
     expect(page.reload).toHaveBeenCalledTimes(1);
     unmount();
     pageshow(true);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('every signed-in seller page', () => {
+  it('marks the document, so reaching sign-in loads afresh, and a restored page reloads', async () => {
+    // A fresh document: nothing has been shown in it yet.
+    vi.resetModules();
+    const { default: PanelLayout } = await import('@/app/seller/(panel)/layout');
+    const { default: AuthLayout } = await import('@/app/seller/(auth)/layout');
+    const signIn = () =>
+      render(
+        <AuthLayout>
+          <p />
+        </AuthLayout>,
+      );
+    signIn();
+    expect(page.reload).not.toHaveBeenCalled();
+    cleanup();
+    const panel = render(
+      <PanelLayout>
+        <p />
+      </PanelLayout>,
+    );
+    pageshow(true);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    panel.unmount();
+    page.reload.mockClear();
+    signIn();
     expect(page.reload).toHaveBeenCalledTimes(1);
   });
 });
