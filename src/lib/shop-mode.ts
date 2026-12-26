@@ -1,10 +1,11 @@
 /**
  * The one switch for the AC shop (S14 release 0, Task 6).
  *
- * false: the AC marketplace is "coming soon". /shop shows the coming-soon page, AC product pages and the AC enquiry
- * list redirect to /shop (next.config.ts, and again in the pages), the home page shows the marketplace teaser, the
- * header says "AC Marketplace · Soon" and hides the AC enquiry pill, and no product is read for the sitemap or the
- * known-pages list. Nothing about any product (name, price, seller, photo, id) reaches a visitor.
+ * false: the AC marketplace is closed. /shop lists the AC models ESS can get, each with "Ask for a price"
+ * (src/lib/ac-models.ts), AC product pages and the AC enquiry list redirect to /shop (next.config.ts, and again in the
+ * pages), the home page points to the list, the header says "New ACs" and hides the AC enquiry pill, and no product is
+ * read for the sitemap or the known-pages list. Nothing about any marketplace product (name, price, seller, photo, id)
+ * reaches a visitor.
  *
  * true: the shop as before (release 1 turns it back on with approved sellers' products).
  *
@@ -13,8 +14,29 @@
  */
 export const SHOP_OPEN: boolean = false;
 
+/**
+ * The public "Sell on ESS" page (/sell, the dealer interest form). Off (owner, 27 Dec 2026): ESS sells the ACs itself
+ * and the seller area is paused. The page, form and request kind stay; nothing links to them while this is false.
+ */
+export const SELL_PAGE_OPEN: boolean = false;
+
+/** While the page is off /sell goes to the contact form, for now only (307). `from=sell` lets the proxy drop any query. */
+export const SELL_CLOSED_REDIRECTS = [{ source: '/sell', destination: '/contact?from=sell', permanent: false }] as const;
+
+/**
+ * Next passes a visitor's query on through a redirect, so /sell?anything arrives as /contact?anything&from=sell: this
+ * gives the clean /contact (Next's own _rsc is kept). Used by src/proxy.ts; null when there is nothing to clean.
+ */
+export function closedSellRedirect(url: URL): URL | null {
+  if (SELL_PAGE_OPEN || url.pathname !== '/contact' || url.searchParams.get('from') !== 'sell') return null;
+  const clean = new URL('/contact', url);
+  const rsc = url.searchParams.get('_rsc');
+  if (rsc !== null) clean.searchParams.set('_rsc', rsc);
+  return clean;
+}
+
 /** Header label for the shop link. */
-export const SHOP_NAV_LABEL = SHOP_OPEN ? 'Shop ACs' : 'AC Marketplace';
+export const SHOP_NAV_LABEL = SHOP_OPEN ? 'Shop ACs' : 'New ACs';
 
 /** Temporary redirects while the shop is closed (302/307, never cached as permanent). */
 export const SHOP_CLOSED_REDIRECTS = [
@@ -22,9 +44,12 @@ export const SHOP_CLOSED_REDIRECTS = [
   { source: '/enquiry', destination: '/shop', permanent: false },
 ] as const;
 
-/** Contact form prefill for "Ask us about a new AC" (/contact?topic=new-ac). */
+/** Contact form prefill for a new AC question (/contact?topic=new-ac, with &model=<id> from the model list). */
 export const NEW_AC_TOPIC = 'new-ac';
 export const NEW_AC_SUBJECT = 'New AC Enquiry';
+export const NEW_AC_CONTACT_PATH = `/contact?topic=${NEW_AC_TOPIC}`;
+/** #msg is the "Send us a message" heading: on a phone the form is two screens down the page. */
+export const NEW_AC_CONTACT_HREF = `${NEW_AC_CONTACT_PATH}#msg`;
 
 /**
  * While the AC shop is closed (SHOP_OPEN above), /shop is only ever served at its clean address. The old

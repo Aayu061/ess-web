@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
 import { LEGACY_REDIRECTS } from './src/lib/legacy-redirects';
-import { SHOP_CLOSED_REDIRECTS, SHOP_OPEN } from './src/lib/shop-mode';
+import { SELL_CLOSED_REDIRECTS, SELL_PAGE_OPEN, SHOP_CLOSED_REDIRECTS, SHOP_OPEN } from './src/lib/shop-mode';
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -36,9 +36,9 @@ const nextConfig: NextConfig = {
   },
   // Old site page addresses → new pages (permanent), so saved links keep working. While the AC shop is closed
   // (src/lib/shop-mode.ts), AC product pages and the AC enquiry list go to /shop (temporary), before any page or
-  // the proxy runs, so no product is read or shown.
+  // the proxy runs, so no product is read or shown. While the "Sell on ESS" page is off, /sell goes to /contact.
   async redirects() {
-    return SHOP_OPEN ? LEGACY_REDIRECTS : [...SHOP_CLOSED_REDIRECTS, ...LEGACY_REDIRECTS];
+    return [...(SHOP_OPEN ? [] : SHOP_CLOSED_REDIRECTS), ...(SELL_PAGE_OPEN ? [] : SELL_CLOSED_REDIRECTS), ...LEGACY_REDIRECTS];
   },
   async headers() {
     return [

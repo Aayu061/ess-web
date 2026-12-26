@@ -42,7 +42,7 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  if (!SHOP_OPEN) return { title: 'AC Marketplace: coming soon', robots: { index: false } };
+  if (!SHOP_OPEN) return { title: 'New ACs', robots: { index: false } };
   const p = await getProduct(decode((await params).id));
   if (!p) return { title: 'AC not found' };
   const price = p.price !== null ? `, ${formatInr(p.price)} incl. GST` : '';

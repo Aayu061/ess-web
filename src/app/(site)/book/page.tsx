@@ -6,10 +6,13 @@ import { Container } from '@/components/site/container';
 import { BookFlow } from '@/components/book/book-flow';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getCatalog, getSiteBasics } from '@/lib/data';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = {
   title: 'Book a service',
-  description: 'Send one request for AC services, AMC plans and new ACs. We call you to confirm.',
+  description: SHOP_OPEN
+    ? 'Send one request for AC services, AMC plans and new ACs. We call you to confirm.'
+    : 'Send one request for AC services and AMC plans. We call you to confirm.',
   robots: { index: false },
   alternates: { canonical: '/book' },
 };

@@ -1,5 +1,6 @@
 import { BadgeIndianRupee, Layers, MapPinned, ShieldCheck, Stethoscope, Wrench } from 'lucide-react';
 import { Container } from '@/components/site/container';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 /**
  * Why ESS, in facts the business has confirmed (no arrival-time promises, no counters, no
@@ -14,7 +15,12 @@ export function WhyEss({ warrantyDays }: { warrantyDays: number }) {
       : []),
     { icon: MapPinned, title: 'Follow it online', text: 'Your tracking code shows each step, from booked to done.' },
     { icon: Wrench, title: 'All major brands', text: 'Daikin, Voltas, LG, Blue Star, Hitachi, Carrier, O General, Panasonic, Mitsubishi and more.' },
-    { icon: Layers, title: 'One request for everything', text: 'A service, an AMC plan and a new AC can go in the same request.' },
+    {
+      icon: Layers,
+      title: 'One request for everything',
+      // While the AC marketplace is closed a new AC is asked for through the contact form, not in the request.
+      text: SHOP_OPEN ? 'A service, an AMC plan and a new AC can go in the same request.' : 'A service and an AMC plan can go in the same request.',
+    },
   ];
   return (
     <section aria-labelledby="why-heading" className="reveal py-8 sm:py-12">

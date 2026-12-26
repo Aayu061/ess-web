@@ -5,7 +5,7 @@ import { PageBanner } from '@/components/site/page-banner';
 import { Container } from '@/components/site/container';
 import { ShopBrowser } from '@/components/shop/shop-browser';
 import { BillSaver } from '@/components/shop/bill-saver';
-import { ShopComingSoon } from '@/components/shop/coming-soon';
+import { ClosedShop } from '@/components/shop/closed-shop';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getProducts, getSiteBasics } from '@/lib/data';
 import { SHOP_OPEN } from '@/lib/shop-mode';
@@ -17,8 +17,8 @@ export const metadata: Metadata = SHOP_OPEN
       alternates: { canonical: '/shop' },
     }
   : {
-      title: 'AC Marketplace: coming soon',
-      description: 'The ESS AC marketplace is coming soon: split, window, cassette and floor-standing ACs from checked sellers. Need an AC now? Call or WhatsApp ESS.',
+      title: 'New ACs',
+      description: 'New split and window ACs in Mumbai, Thane and Navi Mumbai. Choose a model and ask us for a price. We sell it, deliver it and install it.',
       alternates: { canonical: '/shop' },
     };
 
@@ -33,22 +33,22 @@ function GridSkeleton() {
 }
 
 /** Closed shop (src/lib/shop-mode.ts): only the business's own contact details are read, never a product. */
-async function ComingSoonPage() {
+async function ModelListPage() {
   const { identity } = await getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO }));
   return (
     <>
       <PageBanner
-        title="AC Marketplace"
-        intro="Coming soon: new ACs from checked sellers, all in one place."
-        crumbs={[{ href: '/shop', label: 'AC Marketplace' }]}
+        title="New ACs"
+        intro="Choose a model and ask us for a price. We sell it, deliver it and install it."
+        crumbs={[{ href: '/shop', label: 'New ACs' }]}
       />
-      <ShopComingSoon identity={identity} />
+      <ClosedShop identity={identity} />
     </>
   );
 }
 
 export default async function ShopPage() {
-  if (!SHOP_OPEN) return <ComingSoonPage />;
+  if (!SHOP_OPEN) return <ModelListPage />;
   const products = await getProducts();
   return (
     <>

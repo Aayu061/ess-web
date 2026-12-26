@@ -4,7 +4,7 @@ import { Hero } from '@/components/home/hero/hero';
 import { XraySection } from '@/components/home/xray-section';
 import { AmcSection } from '@/components/home/amc-section';
 import { AcTypesSection } from '@/components/home/ac-types-section';
-import { MarketplaceTeaser } from '@/components/home/marketplace-teaser';
+import { NewAcTeaser } from '@/components/home/new-ac-teaser';
 import { BookSteps } from '@/components/home/book-steps';
 import { ContactArea } from '@/components/home/contact-area';
 import { WhyEss } from '@/components/home/why-ess';
@@ -47,7 +47,7 @@ export default async function HomePage() {
       <XraySection services={services} />
       <WhyEss warrantyDays={identity.warrantyDays} />
       <AmcSection plans={catalog.amcPlans.map(amcCard)} />
-      {SHOP_OPEN ? <AcTypesSection tiles={acTypeTiles(products)} /> : <MarketplaceTeaser />}
+      {SHOP_OPEN ? <AcTypesSection tiles={acTypeTiles(products)} /> : <NewAcTeaser />}
       <BookSteps warrantyDays={identity.warrantyDays} />
       <ContactArea identity={identity} />
       <PageNotes ids={['warranty', 'amc']} />
