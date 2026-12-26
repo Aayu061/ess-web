@@ -65,6 +65,12 @@ export function useRequestSubmit(keepAs?: string) {
     startedAt.current = Date.now();
   }, []);
 
+  // The kept ids are forgotten only once the answer is on screen. An effect does not run for a form that was left
+  // (removed, or hidden by Next), so an answer nobody saw keeps them: sending again then gets PYS's first answer.
+  useEffect(() => {
+    if (state === 'done' || alreadySent) keepIds(keepAs, null);
+  }, [state, alreadySent, keepAs]);
+
   const elapsedMs = useCallback(() => (startedAt.current === null ? 0 : Date.now() - startedAt.current), []);
 
   /** Resolves with the field errors (empty when sent or ignored) so a form can jump to them. */
@@ -98,13 +104,11 @@ export function useRequestSubmit(keepAs?: string) {
         setState('done');
         ref.current = null;
         clientRequestId.current = null;
-        keepIds(keepAs, null);
         return {};
       }
       if (res.status === 409) {
         ref.current = null;
         clientRequestId.current = null;
-        keepIds(keepAs, null);
         setAlreadySent(true);
       }
       setError(json.error ?? 'We could not send your request right now. Please try again in a minute, or call us.');

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { fixtureCatalog } from './helpers/catalog';
@@ -253,6 +254,93 @@ describe('BookFlow on weak internet (B7)', () => {
     flow();
     await fillAndSend();
     expect(sent(2).clientRequestId).not.toBe(sent(0).clientRequestId);
+  });
+});
+
+describe('BookFlow left while it is still sending (I-2)', () => {
+  const stored = (code: string) => new Response(JSON.stringify({ trackingCode: code, intakeNumber: 'WEB-8' }), { status: 200 });
+  const taken = () => new Response(JSON.stringify({ error: 'This form was already sent. Please reload the page and try again.' }), { status: 409 });
+  const ids = (call: number) => {
+    const { ref, clientRequestId } = JSON.parse(fetchMock.mock.calls[call][1].body);
+    return { ref, clientRequestId };
+  };
+  /** The next send hangs until the returned function answers it. */
+  function pending() {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    return (r: Response) => act(async () => answer(r));
+  }
+  beforeEach(() => saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]));
+
+  it('the answer arrives after leaving: coming back and sending unchanged shows the first booking', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(stored('ESS-FIRST-0001'));
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0001'));
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(await screen.findByText('ESS-FIRST-0001')).toBeTruthy();
+  });
+
+  it('back before the answer arrives: the same ids are sent, whichever answer comes first', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    flow();
+    await answer(stored('ESS-FIRST-0002'));
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0002'));
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(await screen.findByText('ESS-FIRST-0002')).toBeTruthy();
+  });
+
+  it('changed after coming back: says we already have the earlier request', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(stored('ESS-FIRST-0003'));
+    fetchMock.mockResolvedValueOnce(taken());
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(screen.getByRole('alert').textContent).toMatch(/already got your earlier request/);
+  });
+
+  it('an "already sent" answer that nobody saw is given again', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(taken());
+    fetchMock.mockResolvedValueOnce(taken());
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(screen.getByRole('alert').textContent).toMatch(/already got your earlier request/);
+  });
+
+  // Next keeps a left page hidden (React Activity): its state stays, its effects stop until it is shown again.
+  it('a page Next only hid: shows the booking on return, and only then forgets the ids', async () => {
+    const answer = pending();
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <BookFlow catalog={fixtureCatalog} phone="+91 7977805245" />
+      </Activity>
+    );
+    const view = render(page('visible'));
+    await fillAndSend();
+    await act(async () => view.rerender(page('hidden')));
+    await answer(stored('ESS-FIRST-0004'));
+    expect(sessionStorage.getItem('ess-send-book')).not.toBeNull();
+    await act(async () => view.rerender(page('visible')));
+    expect(await screen.findByText('ESS-FIRST-0004')).toBeTruthy();
+    expect(sessionStorage.getItem('ess-send-book')).toBeNull();
+    expect(saved().lines).toHaveLength(0);
   });
 });
 
