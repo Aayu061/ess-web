@@ -91,28 +91,33 @@ export function AcModelList() {
             {({ id }) => <Input id={id} type="search" autoComplete="off" value={filters.q} onChange={(e) => change({ q: e.target.value })} />}
           </Field>
         </div>
-        <Field label="Brand">
-          {({ id }) => (
-            <Select id={id} value={filters.brand ?? ''} onChange={(e) => change({ brand: e.target.value || null })}>
-              <option value="">All brands</option>
-              {BRANDS.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Size">
-          {({ id }) => (
-            <Select id={id} value={filters.ton ?? ''} onChange={(e) => change({ ton: (e.target.value || null) as TonBand | null })}>
-              <option value="">Any size</option>
-              <option value="upto1">Up to 1 ton</option>
-              <option value="mid">Over 1 and under 2 ton</option>
-              <option value="2plus">2 ton and above</option>
-            </Select>
-          )}
-        </Field>
+        {/* Phones: brand and size get a whole row each, so their longer names are not cut off. */}
+        <div className="col-span-2 lg:col-span-1">
+          <Field label="Brand">
+            {({ id }) => (
+              <Select id={id} value={filters.brand ?? ''} onChange={(e) => change({ brand: e.target.value || null })}>
+                <option value="">All brands</option>
+                {BRANDS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <div className="col-span-2 lg:col-span-1">
+          <Field label="Size">
+            {({ id }) => (
+              <Select id={id} value={filters.ton ?? ''} onChange={(e) => change({ ton: (e.target.value || null) as TonBand | null })}>
+                <option value="">Any size</option>
+                <option value="upto1">Up to 1 ton</option>
+                <option value="mid">Over 1 and under 2 ton</option>
+                <option value="2plus">2 ton and above</option>
+              </Select>
+            )}
+          </Field>
+        </div>
         <Field label="Star rating">
           {({ id }) => (
             <Select id={id} value={filters.stars ?? ''} onChange={(e) => change({ stars: Number(e.target.value) || null })}>
@@ -128,7 +133,7 @@ export function AcModelList() {
         <Field label="Type">
           {({ id }) => (
             <Select id={id} value={filters.type ?? ''} onChange={(e) => change({ type: (e.target.value || null) as AcModel['type'] | null })}>
-              <option value="">Split or window</option>
+              <option value="">Any type</option>
               <option value="split">Split</option>
               <option value="window">Window</option>
             </Select>
