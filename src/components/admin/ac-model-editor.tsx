@@ -153,11 +153,11 @@ function ModelForm({
 
 /** Small label in front of a value, only where the rows are stacked (the table header says it on wide screens). */
 function CellLabel({ children }: { children: string }) {
-  return <span className="text-sm text-muted lg:hidden">{children}</span>;
+  return <span className="text-sm text-muted xl:hidden">{children}</span>;
 }
 
 const COLUMNS = ['Brand', 'Model', 'Ton', 'Stars', 'Type', 'Inverter', 'On website'] as const;
-const cell = 'align-middle max-lg:flex max-lg:flex-col max-lg:py-1 lg:px-3 lg:py-3';
+const cell = 'align-middle max-xl:flex max-xl:flex-col max-xl:py-1 xl:px-3 xl:py-3';
 
 /**
  * The "AC models" screen. One change at a time: every button waits while one is being saved, so a second change can
@@ -285,9 +285,9 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       {shown.length === 0 ? (
         <p className="glass rounded-[24px] p-5 font-semibold">No model matches.</p>
       ) : (
-        <div className="glass rounded-[24px] max-lg:contents">
-          <table className="w-full text-left max-lg:block">
-            <thead className="max-lg:sr-only">
+        <div className="glass rounded-[24px] max-xl:contents">
+          <table className="w-full text-left max-xl:block">
+            <thead className="max-xl:sr-only">
               <tr className="text-sm text-muted">
                 {[...COLUMNS, ...(canEdit ? ['Change'] : [])].map((c) => (
                   <th key={c} scope="col" className="px-3 py-3 font-semibold">
@@ -296,11 +296,11 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
                 ))}
               </tr>
             </thead>
-            <tbody className="max-lg:block">
+            <tbody className="max-xl:block">
               {shown.map((m) => (
                 <tr
                   key={m.id}
-                  className="border-line max-lg:mb-3 max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-3 max-lg:rounded-[24px] max-lg:border max-lg:bg-surface/85 max-lg:p-4 lg:border-t"
+                  className="border-line max-xl:mb-3 max-xl:grid max-xl:grid-cols-2 max-xl:gap-x-3 max-xl:rounded-[24px] max-xl:border max-xl:bg-surface/85 max-xl:p-4 sm:max-xl:grid-cols-4 xl:border-t"
                 >
                   {[
                     m.brand,
@@ -311,14 +311,14 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
                     m.inverter ? 'Yes' : 'No',
                     m.hidden ? 'Hidden' : 'Yes',
                   ].map((value, i) => (
-                    <td key={COLUMNS[i]} className={cn(cell, 'break-words [overflow-wrap:anywhere]', i < 2 && 'font-semibold', i === 1 && 'max-lg:col-span-1')}>
+                    <td key={COLUMNS[i]} className={cn(cell, 'break-words [overflow-wrap:anywhere]', i < 2 && 'font-semibold')}>
                       <CellLabel>{COLUMNS[i]}</CellLabel>
                       {value}
                     </td>
                   ))}
                   {canEdit && (
-                    <td className={cn(cell, 'max-lg:col-span-2 max-lg:pt-3')}>
-                      <div className="flex flex-wrap gap-2">
+                    <td className={cn(cell, 'max-xl:col-span-full max-xl:pt-3')}>
+                      <div className="flex flex-wrap gap-2 xl:flex-nowrap">
                         <Button variant="glass" size="sm" disabled={busy} aria-label={`Edit ${nameOf(m)}`} onClick={() => openForm(m)}>
                           Edit
                         </Button>
