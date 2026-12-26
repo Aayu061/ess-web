@@ -110,16 +110,33 @@ describe.each(PALETTES.flatMap((p) => MODES.map((m) => [p, m] as const)))('%s, %
     expect(tooWeak(t, TEXT, { ...behind(), ...cards(), surface: colour(t, '--surface') })).toEqual([]);
   });
 
+  // The brightest point of each glow over the page: the hardest place for text, bare or through the glass.
+  const spots = () =>
+    ['--glow-1', '--glow-2', '--glow-3', '--glow-4']
+      .filter((glow) => t[glow] !== 'transparent')
+      .map((glow) => [glow, over(colour(t, glow), colour(t, '--page'))] as const);
+  const through = (fills: [string, Rgb][]) =>
+    Object.fromEntries(spots().flatMap(([glow, bg]) => fills.map(([name, fill]) => [`${name} over ${glow}`, over(fill, bg)])));
+
   it('text on a card stays >= 4.5:1 where a coloured glow is behind it', () => {
-    // The brightest point of each glow, seen through the glass: the hardest place for text on a card.
-    const spots = Object.fromEntries(
-      ['--glow-1', '--glow-2', '--glow-3', '--glow-4']
-        .filter((glow) => t[glow] !== 'transparent')
-        .flatMap((glow) =>
-          ['--card-a', '--card-b'].map((c) => [`${c} over ${glow}`, over(colour(t, c), over(colour(t, glow), colour(t, '--page')))]),
-        ),
-    );
-    expect(tooWeak(t, TEXT, spots)).toEqual([]);
+    expect(tooWeak(t, TEXT, through(['--card-a', '--card-b'].map((c) => [c, colour(t, c)])))).toEqual([]);
+  });
+
+  it('text on a card stays >= 4.5:1 with the fuller phone fill', () => {
+    // The phone rule mixes --card-solid at 80% and 60% with nothing, which is that colour at that strength.
+    const [r, g, b] = colour(t, '--card-solid');
+    expect(tooWeak(t, TEXT, through([['phone 80%', [r, g, b, 0.8]], ['phone 60%', [r, g, b, 0.6]]]))).toEqual([]);
+  });
+
+  it('menu text stays >= 4.5:1 where a coloured glow is behind it', () => {
+    const menu = tokens(palette, mode, '.p-menu');
+    const fills = ['--menu-a', '--menu-b', '--menu-solid'].map((c): [string, Rgb] => [c, colour(menu, c)]);
+    expect(tooWeak(menu, TEXT, through(fills))).toEqual([]);
+  });
+
+  it('ink and muted text are >= 4.5:1 straight on the background', () => {
+    // Coloured text is only allowed on cards and insets (see the top of portal.css).
+    expect(tooWeak(t, ['--ink', '--muted'], { page: colour(t, '--page'), ...Object.fromEntries(spots()) })).toEqual([]);
   });
 
   it('button text is >= 4.5:1 on both ends of the button gradient', () => {
@@ -184,9 +201,48 @@ describe('scope', () => {
   });
 
   it('has the shared classes', () => {
-    for (const name of ['card', 'btn', 'btn-quiet', 'inset', 'icon', 'menu', 'link']) {
+    for (const name of ['card', 'btn', 'btn-quiet', 'inset', 'icon', 'menu', 'link', 'link-page']) {
       expect(css).toMatch(new RegExp(`\\.portal \\.p-${name}(?![\\w-])`));
     }
+  });
+
+  it('glass only blurs: a colour boost behind it would change what the contrast checks measure', () => {
+    expect(css).toMatch(/backdrop-filter: blur\(/);
+    expect(css).not.toMatch(/saturate\(/);
+  });
+
+  it('has an underlined ink link for text straight on the background', () => {
+    const body = css.match(/\.portal \.p-link-page \{([^}]*)\}/)?.[1] ?? '';
+    expect(body).toContain('color: var(--ink);');
+    expect(body).toContain('text-decoration: underline;');
+  });
+
+  it('says at the top where coloured text is allowed', () => {
+    const top = readFileSync('src/app/portal.css', 'utf8').split('*/')[0];
+    expect(top).toMatch(/coloured text[^.]*only on cards and insets/i);
+  });
+
+  it('keeps every class rule in the components layer, so utility classes win', () => {
+    // Outside the layer only token blocks, the background and the print tokens are left.
+    let outside = css;
+    for (let at = outside.indexOf('@layer components'); at !== -1; at = outside.indexOf('@layer components')) {
+      let depth = 0;
+      let end = outside.indexOf('{', at);
+      do {
+        if (outside[end] === '{') depth++;
+        if (outside[end] === '}') depth--;
+        end++;
+      } while (depth > 0);
+      outside = outside.slice(0, at) + outside.slice(end);
+    }
+    expect(outside.match(/\.p-[\w-]+/g)).toBeNull();
+  });
+
+  it('prints quiet buttons in dark ink and leaves the menu out', () => {
+    const print = parse(css).filter((r) => r.media === '@media print');
+    const root = Object.assign({}, ...print.filter((r) => r.selectors.includes('.portal')).map((r) => r.tokens)) as Record<string, string>;
+    for (const name of ['--quiet-ink', '--quiet-a', '--quiet-b']) expect(root[name]).toMatch(/^#[0-9a-f]{6} !important$/);
+    expect(css.slice(css.indexOf('@media print'))).toMatch(/\.portal \.p-menu \{\s*display: none/);
   });
 
   it('cards have no live blur on phones', () => {

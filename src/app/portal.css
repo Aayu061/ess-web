@@ -3,6 +3,9 @@
  * public pages cannot change. Five colour sets: Sky is the standard; the others are chosen with data-palette on <html>.
  * Day and night follow data-theme. Glass = panels you look through; soft = things you press or read a level from.
  *
+ * TEXT RULE: straight on the background use only ordinary (--ink) and muted text, and for a link there .p-link-page.
+ * Coloured text (link, cool, ok, heat) goes only on cards and insets: behind it the glows take it below 4.5:1.
+ *
  * Order matters below: day palettes first, then night, then night with a palette (each beats the one before).
  * tests/palette-contrast.test.ts reads these values and checks every text colour.
  */
@@ -124,7 +127,7 @@
   --shadow: #c3b9df;
   --cool: #5f3dc4;
   --link: #5f3dc4;
-  --glow-1: #c5b0ff;
+  --glow-1: #c5b0fff0;
   --glow-2: #ffc3e0;
   --glow-3: transparent;
   --glow-4: #a9c2ff;
@@ -210,8 +213,8 @@
     background: linear-gradient(145deg, var(--card-a), var(--card-b));
     border: 1px solid var(--card-line);
     border-radius: 22px;
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     box-shadow:
       0 10px 30px var(--card-drop),
       inset 0 1px 0 var(--card-hi);
@@ -222,8 +225,8 @@
     background: linear-gradient(160deg, var(--menu-a), var(--menu-b));
     border: 1px solid var(--card-line);
     border-radius: 24px;
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     box-shadow:
       0 10px 30px var(--card-drop),
       inset 0 1px 0 var(--card-hi);
@@ -319,47 +322,70 @@
   .portal .p-link:hover {
     text-decoration: underline;
   }
-}
 
-/* Cheap phones: no live blur on panels; a fuller fill keeps them readable without it. */
-@media (max-width: 760px) {
-  .portal .p-card {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--card-solid) 80%, transparent), color-mix(in srgb, var(--card-solid) 60%, transparent));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  /* A link straight on the background: ink with an underline (see the text rule at the top). */
+  .portal .p-link-page {
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  .portal .p-menu {
-    background: var(--menu-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
 
-@media (prefers-reduced-transparency: reduce) {
-  .portal .p-card,
-  .portal .p-menu {
-    background: var(--card-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  /* Cheap phones: no live blur on panels; a fuller fill keeps them readable without it. */
+  @media (max-width: 760px) {
+    .portal .p-card {
+      background: linear-gradient(145deg, color-mix(in srgb, var(--card-solid) 80%, transparent), color-mix(in srgb, var(--card-solid) 60%, transparent));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .portal .p-menu {
+      background: var(--menu-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
-  :root[data-palette="navy"] .portal .p-menu {
-    background: #161c52;
-  }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .portal .p-btn,
-  .portal .p-btn-quiet {
-    transition: none;
+  @media (prefers-reduced-transparency: reduce) {
+    .portal .p-card,
+    .portal .p-menu {
+      background: var(--card-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    :root[data-palette="navy"] .portal .p-menu {
+      background: #161c52;
+    }
   }
-}
 
-@media (forced-colors: active) {
-  .portal .p-card,
-  .portal .p-menu,
-  .portal .p-btn,
-  .portal .p-btn-quiet {
-    border: 1px solid;
+  @media (prefers-reduced-motion: reduce) {
+    .portal .p-btn,
+    .portal .p-btn-quiet {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .portal .p-card,
+    .portal .p-menu,
+    .portal .p-btn,
+    .portal .p-btn-quiet {
+      border: 1px solid;
+    }
+  }
+
+  /* Paper has no menu, and cards become plain boxes. */
+  @media print {
+    .portal .p-card {
+      background: #ffffff;
+      border-color: #cccccc;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      break-inside: avoid;
+    }
+    .portal .p-menu {
+      display: none !important;
+    }
   }
 }
 
@@ -376,17 +402,12 @@
     --link: #1f4fa8 !important;
     --heat-text: #8a2f06 !important;
     --ok: #17653f !important;
+    --quiet-a: #ffffff !important;
+    --quiet-b: #ffffff !important;
+    --quiet-ink: #111111 !important;
     min-height: 0;
   }
   .portal::before {
     display: none;
-  }
-  .portal .p-card {
-    background: #ffffff;
-    border-color: #cccccc;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    break-inside: avoid;
   }
 }
