@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { legalBody, privacyNoticeVersion, PRIVACY_NOTICE_VERSION } from '@/lib/legal';
 import { FALLBACK_IDENTITY } from '@/lib/data';
 import { NOTICE_VERSION } from '@/lib/request-schema';
@@ -42,22 +42,6 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
     expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
   });
 
-  it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', () => {
-    const section = legalBody('terms', null, FALLBACK_IDENTITY).sections.find((s) => /other sellers/i.test(s.heading));
-    expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
-  });
-
-  it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', () => {
-    const terms = legalBody('terms', null, FALLBACK_IDENTITY);
-    const all = JSON.stringify(terms);
-    expect(all).toMatch(/we are not the seller/);
-    expect(all).toMatch(/warranty and returns are between you and the seller/);
-    expect(all).toMatch(/You do not pay through this website/);
-    // IT Rules 2021 r.3(2) as amended 10 Feb 2026 (G.S.R. 120(E)): 24 hours / 7 days, stricter than E-Commerce 48 h / one month.
-    expect(all).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
-    expect(all).not.toMatch(/48 hours|one month|15 days/);
-  });
-
   it('privacy keeps data-rights requests (30 days) distinct from complaints (24 hours / 7 days) (ChatGPT round 3)', () => {
     const all = JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY));
     expect(all).toMatch(/We will reply to a request about your data within 30 days/);
@@ -76,6 +60,57 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
       expect(privacyNoticeVersion(block)).toBe(PRIVACY_NOTICE_VERSION);
     }
   });
+});
+
+/** The terms as they read once the AC marketplace is opened (src/lib/shop-mode.ts). */
+async function termsWhenOpen() {
+  vi.resetModules();
+  vi.doMock('@/lib/shop-mode', async (orig) => ({ ...(await orig<typeof import('@/lib/shop-mode')>()), SHOP_OPEN: true }));
+  const { legalBody: openBody } = await import('@/lib/legal');
+  vi.doUnmock('@/lib/shop-mode');
+  vi.resetModules();
+  return openBody('terms', null, FALLBACK_IDENTITY);
+}
+
+describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
+  const terms = () => legalBody('terms', null, FALLBACK_IDENTITY);
+
+  it('says who sells, bills, is paid, confirms the price and helps with the warranty', () => {
+    const newAcs = terms().sections.find((s) => s.heading === 'New ACs')!.paragraphs.join(' ');
+    expect(newAcs).toContain('Extreme Sales & Services sells the new AC, gives you the bill and is paid for it.');
+    expect(newAcs).toContain('The price and whether the AC is available are confirmed when we reply.');
+    expect(newAcs).toContain('The brand’s warranty applies to the AC, and we help you with a claim.');
+    expect(newAcs).toContain('Nothing in these terms takes away any right you have under consumer protection law.');
+  });
+
+  it('has nothing about other sellers, and promises nothing about cancelling, refunds or returns', () => {
+    expect(terms().sections.map((s) => s.heading)).not.toContain('ACs sold by other sellers');
+    expect(JSON.stringify(terms())).not.toMatch(/seller|vendor|marketplace|cancel|refund|return/i);
+    expect(terms().updatedOn).toBe('2026-12-26');
+  });
+
+  it('keeps the complaint timelines', () => {
+    expect(JSON.stringify(terms())).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
+  });
+});
+
+describe('terms once the AC marketplace is open', () => {
+  it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', async () => {
+    const section = (await termsWhenOpen()).sections.find((s) => /other sellers/i.test(s.heading));
+    expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
+  });
+
+  it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', async () => {
+    const terms = (await termsWhenOpen());
+    const all = JSON.stringify(terms);
+    expect(all).toMatch(/we are not the seller/);
+    expect(all).toMatch(/warranty and returns are between you and the seller/);
+    expect(all).toMatch(/You do not pay through this website/);
+    // IT Rules 2021 r.3(2) as amended 10 Feb 2026 (G.S.R. 120(E)): 24 hours / 7 days, stricter than E-Commerce 48 h / one month.
+    expect(all).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
+    expect(all).not.toMatch(/48 hours|one month|15 days/);
+  });
+
 });
 
 describe('legalBody', () => {

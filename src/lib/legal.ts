@@ -1,5 +1,6 @@
 import type { BusinessIdentity } from '@/lib/pys/types';
 import { PRIVACY_NOTICE_VERSION } from '@/lib/notice-version';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 /**
  * Privacy notice and terms. The text published in ESS admin (content blocks legal.privacy /
@@ -15,7 +16,8 @@ export interface LegalBody {
   sections: Array<{ heading: string; paragraphs: string[] }>;
 }
 
-const DEFAULT_UPDATED = '2026-12-14';
+/** Date of the built-in terms: the wording for the open marketplace, or the draft in which ESS itself sells the AC. */
+const DEFAULT_UPDATED = SHOP_OPEN ? '2026-12-14' : '2026-12-26';
 /**
  * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
  * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.
@@ -36,6 +38,42 @@ export function privacyNoticeVersion(publishedBlock: unknown): string {
 
 /** The {placeholders} legal text may use; each is filled from the business details. */
 export const LEGAL_PLACEHOLDERS = ['legalName', 'email', 'phone', 'address', 'warrantyDays', 'grievanceName', 'grievanceOfficer', 'grievanceEmail', 'grievancePhone'] as const;
+
+/** "New ACs" while the AC marketplace is open: each AC is sold by the seller named on its page. */
+const MARKETPLACE_AC_TERMS: LegalBody['sections'] = [
+  {
+    heading: 'New ACs',
+    paragraphs: [
+      'Each AC is sold by the seller named on its page, with the warranty and return policy shown there. Prices and stock are confirmed when we call you.',
+      'For an AC enquiry the seller sends you a price. If the seller changes that price, we email you the updated price, and only the latest price applies.',
+    ],
+  },
+  {
+    heading: 'ACs sold by other sellers',
+    paragraphs: [
+      'Some ACs on this website are sold by other sellers. For those ACs, {legalName} lists the AC and passes your enquiry to the seller; we are not the seller. The sale, the price, delivery, installation, the warranty and returns are between you and the seller named on the AC page.',
+      'Before we list a seller\'s ACs we check its business details, including its GST registration, and the seller must sign an agreement with us. The seller is responsible for the AC details and price it gives us. Each AC page shows the seller\'s name, business address, GSTIN, contact details, grievance officer and return policy.',
+      'You do not pay through this website. If you decide to buy, you pay the seller directly, and the seller gives you the bill.',
+      'If you have a problem with an AC bought from another seller, contact the seller first. If it is not sorted out, contact our grievance officer and we will help you. Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us.',
+    ],
+  },
+];
+
+/**
+ * "New ACs" while the marketplace is closed (src/lib/shop-mode.ts) and ESS itself sells the AC. DRAFT for the owner.
+ * Says nothing about cancelling, refunds or returns: the client's answers on those are not clear yet.
+ */
+const ESS_AC_TERMS: LegalBody['sections'] = [
+  {
+    heading: 'New ACs',
+    paragraphs: [
+      '{legalName} sells the new AC, gives you the bill and is paid for it. We also install it.',
+      'Asking for a price is not an order and not a payment. The price and whether the AC is available are confirmed when we reply.',
+      'The brand’s warranty applies to the AC, and we help you with a claim.',
+      'Nothing in these terms takes away any right you have under consumer protection law.',
+    ],
+  },
+];
 
 /** The built-in wording, shown until a complete text is published in ESS admin. */
 export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
@@ -166,22 +204,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         heading: 'AMC plans',
         paragraphs: ['An AMC covers the visits and items listed for the plan you choose, per AC, for one year. Anything not listed is quoted separately before the work is done.'],
       },
-      {
-        heading: 'New ACs',
-        paragraphs: [
-          'Each AC is sold by the seller named on its page, with the warranty and return policy shown there. Prices and stock are confirmed when we call you.',
-          'For an AC enquiry the seller sends you a price. If the seller changes that price, we email you the updated price, and only the latest price applies.',
-        ],
-      },
-      {
-        heading: 'ACs sold by other sellers',
-        paragraphs: [
-          'Some ACs on this website are sold by other sellers. For those ACs, {legalName} lists the AC and passes your enquiry to the seller; we are not the seller. The sale, the price, delivery, installation, the warranty and returns are between you and the seller named on the AC page.',
-          'Before we list a seller\'s ACs we check its business details, including its GST registration, and the seller must sign an agreement with us. The seller is responsible for the AC details and price it gives us. Each AC page shows the seller\'s name, business address, GSTIN, contact details, grievance officer and return policy.',
-          'You do not pay through this website. If you decide to buy, you pay the seller directly, and the seller gives you the bill.',
-          'If you have a problem with an AC bought from another seller, contact the seller first. If it is not sorted out, contact our grievance officer and we will help you. Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us.',
-        ],
-      },
+      ...(SHOP_OPEN ? MARKETPLACE_AC_TERMS : ESS_AC_TERMS),
       {
         heading: 'Complaints',
         paragraphs: [
