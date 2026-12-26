@@ -67,6 +67,11 @@ export function acModelSpecs(m: AcModel): string[] {
   ];
 }
 
+/** The button's name for screen readers. One model number is sold in several sizes and ratings, so both are said. */
+export function acModelAskName(m: AcModel): string {
+  return `Ask for a price: ${[`${m.brand} ${m.model}`, `${m.ton} ton`, ...(m.stars === null ? [] : [`${m.stars} star`])].join(', ')}`;
+}
+
 /** The line written into the contact message for one model (after "New AC Enquiry"). */
 export function acModelPriceMessage(m: AcModel): string {
   return `Please send me a price for: ${m.brand} ${m.model} (${acModelSpecs(m).join(', ')})\n`;

@@ -78,5 +78,10 @@
   {"id": "akabishi-eay-eby-ha24vg-kt", "brand": "Akabishi", "model": "EAY/EBY-HA24VG-KT", "ton": 2.0, "stars": 3, "type": "split", "inverter": true},
   {"id": "akabishi-eay-eby-ua13vg-kt", "brand": "Akabishi", "model": "EAY/EBY-UA13VG-KT", "ton": 1.0, "stars": 5, "type": "split", "inverter": true},
   {"id": "akabishi-eay-eby-ua19vg-kt", "brand": "Akabishi", "model": "EAY/EBY-UA19VG-KT", "ton": 1.6, "stars": 5, "type": "split", "inverter": true},
-  {"id": "akabishi-eay-eby-ua22vg-kt", "brand": "Akabishi", "model": "EAY/EBY-UA22VG-KT", "ton": 1.8, "stars": 5, "type": "split", "inverter": true}
+  {"id": "akabishi-eay-eby-ua22vg-kt", "brand": "Akabishi", "model": "EAY/EBY-UA22VG-KT", "ton": 1.8, "stars": 5, "type": "split", "inverter": true},
+  {"id": "akabishi-rwm-he13sg-1-0-ton-3-star", "brand": "Akabishi", "model": "RWM-HE13SG", "ton": 1.0, "stars": 3, "type": "split", "inverter": true},
+  {"id": "akabishi-rwm-he13sg-1-5-ton-2-star", "brand": "Akabishi", "model": "RWM-HE13SG", "ton": 1.5, "stars": 2, "type": "split", "inverter": true},
+  {"id": "akabishi-rwm-he13sg-1-5-ton-3-star", "brand": "Akabishi", "model": "RWM-HE13SG", "ton": 1.5, "stars": 3, "type": "split", "inverter": true},
+  {"id": "akabishi-ewy-ha18sg-1-5-ton-3-star", "brand": "Akabishi", "model": "EWY-HA18SG", "ton": 1.5, "stars": 3, "type": "split", "inverter": true},
+  {"id": "akabishi-ewy-ha18sg-1-8-ton-3-star", "brand": "Akabishi", "model": "EWY-HA18SG", "ton": 1.8, "stars": 3, "type": "split", "inverter": true}
 ]

@@ -8,6 +8,7 @@ import { ProductArt } from '@/components/shop/product-art';
 import {
   AC_MODELS,
   NO_AC_FILTERS,
+  acModelAskName,
   acModelFacets,
   acModelPriceHref,
   acModelSpecs,
@@ -19,7 +20,7 @@ import {
 import { cn } from '@/lib/cn';
 import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
 
-/** 80 cards at once are very long on a phone; the rest wait behind "Show more". */
+/** 85 cards at once are very long on a phone; the rest wait behind "Show more". */
 const PAGE_SIZE = 12;
 const { brands: BRANDS } = acModelFacets(AC_MODELS);
 
@@ -47,7 +48,7 @@ function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
         <Link
           href={acModelPriceHref(model)}
           prefetch={false}
-          aria-label={`Ask for a price: ${model.brand} ${model.model}`}
+          aria-label={acModelAskName(model)}
           className={cn(buttonStyles({ size: 'sm' }), 'mt-auto w-full')}
         >
           Ask for a price
