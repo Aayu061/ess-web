@@ -34,9 +34,16 @@ export function amcCard(plan: CatalogAmcPlan): AmcCard {
 export function amcExtraCover(plan: CatalogAmcPlan): string {
   const said = new Set(amcCard(plan).covers.map((c) => c.toLowerCase()));
   const visits = new RegExp(`^${plan.visitsPerYear}( scheduled)? (services|visits)( / visits)?( per year| a year)?$`, 'i');
+  const repeats = (part: string) => visits.test(part) || said.has(part.toLowerCase().replace(/ included$/, ''));
   return (plan.coverageSummary ?? '')
-    .split(/\s*(?:,|&)\s*/)
-    .filter((part) => part && !visits.test(part) && !said.has(part.toLowerCase().replace(/ included$/, '')))
+    .split(/\s*,\s*/)
+    .map((item) => {
+      // "&" may join two claims ("4 Services & …") or belong to a name ("Nuts & bolts"): only a repeat is cut off.
+      const parts = item.split(/\s+&\s+/);
+      const kept = parts.filter((part) => !repeats(part));
+      return kept.length === parts.length ? item : kept.join(' & ');
+    })
+    .filter(Boolean)
     .join(', ');
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { fixtureCatalog } from './helpers/catalog';
 import { AmcPlans } from '@/components/amc/amc-plans';
+import { amcExtraCover } from '@/lib/amc';
 import { formatInr } from '@/lib/format';
 
 beforeEach(() => localStorage.clear());
@@ -69,10 +70,15 @@ describe('AmcPlans', () => {
     expect(others()).toBeTruthy();
   });
 
+  it('never splits a name written with "&"', () => {
+    const plan = { ...plans.find((p) => p.code === 'ORD-4')!, coverageSummary: 'Nuts & bolts, Wiring & switches & Unlimited Complaints' };
+    expect(amcExtraCover(plan)).toBe('Nuts & bolts, Wiring & switches');
+  });
+
   it('does not repeat the ticks as a sentence, but keeps what only the sentence says', () => {
     render(<AmcPlans plans={plans} />);
     const text = (code: string) => card(plans.find((p) => p.code === code)!.name).textContent!;
-    expect(text('SAMC-1')).toContain('Capacitor, Motor Winding, PCB Repair (No Gas)');
+    expect(text('SAMC-1')).toContain('Capacitor, Motor Winding & PCB Repair (No Gas)');
     expect(text('SAMC-1')).not.toContain('4 Services');
     expect(text('SAMC-1').match(/Unlimited complaints/gi)).toHaveLength(1);
     expect(text('SAMC-2')).not.toContain('Gas Charging Included');
