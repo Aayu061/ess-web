@@ -29,7 +29,7 @@ describe('the AC model list', () => {
     for (const text of [first.brand, first.model, '1.2 ton', '2 star', 'Split', 'Non-inverter']) expect(within(card).getByText(text)).toBeTruthy();
     const link = within(card).getByRole('link', { name: `Ask for a price: ${first.brand} ${first.model}, 1.2 ton, 2 star` });
     expect(link.textContent).toBe('Ask for a price');
-    expect(link.getAttribute('href')).toBe(`/contact?topic=new-ac&model=${first.id}`);
+    expect(link.getAttribute('href')).toBe(`/contact?topic=new-ac&model=${first.id}#msg`);
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).not.toMatch(/₹|GST|in stock|seller|vendor|marketplace|coming soon/i);
   });
@@ -67,6 +67,8 @@ describe('the AC model list', () => {
     expect(count()).toBe('1 AC');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(count()).toBe('85 ACs');
+    // The button is gone: the keyboard carries on at the result count, not at the top of the page.
+    expect(document.activeElement).toBe(screen.getByRole('status'));
     expect((screen.getByLabelText('Brand') as HTMLSelectElement).value).toBe('');
     choose('Star rating', '5');
     expect(count()).toBe(`${AC_MODELS.filter((m) => m.stars === 5).length} ACs`);
@@ -81,7 +83,7 @@ describe('the AC model list', () => {
     search('zzzz');
     expect(count()).toBe('0 ACs');
     expect(screen.queryByRole('link', { name: /Ask for a price/ })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Ask us about another AC' }).getAttribute('href')).toBe('/contact?topic=new-ac');
+    expect(screen.getByRole('link', { name: 'Ask us about another AC' }).getAttribute('href')).toBe('/contact?topic=new-ac#msg');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(count()).toBe('85 ACs');
     expect(screen.queryByRole('link', { name: 'Ask us about another AC' })).toBeNull();

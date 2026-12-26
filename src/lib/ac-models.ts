@@ -1,5 +1,5 @@
 import data from '@/data/ac-models.json';
-import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
+import { NEW_AC_CONTACT_PATH } from '@/lib/shop-mode';
 
 /**
  * The AC models ESS can get (src/data/ac-models.json, from the client's checked list), shown on /shop while the AC
@@ -78,5 +78,5 @@ export function acModelPriceMessage(m: AcModel): string {
 }
 
 export function acModelPriceHref(m: AcModel): string {
-  return `${NEW_AC_CONTACT_HREF}&model=${m.id}`;
+  return `${NEW_AC_CONTACT_PATH}&model=${m.id}#msg`;
 }

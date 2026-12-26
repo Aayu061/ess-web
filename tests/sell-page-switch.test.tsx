@@ -36,6 +36,13 @@ async function footer() {
 const redirectsFor = async () => (await (await import('../next.config')).default.redirects!());
 const sitemapUrls = async () => (await (await import('@/app/sitemap')).default()).map((e) => e.url);
 
+// Why /sell goes through "?from=sell": Next passes a visitor's query on through any redirect (the same code here).
+it('Next carries the query through a redirect to a bare /contact', async () => {
+  const { prepareDestination } = await import('next/dist/shared/lib/router/utils/prepare-destination');
+  const out = prepareDestination({ appendParamsToQuery: false, destination: '/contact', params: {}, query: { x: '1' } });
+  expect(out.parsedDestination.query).toEqual({ x: '1' });
+});
+
 it('is switched off', async () => {
   expect((await import('@/lib/shop-mode')).SELL_PAGE_OPEN).toBe(false);
 });

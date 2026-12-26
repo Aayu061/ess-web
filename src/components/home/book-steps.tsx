@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { Container } from '@/components/site/container';
 import { buttonStyles } from '@/components/ui/button';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 /** The three steps of the /book flow (a real sequence, so the steps are numbered). */
 export function BookSteps({ warrantyDays }: { warrantyDays: number }) {
   const steps = [
-    { title: 'Choose what you need', text: 'A service, an AMC plan or a new AC. You see the price first.' },
+    // While the AC marketplace is closed a new AC is not booked: its price is asked for through the contact form.
+    { title: 'Choose what you need', text: SHOP_OPEN ? 'A service, an AMC plan or a new AC. You see the price first.' : 'A service or an AMC plan. You see the price first.' },
     { title: 'Tell us where and when', text: 'Your address and a preferred day and time.' },
     {
       title: 'We confirm your visit',

@@ -105,6 +105,6 @@ describe('the words for one model', () => {
   it('writes the price request and the link', () => {
     expect(acModelPriceMessage(m({ model: 'SAC122 FS' }))).toBe('Please send me a price for: Voltas SAC122 FS (1.5 ton, 3 star, Split, Inverter)\n');
     expect(acModelPriceMessage(m({ model: 'W1', stars: null, type: 'window', inverter: false }))).toBe('Please send me a price for: Voltas W1 (1.5 ton, Window, Non-inverter)\n');
-    expect(acModelPriceHref(m({ id: 'voltas-w1' }))).toBe('/contact?topic=new-ac&model=voltas-w1');
+    expect(acModelPriceHref(m({ id: 'voltas-w1' }))).toBe('/contact?topic=new-ac&model=voltas-w1#msg');
   });
 });

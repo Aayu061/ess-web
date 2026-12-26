@@ -62,7 +62,7 @@ const onServer = () => '';
  * The prefill for "New AC" questions: "New AC Enquiry", and for "Ask for a price" on a listed model (&model=<id>) the
  * line naming it. Only an id in the list is used, and nothing from the address is ever shown. The list is loaded only
  * then, so it stays out of the /contact page's first load. `onModel` gets the line when the address turns to another
- * model and the customer had already typed something by then; words typed while the list is still loading just win.
+ * model and the customer has typed something by the time it is loaded (on a weak connection, while it was loading).
  */
 function usePrefill(typed: boolean, onModel: (line: string) => void): string {
   const query = new URLSearchParams(useSyncExternalStore(noSubscribe, addressQuery, onServer));
@@ -78,14 +78,13 @@ function usePrefill(typed: boolean, onModel: (line: string) => void): string {
   useEffect(() => {
     if (!modelId) return;
     let wanted = true;
-    const hadWords = hasTyped.current;
     import('@/lib/ac-models')
       .then(({ acModelById, acModelPriceMessage }) => {
         const model = acModelById(modelId);
         if (!wanted || !model) return;
         const line = acModelPriceMessage(model);
         setAsked({ id: modelId, line });
-        if (hadWords && told.current !== modelId) onModel(line);
+        if (hasTyped.current && told.current !== modelId) onModel(line);
         told.current = modelId;
       })
       // Not loaded (weak connection): the plain "New AC Enquiry" stays and the visitor writes the model.

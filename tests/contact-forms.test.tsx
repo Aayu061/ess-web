@@ -176,12 +176,30 @@ describe('ContactForm opened for one AC model', () => {
     expect(box().value).toBe('');
   });
 
-  it('typing wins over the model text', async () => {
-    open(`?topic=new-ac&model=${first.id}`);
+  // A weak connection: the customer writes before the list has arrived. Their words stay and the model is still named.
+  it('words typed while the list is loading stay, with the model added under them', async () => {
+    open(forModel(first));
     render(<ContactForm />);
     fireEvent.change(box(), { target: { value: 'My own words' } });
     await settle();
-    expect(box().value).toBe('My own words');
+    expect(box().value).toBe(`My own words\n${acModelPriceMessage(first)}`);
+  });
+
+  it('a list that cannot be loaded leaves the plain new AC message', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/ac-models', () => {
+      throw new Error('chunk not loaded');
+    });
+    try {
+      const { ContactForm: Form } = await import('@/components/forms/contact-form');
+      open(forModel(first));
+      render(<Form />);
+      await settle();
+      expect(box().value).toBe(PLAIN);
+    } finally {
+      vi.doUnmock('@/lib/ac-models');
+      vi.resetModules();
+    }
   });
 
   it('a kept page opened again for another model shows that model', async () => {

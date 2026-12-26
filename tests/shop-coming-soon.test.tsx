@@ -37,7 +37,7 @@ describe('the switch', () => {
     const mode = await import('@/lib/shop-mode');
     expect(mode.SHOP_OPEN).toBe(false);
     expect(mode.SHOP_NAV_LABEL).toBe('New ACs');
-    expect(mode.NEW_AC_CONTACT_HREF).toBe('/contact?topic=new-ac');
+    expect(mode.NEW_AC_CONTACT_HREF).toBe('/contact?topic=new-ac#msg');
     const config = (await import('../next.config')).default;
     const redirects = await config.redirects!();
     expect(redirects).toEqual(expect.arrayContaining([
@@ -99,7 +99,7 @@ describe('/shop', () => {
     expect(q.getByRole('heading', { name: 'Need an AC now?' })).toBeTruthy();
     expect(q.getByRole('link', { name: 'Call us' }).getAttribute('href')).toBe('tel:+917977805245');
     expect(q.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe('https://wa.me/917977805245');
-    expect(q.getByRole('link', { name: 'Send a message' }).getAttribute('href')).toBe('/contact?topic=new-ac');
+    expect(q.getByRole('link', { name: 'Send a message' }).getAttribute('href')).toBe('/contact?topic=new-ac#msg');
     expect(q.getByRole('link', { name: 'Book a service' }).getAttribute('href')).toBe('/book');
     expect(q.getByRole('link', { name: 'See AMC plans' }).getAttribute('href')).toBe('/amc');
     expect(box.textContent).not.toMatch(/marketplace|seller|vendor|coming soon|\bsoon\b|Sell ACs|₹/i);

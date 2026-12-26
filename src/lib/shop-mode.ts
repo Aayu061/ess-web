@@ -47,7 +47,9 @@ export const SHOP_CLOSED_REDIRECTS = [
 /** Contact form prefill for a new AC question (/contact?topic=new-ac, with &model=<id> from the model list). */
 export const NEW_AC_TOPIC = 'new-ac';
 export const NEW_AC_SUBJECT = 'New AC Enquiry';
-export const NEW_AC_CONTACT_HREF = `/contact?topic=${NEW_AC_TOPIC}`;
+export const NEW_AC_CONTACT_PATH = `/contact?topic=${NEW_AC_TOPIC}`;
+/** #msg is the "Send us a message" heading: on a phone the form is two screens down the page. */
+export const NEW_AC_CONTACT_HREF = `${NEW_AC_CONTACT_PATH}#msg`;
 
 /**
  * While the AC shop is closed (SHOP_OPEN above), /shop is only ever served at its clean address. The old

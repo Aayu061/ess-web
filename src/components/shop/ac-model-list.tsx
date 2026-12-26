@@ -68,6 +68,7 @@ export function AcModelList() {
   const list = useRef<HTMLUListElement>(null);
   // The card to move to after "Show more", so the keyboard carries on at the first new one.
   const focusAt = useRef<number | null>(null);
+  const count = useRef<HTMLParagraphElement>(null);
   const shown = filterAcModels(AC_MODELS, filters);
   const filtered = Object.values(filters).some(Boolean);
 
@@ -81,7 +82,12 @@ export function AcModelList() {
     setFilters((now) => ({ ...now, ...next }));
     setLimit(PAGE_SIZE);
   };
-  const clear = () => change(NO_AC_FILTERS);
+  const clear = () => {
+    change(NO_AC_FILTERS);
+    // "Clear filters" is about to go: without this the keyboard would fall back to the top of the page. The count,
+    // not the search box, so that a phone does not open its keyboard.
+    count.current?.focus();
+  };
 
   return (
     <>
@@ -142,7 +148,7 @@ export function AcModelList() {
       </section>
 
       <div className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-3">
-        <p role="status" className="tabular font-semibold text-ink">
+        <p ref={count} role="status" tabIndex={-1} className="tabular rounded-full font-semibold text-ink">
           {shown.length} {shown.length === 1 ? 'AC' : 'ACs'}
         </p>
         {filtered && (
