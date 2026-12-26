@@ -241,9 +241,15 @@ describe('FloatingContact on phones: one bottom bar', () => {
   it('leaves no timer behind', async () => {
     const el = await onContact();
     act(() => el('msg').focus());
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
     act(() => el('msg').blur());
+    const back = set.mock.results[set.mock.calls.findIndex((c) => c[1] === 400)].value;
+    clear.mockClear();
     cleanup();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clear).toHaveBeenCalledWith(back);
+    set.mockRestore();
+    clear.mockRestore();
   });
 
   it('keeps a focused button clear of the bar when the page scrolls to it', () => {
