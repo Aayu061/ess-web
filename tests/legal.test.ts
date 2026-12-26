@@ -22,26 +22,6 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
     expect(legalBody('privacy', null, FALLBACK_IDENTITY).updatedOn).toBe(PRIVACY_NOTICE_VERSION);
   });
 
-  it('privacy: sharing an enquiry with sellers says what goes, what never goes, and how to withdraw (D-EMAIL = no)', () => {
-    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
-    const text = (section?.paragraphs ?? []).join(' ');
-    for (const fact of ['name, mobile number, area, city and PIN code', 'your message', 'only the ACs that seller sells', 'with your consent', 'withdraw']) {
-      expect(text).toContain(fact);
-    }
-    // What the hand-over never carries (PYS handover.ts; HANDOVER_INCLUDE_EMAIL = false).
-    expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
-  });
-
-  it('privacy: ESS keeps its own responsibility; the seller answers for its own later use; withdrawal has a defined follow-up (ChatGPT 14 Dec)', () => {
-    const section = legalBody('privacy', null, FALLBACK_IDENTITY).sections.find((s) => /sellers/i.test(s.heading));
-    const text = (section?.paragraphs ?? []).join(' ');
-    expect(text).toMatch(/We remain responsible for how we collect, use and share your details/);
-    expect(text).toMatch(/The seller is responsible for its own use of them after that/);
-    expect(text).toMatch(/must handle them as the law requires/);
-    expect(text).toMatch(/tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them/);
-    expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
-  });
-
   it('privacy keeps data-rights requests (30 days) distinct from complaints (24 hours / 7 days) (ChatGPT round 3)', () => {
     const all = JSON.stringify(legalBody('privacy', null, FALLBACK_IDENTITY));
     expect(all).toMatch(/We will reply to a request about your data within 30 days/);
@@ -62,14 +42,14 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
   });
 });
 
-/** The terms as they read once the AC marketplace is opened (src/lib/shop-mode.ts). */
-async function termsWhenOpen() {
+/** A built-in text as it reads once the AC marketplace is opened (src/lib/shop-mode.ts). */
+async function builtInWhenOpen(doc: 'privacy' | 'terms') {
   vi.resetModules();
   vi.doMock('@/lib/shop-mode', async (orig) => ({ ...(await orig<typeof import('@/lib/shop-mode')>()), SHOP_OPEN: true }));
   const { legalBody: openBody } = await import('@/lib/legal');
   vi.doUnmock('@/lib/shop-mode');
   vi.resetModules();
-  return openBody('terms', null, FALLBACK_IDENTITY);
+  return openBody(doc, null, FALLBACK_IDENTITY);
 }
 
 describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
@@ -86,7 +66,7 @@ describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
   it('has nothing about other sellers, and promises nothing about cancelling, refunds or returns', () => {
     expect(terms().sections.map((s) => s.heading)).not.toContain('ACs sold by other sellers');
     expect(JSON.stringify(terms())).not.toMatch(/seller|vendor|marketplace|cancel|refund|return/i);
-    expect(terms().updatedOn).toBe('2026-12-26');
+    expect(terms().updatedOn).toBe('2026-12-27');
   });
 
   it('keeps the complaint timelines', () => {
@@ -94,14 +74,54 @@ describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
   });
 });
 
+describe('privacy while the AC marketplace is closed: ESS sells the AC', () => {
+  const privacy = () => legalBody('privacy', null, FALLBACK_IDENTITY);
+  const who = () => privacy().sections.find((s) => s.heading === 'Who can see it')!.paragraphs[0];
+
+  it('says what the delivering supplier gets, without naming one', () => {
+    expect(who()).toBe(
+      'Our staff, and the technician who visits you. If you buy a new AC from us, the supplier that delivers it gets your name, mobile number and address, only for the delivery.',
+    );
+    expect(JSON.stringify(privacy())).not.toMatch(/shreeji|shriji|aircon india/i);
+  });
+
+  it('says nothing about other sellers', () => {
+    expect(privacy().sections.map((s) => s.heading)).not.toContain('Sharing your enquiry with sellers');
+    expect(JSON.stringify(privacy())).not.toMatch(/seller|vendor|marketplace/i);
+  });
+});
+
+describe('privacy once the AC marketplace is open', () => {
+  it('privacy: sharing an enquiry with sellers says what goes, what never goes, and how to withdraw (D-EMAIL = no)', async () => {
+    const section = (await builtInWhenOpen('privacy')).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    for (const fact of ['name, mobile number, area, city and PIN code', 'your message', 'only the ACs that seller sells', 'with your consent', 'withdraw']) {
+      expect(text).toContain(fact);
+    }
+    // What the hand-over never carries (PYS handover.ts; HANDOVER_INCLUDE_EMAIL = false).
+    expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
+  });
+
+  it('privacy: ESS keeps its own responsibility; the seller answers for its own later use; withdrawal has a defined follow-up (ChatGPT 14 Dec)', async () => {
+    const section = (await builtInWhenOpen('privacy')).sections.find((s) => /sellers/i.test(s.heading));
+    const text = (section?.paragraphs ?? []).join(' ');
+    expect(text).toMatch(/We remain responsible for how we collect, use and share your details/);
+    expect(text).toMatch(/The seller is responsible for its own use of them after that/);
+    expect(text).toMatch(/must handle them as the law requires/);
+    expect(text).toMatch(/tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them/);
+    expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
+  });
+
+});
+
 describe('terms once the AC marketplace is open', () => {
   it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', async () => {
-    const section = (await termsWhenOpen()).sections.find((s) => /other sellers/i.test(s.heading));
+    const section = (await builtInWhenOpen('terms')).sections.find((s) => /other sellers/i.test(s.heading));
     expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
   });
 
   it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', async () => {
-    const terms = (await termsWhenOpen());
+    const terms = (await builtInWhenOpen('terms'));
     const all = JSON.stringify(terms);
     expect(all).toMatch(/we are not the seller/);
     expect(all).toMatch(/warranty and returns are between you and the seller/);
@@ -161,7 +181,7 @@ describe('legalBody', () => {
     const headings = privacy.sections.map((x) => x.heading);
     expect(headings).toContain('Your website account');
     expect(headings).toContain('Your choices and rights');
-    expect(privacy.updatedOn).toBe('2026-12-26'); // v5: where the data is, and the backups (v4 was 14 Dec 2026)
+    expect(privacy.updatedOn).toBe('2026-12-27'); // v6: ESS sells the AC; a delivery supplier (v5 was 26 Dec 2026)
     const all = JSON.stringify(privacy);
     for (const fact of [
       '6-digit code', '10 minutes', 'stops working after 5 wrong tries', 'keyed one-way fingerprint', 'locked for 24 hours',

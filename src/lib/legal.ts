@@ -17,7 +17,7 @@ export interface LegalBody {
 }
 
 /** Date of the built-in terms: the wording for the open marketplace, or the draft in which ESS itself sells the AC. */
-const DEFAULT_UPDATED = SHOP_OPEN ? '2026-12-14' : '2026-12-26';
+const DEFAULT_UPDATED = SHOP_OPEN ? '2026-12-14' : '2026-12-27';
 /**
  * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
  * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.
@@ -75,6 +75,27 @@ const ESS_AC_TERMS: LegalBody['sections'] = [
   },
 ];
 
+/**
+ * Privacy, "Who can see it": who else gets details about a new AC. While the marketplace is closed ESS sells it and a
+ * supplier only delivers it (never named here). DRAFT for the owner.
+ */
+const WHO_ELSE_SEES_AN_AC_ENQUIRY = SHOP_OPEN
+  ? 'If you ask about an AC sold by another seller, that seller receives the details needed to answer you.'
+  : 'If you buy a new AC from us, the supplier that delivers it gets your name, mobile number and address, only for the delivery.';
+
+/** Privacy section for the open marketplace, where an enquiry goes to the AC's seller. */
+const SELLER_SHARING: LegalBody['sections'] = [
+  {
+    heading: 'Sharing your enquiry with sellers',
+    paragraphs: [
+      'Some ACs on this website are sold by other sellers, not by us. Each AC page names its seller. When your enquiry includes an AC sold by another seller, we check the enquiry first. Then, so that the seller can give you a price and sell you the AC, we share with that seller: your name, mobile number, area, city and PIN code, your message, and only the ACs that seller sells from your enquiry (product, quantity and any note on each, such as installation needed).',
+      'We do not share your email, street address, landmark or tracking code with sellers. Your message goes to every seller in your enquiry, so please do not write anything in it that you do not want them to see.',
+      'We share these details only with your consent, which you give by ticking the box on the enquiry form; the form names each seller before you send. We work only with sellers who have signed an agreement with us that limits how they may use your details. A seller may use them only to answer your enquiry and, if you buy from them, to sell, deliver, install and support your AC. We remain responsible for how we collect, use and share your details. The seller is responsible for its own use of them after that, and both of us must handle them as the law requires. You can contact the seller directly, or ask us and we will help you reach them.',
+      'You can withdraw this consent at any time by contacting our grievance officer (see "Your choices and rights"). We will then stop passing your enquiry to sellers, and tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them. Withdrawing does not undo what was shared before.',
+    ],
+  },
+];
+
 /** The built-in wording, shown until a complete text is published in ESS admin. */
 export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
   privacy: {
@@ -114,19 +135,11 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
       {
         heading: 'Who can see it',
         paragraphs: [
-          'Our staff, and the technician who visits you. If you ask about an AC sold by another seller, that seller receives the details needed to answer you.',
+          `Our staff, and the technician who visits you. ${WHO_ELSE_SEES_AN_AC_ENQUIRY}`,
           'Our service providers process data only for us and under our instructions. Supabase stores our database and files in Mumbai, India. Render runs our business system in Singapore. Vercel runs this website, mainly in the United States. Your details pass through these services when the website and our staff use them. Google sends our emails and stores encrypted backup copies of our records.',
         ],
       },
-      {
-        heading: 'Sharing your enquiry with sellers',
-        paragraphs: [
-          'Some ACs on this website are sold by other sellers, not by us. Each AC page names its seller. When your enquiry includes an AC sold by another seller, we check the enquiry first. Then, so that the seller can give you a price and sell you the AC, we share with that seller: your name, mobile number, area, city and PIN code, your message, and only the ACs that seller sells from your enquiry (product, quantity and any note on each, such as installation needed).',
-          'We do not share your email, street address, landmark or tracking code with sellers. Your message goes to every seller in your enquiry, so please do not write anything in it that you do not want them to see.',
-          'We share these details only with your consent, which you give by ticking the box on the enquiry form; the form names each seller before you send. We work only with sellers who have signed an agreement with us that limits how they may use your details. A seller may use them only to answer your enquiry and, if you buy from them, to sell, deliver, install and support your AC. We remain responsible for how we collect, use and share your details. The seller is responsible for its own use of them after that, and both of us must handle them as the law requires. You can contact the seller directly, or ask us and we will help you reach them.',
-          'You can withdraw this consent at any time by contacting our grievance officer (see "Your choices and rights"). We will then stop passing your enquiry to sellers, and tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them. Withdrawing does not undo what was shared before.',
-        ],
-      },
+      ...(SHOP_OPEN ? SELLER_SHARING : []),
       {
         heading: 'How long we keep it',
         paragraphs: [
