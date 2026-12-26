@@ -165,6 +165,55 @@ describe('PortalShell', () => {
     }
   });
 
+  it('a strange stored ess-menu value leaves the menu open', () => {
+    localStorage.setItem('ess-menu', 'sideways');
+    shell();
+    expect(document.documentElement.getAttribute('data-menu')).toBeNull();
+  });
+
+  it('choosing a page empties Find a page', () => {
+    const { container } = shell();
+    // jsdom cannot follow a link; only the click matters here.
+    container.addEventListener('click', (e) => e.preventDefault());
+    const box = screen.getByRole('searchbox', { name: 'Find a page' }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'pri' } });
+    fireEvent.click(within(menu()).getByRole('link', { name: 'Prices' }));
+    expect(box.value).toBe('');
+  });
+
+  it('Products stays open while one of its pages is the current one', () => {
+    pathname = '/admin/prices';
+    shell();
+    const fold = within(menu()).getByRole('button', { name: 'Products' });
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('a click on Products while searching does not shut it for later', () => {
+    shell();
+    const box = screen.getByRole('searchbox', { name: 'Find a page' });
+    fireEvent.change(box, { target: { value: 'pri' } });
+    fireEvent.click(within(menu()).getByRole('button', { name: 'Products' }));
+    fireEvent.change(box, { target: { value: '' } });
+    expect(within(menu()).getByRole('button', { name: 'Products' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('without checkVisibility (older Safari) the drawer Tab trap still skips what is not shown', () => {
+    phone = true;
+    const { container } = shell();
+    // jsdom has no checkVisibility and no layout: everything "has a box" except the closed menu's two buttons.
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+      return (this.matches('.p-edge, .p-find-rail') ? [] : [{}]) as unknown as DOMRectList;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show menu' }));
+    const close = screen.getByRole('button', { name: 'Close menu' });
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    // Not the Sign out inside the shut profile menu: the profile button itself.
+    expect(document.activeElement).toBe(side(container).querySelector('summary'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+  });
+
   it('Find a page in the closed menu opens it and puts the cursor in the box', () => {
     shell();
     fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
@@ -209,6 +258,7 @@ describe('PortalShell', () => {
 
   it('phone drawer: closed links are not focusable; opening traps focus; Escape closes and returns focus', () => {
     phone = true;
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
     const { container } = shell();
     expect(side(container).hasAttribute('inert')).toBe(true);
     const burger = screen.getByRole('button', { name: 'Show menu' });
@@ -273,6 +323,84 @@ describe('portal-shell-css', () => {
   it('hides the closed-menu Find button with a rule that beats the row style', () => {
     // `.portal .p-item { display: flex }` comes later, so one class more is needed or both "Find a page" rows show.
     expect(css).toMatch(/\.portal \.p-side \.p-find-rail \{\s*display: none;/);
+  });
+
+  interface Env {
+    width: number;
+    reduced?: boolean;
+    print?: boolean;
+  }
+
+  /** Every style rule of portal.css with the @media conditions around it, in file order. */
+  function styleRules(source: string, media: string[] = []): { selectors: string[]; body: string; media: string[] }[] {
+    const rules: ReturnType<typeof styleRules> = [];
+    let at = 0;
+    for (let open = source.indexOf('{'); open !== -1; open = source.indexOf('{', at)) {
+      let end = open + 1;
+      for (let depth = 1; depth > 0; end++) depth += source[end] === '{' ? 1 : source[end] === '}' ? -1 : 0;
+      const head = source.slice(at, open).replace(/^[^{}]*;/, '').trim();
+      const body = source.slice(open + 1, end - 1);
+      if (head.startsWith('@media')) rules.push(...styleRules(body, [...media, head.slice(6).trim()]));
+      else if (head.startsWith('@layer')) rules.push(...styleRules(body, media));
+      else rules.push({ selectors: head.split(',').map((x) => x.trim()), body, media });
+      at = end;
+    }
+    return rules;
+  }
+
+  const holds = (query: string, env: Env) =>
+    query.split(' and ').every((part) => {
+      if (part === 'screen') return !env.print;
+      if (part === 'print') return !!env.print;
+      if (part === '(prefers-reduced-transparency: reduce)') return !!env.reduced;
+      const width = part.match(/^\((min|max)-width: (\d+)px\)$/);
+      if (!width) return false;
+      return width[1] === 'min' ? env.width >= Number(width[2]) : env.width <= Number(width[2]);
+    });
+
+  /** The `background` the cascade gives an element: the strongest matching selector, the later one on a tie. */
+  function fill(element: Element, env: Env) {
+    let best = { strength: -1, value: '' };
+    for (const rule of styleRules(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+      const value = rule.body.match(/(?:^|[;\s])background:\s*([^;]+);/)?.[1];
+      if (!value || !rule.media.every((q) => holds(q, env))) continue;
+      for (const selector of rule.selectors) {
+        if (selector.includes('::') || !element.matches(selector)) continue;
+        const strength = selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g)!.length;
+        if (strength >= best.strength) best = { strength, value: value.replace(/\s+/g, ' ').trim() };
+      }
+    }
+    return best.value;
+  }
+
+  const SOLID = 'var(--card-solid)';
+  const PHOTO = 'color-mix(in srgb, var(--card-solid) 90%, transparent)';
+
+  it.each([
+    ['computer', { width: 1280 }, 'sky', PHOTO, PHOTO],
+    ['computer, navy', { width: 1280 }, 'navy', PHOTO, 'var(--menu-solid)'],
+    ['computer, less transparency', { width: 1280, reduced: true }, 'sky', SOLID, SOLID],
+    ['computer, less transparency, navy', { width: 1280, reduced: true }, 'navy', SOLID, '#161c52'],
+    ['phone', { width: 360 }, 'sky', PHOTO, 'var(--menu-solid)'],
+    ['phone, less transparency', { width: 360, reduced: true }, 'sky', SOLID, SOLID],
+    ['phone, less transparency, navy', { width: 360, reduced: true }, 'navy', SOLID, '#161c52'],
+  ] as const)('on a photo page, %s: card and menu fills', (_name, env, palette, card, menuFill) => {
+    document.documentElement.setAttribute('data-palette', palette);
+    document.body.innerHTML = '<div class="portal" data-photo="true"><div class="p-card"></div><div class="p-menu"></div></div>';
+    expect([fill(document.querySelector('.p-card')!, env), fill(document.querySelector('.p-menu')!, env)]).toEqual([card, menuFill]);
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('data-palette');
+  });
+
+  it('prints the cards of a photo page white, also with less transparency', () => {
+    document.body.innerHTML = '<div class="portal" data-photo="true"><div class="p-card"></div></div>';
+    for (const reduced of [false, true]) expect(fill(document.querySelector('.p-card')!, { width: 794, print: true, reduced })).toBe('#ffffff');
+    document.body.innerHTML = '';
+  });
+
+  it('the floating profile name is hidden while the profile menu is open, and its second line can be read', () => {
+    expect(css).toMatch(/\.p-who\[open\] summary\.p-item > \.p-lb \{\s*opacity: 0;/);
+    expect(css).toMatch(/\.p-item:hover > \.p-lb small,[^{]*\.p-item:focus-visible > \.p-lb small \{\s*color: inherit;/);
   });
 
   it('floats the names of the closed menu on hover and on keyboard focus, on computers only', () => {

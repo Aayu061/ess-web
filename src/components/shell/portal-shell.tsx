@@ -25,6 +25,13 @@ function subscribePhone(onChange: () => void) {
 }
 const readPhone = () => window.matchMedia?.(PHONE).matches ?? false;
 
+/** On screen. Safari before 17.4 has no checkVisibility, and gives a box to what a shut <details> holds. */
+function isShown(element: HTMLElement) {
+  if (element.checkVisibility) return element.checkVisibility();
+  const shutAway = element.tagName !== 'SUMMARY' && element.closest('details:not([open])');
+  return !shutAway && element.getClientRects().length > 0;
+}
+
 const isRail = () => document.documentElement.getAttribute('data-menu') === 'rail';
 function setRail(rail: boolean) {
   if (rail) document.documentElement.setAttribute('data-menu', 'rail');
@@ -99,6 +106,7 @@ export function PortalShell({ area, groups, bar, title, person, plainLinks = fal
   };
   const choose = () => {
     setOpen(false);
+    setQuery('');
     closeProfile();
   };
   const openDrawer = (from: HTMLElement) => {
@@ -176,7 +184,7 @@ export function PortalShell({ area, groups, bar, title, person, plainLinks = fal
       }
       if (e.key !== 'Tab' || !drawer || !side.current) return;
       // Inside the open drawer, Tab goes round.
-      const items = [...side.current.querySelectorAll<HTMLElement>('a[href], button, input, summary')].filter((n) => n.checkVisibility?.() ?? true);
+      const items = [...side.current.querySelectorAll<HTMLElement>('a[href], button, input, summary')].filter(isShown);
       const first = items[0];
       const last = items[items.length - 1];
       const at = document.activeElement;

@@ -787,6 +787,14 @@
       font-weight: 600;
       pointer-events: none;
     }
+    :root[data-menu="rail"] .portal .p-side .p-item:hover > .p-lb small,
+    :root[data-menu="rail"] .portal .p-side .p-item:focus-visible > .p-lb small {
+      color: inherit;
+    }
+    /* The floating name would lie over the open profile menu. (Unseen, not removed: it still names the button.) */
+    :root[data-menu="rail"] .portal .p-side .p-who[open] summary.p-item > .p-lb {
+      opacity: 0;
+    }
     :root[data-menu="rail"] .portal .p-pop {
       right: auto;
       bottom: 4px;
@@ -1020,12 +1028,32 @@
     inset: 0;
     background: linear-gradient(transparent 55%, color-mix(in srgb, var(--page) 50%, transparent));
   }
-  .portal[data-photo] .p-card,
-  .portal[data-photo] .p-menu {
-    background: color-mix(in srgb, var(--card-solid) 90%, transparent);
+  /*
+   * These are stronger than the shared fills, so they are held to the screens they are for: on phones the drawer and
+   * bottom bar keep --menu-solid, and paper keeps its white cards. The less-transparency rules must stay after them.
+   */
+  @media screen and (min-width: 761px) {
+    .portal[data-photo] .p-card,
+    .portal[data-photo] .p-menu {
+      background: color-mix(in srgb, var(--card-solid) 90%, transparent);
+    }
+    :root[data-palette="navy"] .portal[data-photo] .p-menu {
+      background: var(--menu-solid);
+    }
   }
-  :root[data-palette="navy"] .portal[data-photo] .p-menu {
-    background: var(--menu-solid);
+  @media screen and (max-width: 760px) {
+    .portal[data-photo] .p-card {
+      background: color-mix(in srgb, var(--card-solid) 90%, transparent);
+    }
+  }
+  @media screen and (prefers-reduced-transparency: reduce) {
+    .portal[data-photo] .p-card,
+    .portal[data-photo] .p-menu {
+      background: var(--card-solid);
+    }
+    :root[data-palette="navy"] .portal[data-photo] .p-menu {
+      background: #161c52;
+    }
   }
   .portal[data-photo] .p-top-title {
     padding: 4px 12px;

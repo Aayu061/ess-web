@@ -231,14 +231,18 @@ export function SideMenu(props: SideMenuProps) {
                       );
                     }
                     const Icon = ICONS[i.icon];
-                    const open = wanted !== '' || !shut.includes(i.label);
+                    // Held open while searching, and while the page shown is one of these: a click then changes nothing.
+                    const held = wanted !== '' || i.children.some((child) => child.href === current);
+                    const open = held || !shut.includes(i.label);
                     return (
                       <li key={i.label}>
                         <button
                           type="button"
                           className="p-item p-fold"
                           aria-expanded={open}
-                          onClick={() => setShut((s) => (s.includes(i.label) ? s.filter((l) => l !== i.label) : [...s, i.label]))}
+                          onClick={() => {
+                            if (!held) setShut((s) => (s.includes(i.label) ? s.filter((l) => l !== i.label) : [...s, i.label]));
+                          }}
                         >
                           <Icon aria-hidden="true" size={20} />
                           <span className="p-lb">{i.label}</span>
