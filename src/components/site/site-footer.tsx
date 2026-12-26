@@ -10,8 +10,7 @@ export function SiteFooter({ identity }: { identity: BusinessIdentity }) {
   const grievance = identity.grievanceOfficer;
   return (
     <footer className="mt-10 border-t border-line bg-surface">
-      {/* Extra bottom space on phones so the floating Book / WhatsApp / Call buttons never cover the links. */}
-      <Container className="grid gap-4 pt-10 pb-32 text-sm text-muted sm:grid-cols-2 md:pb-10 lg:grid-cols-4">
+      <Container className="grid gap-4 py-10 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
         <div className="glass rounded-[20px] p-5">
           <p className={heading}>{identity.legalName}</p>
           {identity.tradeName !== identity.legalName && <p>Trading as {identity.tradeName}</p>}

@@ -180,9 +180,6 @@ export function ShopBrowser({ products }: { products: Product[] }) {
       <aside className="max-lg:hidden lg:sticky lg:top-28">{panel}</aside>
 
       <div>
-        {/* data-float-aside: on phones the floating Book / WhatsApp / Call buttons step aside while the toolbar and the
-            filter chips are on screen, so they never sit on the Seller or Sort select or a chip's remove button. */}
-        <div data-float-aside>
         <div className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-ink">
           <p className="tabular font-semibold" aria-live="polite">
             {shown.length} {shown.length === 1 ? 'AC' : 'ACs'}
@@ -243,7 +240,6 @@ export function ShopBrowser({ products }: { products: Product[] }) {
             ))}
           </ul>
         )}
-        </div>
 
         {sheet && (
           <div role="dialog" aria-modal="true" aria-label="Filters" className="fixed inset-0 z-[60] flex items-end bg-black/40 lg:hidden" onClick={() => setSheet(false)}>
