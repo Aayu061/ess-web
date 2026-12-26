@@ -149,7 +149,7 @@ describe('ContactForm opened for one AC model', () => {
     open(`?topic=new-ac&model=${first.id}`);
     render(<ContactForm />);
     await waitFor(() => expect(box().value).toBe(messageFor(first)));
-    expect(box().value).toBe('New AC Enquiry\n\nPlease send me a price for: Mitsubishi Heavy Duty SRK / DXK 18CAPDA - W (1.5 ton, 2 star, Split, Non-inverter)\n');
+    expect(box().value).toBe('New AC Enquiry\n\nPlease send me a price for: Mitsubishi Heavy Duty SRK / DXK 5CAPDA - W (1.2 ton, 2 star, Split, Non-inverter)\n');
     type(/^Your name/, 'Asha Rao');
     type(/^Mobile number/, '9876543210');
     agree();

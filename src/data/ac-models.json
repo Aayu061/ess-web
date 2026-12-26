@@ -1,4 +1,5 @@
 [
+  {"id": "mitsubishi-heavy-duty-srk-dxk-5capda-w", "brand": "Mitsubishi Heavy Duty", "model": "SRK / DXK 5CAPDA - W", "ton": 1.2, "stars": 2, "type": "split", "inverter": false},
   {"id": "mitsubishi-heavy-duty-srk-dxk-18capda-w", "brand": "Mitsubishi Heavy Duty", "model": "SRK / DXK 18CAPDA - W", "ton": 1.5, "stars": 2, "type": "split", "inverter": false},
   {"id": "mitsubishi-heavy-duty-srk-dxk-20capda-w", "brand": "Mitsubishi Heavy Duty", "model": "SRK / DXK 20CAPDA - W", "ton": 1.6, "stars": 2, "type": "split", "inverter": false},
   {"id": "mitsubishi-heavy-duty-srk-dxk-25capda-w", "brand": "Mitsubishi Heavy Duty", "model": "SRK / DXK 25CAPDA - W", "ton": 2.15, "stars": 2, "type": "split", "inverter": false},
@@ -44,6 +45,7 @@
   {"id": "mitsubishi-electric-ms-agz18vf-mu-agz18vf", "brand": "Mitsubishi Electric", "model": "MS-AGZ18VF+MU-AGZ18VF", "ton": 1.5, "stars": 2, "type": "split", "inverter": false},
   {"id": "mitsubishi-electric-ms-agz19vf-mu-agz19vf", "brand": "Mitsubishi Electric", "model": "MS-AGZ19VF+MU-AGZ19VF", "ton": 1.6, "stars": 2, "type": "split", "inverter": false},
   {"id": "mitsubishi-electric-ms-agz24vf-mu-agz24vf", "brand": "Mitsubishi Electric", "model": "MS-AGZ24VF+MU-AGZ24VF", "ton": 1.9, "stars": 2, "type": "split", "inverter": false},
+  {"id": "mitsubishi-electric-msy-amz13vf-msy-amz13vf", "brand": "Mitsubishi Electric", "model": "MSY-AMZ13VF+MSY-AMZ13VF", "ton": 1.0, "stars": 3, "type": "split", "inverter": true},
   {"id": "mitsubishi-electric-msy-amz18vf-muy-amz18vf", "brand": "Mitsubishi Electric", "model": "MSY-AMZ18VF+MUY-AMZ18VF", "ton": 1.5, "stars": 3, "type": "split", "inverter": true},
   {"id": "mitsubishi-electric-msy-amz22vf-muy-amz22vf", "brand": "Mitsubishi Electric", "model": "MSY-AMZ22VF+MUY-AMZ22VF", "ton": 1.9, "stars": 3, "type": "split", "inverter": true},
   {"id": "mitsubishi-electric-msy-amz24vf-muy-amz24vf", "brand": "Mitsubishi Electric", "model": "MSY-AMZ24VF+MUY-AMZ24VF", "ton": 2.0, "stars": 3, "type": "split", "inverter": true},

@@ -18,15 +18,15 @@ describe('the AC model list', () => {
     box.innerHTML = renderToString(<AcModelList />);
     const links = [...box.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(AC_MODELS.map((m) => acModelPriceHref(m).replace('&', '&')));
-    expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(78);
-    expect(box.querySelectorAll('[aria-label="AC models"] > li[hidden]')).toHaveLength(66);
+    expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(80);
+    expect(box.querySelectorAll('[aria-label="AC models"] > li[hidden]')).toHaveLength(68);
   });
 
   it('shows the facts of a model on its card, with a button named after the model, and no price or photo', () => {
     const { container } = render(<AcModelList />);
     const first = AC_MODELS[0];
     const card = cards()[0];
-    for (const text of [first.brand, first.model, '1.5 ton', '2 star', 'Split', 'Non-inverter']) expect(within(card).getByText(text)).toBeTruthy();
+    for (const text of [first.brand, first.model, '1.2 ton', '2 star', 'Split', 'Non-inverter']) expect(within(card).getByText(text)).toBeTruthy();
     const link = within(card).getByRole('link', { name: `Ask for a price: ${first.brand} ${first.model}` });
     expect(link.textContent).toBe('Ask for a price');
     expect(link.getAttribute('href')).toBe(`/contact?topic=new-ac&model=${first.id}`);
@@ -43,13 +43,13 @@ describe('the AC model list', () => {
 
   it('adds 12 more with "Show more", moves to the first new one, and drops the button at the end', () => {
     render(<AcModelList />);
-    expect(count()).toBe('78 ACs');
+    expect(count()).toBe('80 ACs');
     expect(cards()).toHaveLength(12);
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(cards()).toHaveLength(24);
     expect(document.activeElement).toBe(within(cards()[12]).getByRole('link'));
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(cards()).toHaveLength(78);
+    expect(cards()).toHaveLength(80);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
@@ -66,7 +66,7 @@ describe('the AC model list', () => {
     choose('Size', 'upto1');
     expect(count()).toBe('1 AC');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(count()).toBe('78 ACs');
+    expect(count()).toBe('80 ACs');
     expect((screen.getByLabelText('Brand') as HTMLSelectElement).value).toBe('');
     choose('Star rating', '5');
     expect(count()).toBe(`${AC_MODELS.filter((m) => m.stars === 5).length} ACs`);
@@ -83,7 +83,7 @@ describe('the AC model list', () => {
     expect(screen.queryByRole('link', { name: /Ask for a price/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'Ask us about another AC' }).getAttribute('href')).toBe('/contact?topic=new-ac');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(count()).toBe('78 ACs');
+    expect(count()).toBe('80 ACs');
     expect(screen.queryByRole('link', { name: 'Ask us about another AC' })).toBeNull();
   });
 

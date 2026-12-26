@@ -19,11 +19,11 @@ const find = (models: AcModel[], over: Partial<AcFilters>) => filterAcModels(mod
 describe('the data file', () => {
   const raw = readFileSync(new URL('../src/data/ac-models.json', import.meta.url), 'utf8');
 
-  it('has the 78 checked models with unique ids and unique names', () => {
-    expect(AC_MODELS).toHaveLength(78);
-    expect(new Set(AC_MODELS.map((x) => x.id)).size).toBe(78);
+  it('has the 80 checked models with unique ids and unique names', () => {
+    expect(AC_MODELS).toHaveLength(80);
+    expect(new Set(AC_MODELS.map((x) => x.id)).size).toBe(80);
     // The card's button is named after brand and model, so that pair must be unique too.
-    expect(new Set(AC_MODELS.map((x) => `${x.brand} ${x.model}`)).size).toBe(78);
+    expect(new Set(AC_MODELS.map((x) => `${x.brand} ${x.model}`)).size).toBe(80);
     for (const x of AC_MODELS) expect(x.id).toMatch(/^[a-z0-9-]+$/);
   });
 

@@ -19,7 +19,7 @@ import {
 import { cn } from '@/lib/cn';
 import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
 
-/** 78 cards at once are very long on a phone; the rest wait behind "Show more". */
+/** 80 cards at once are very long on a phone; the rest wait behind "Show more". */
 const PAGE_SIZE = 12;
 const { brands: BRANDS } = acModelFacets(AC_MODELS);
 

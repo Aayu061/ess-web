@@ -86,7 +86,7 @@ describe('/shop', () => {
     expect(box.querySelector('h1')!.textContent).toBe('New ACs');
     expect(box.textContent).toContain('Choose a model and ask us for a price. We sell it, deliver it and install it.');
     expect(box.textContent).toContain('We confirm the price and whether the AC is available when we reply. Star rating as given by the brand; please check the label.');
-    expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(78);
+    expect(box.querySelectorAll('[aria-label="AC models"] > li')).toHaveLength(80);
     expect(html).not.toContain('Dummy');
     expect(getProducts).not.toHaveBeenCalled();
   });
