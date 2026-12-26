@@ -121,13 +121,12 @@ describe('legalBody', () => {
     expect(body.sections[0].paragraphs[0]).toBe('Contact extremess0121@gmail.com.');
   });
 
-  it('is the client-approved v3 (28 Nov 2026): accounts, choices and rights, and no backup section while backups are off', () => {
+  it('states only checked facts: accounts, choices and rights, where the data is, and the backups', () => {
     const privacy = legalBody('privacy', null, FALLBACK_IDENTITY);
     const headings = privacy.sections.map((x) => x.heading);
     expect(headings).toContain('Your website account');
     expect(headings).toContain('Your choices and rights');
-    expect(headings.some((h) => /backup/i.test(h))).toBe(false); // S04 is not running for live records
-    expect(privacy.updatedOn).toBe('2026-12-14'); // v4: S14 R1 seller sharing added (v3 was 28 Nov 2026)
+    expect(privacy.updatedOn).toBe('2026-12-26'); // v5: where the data is, and the backups (v4 was 14 Dec 2026)
     const all = JSON.stringify(privacy);
     for (const fact of [
       '6-digit code', '10 minutes', 'stops working after 5 wrong tries', 'keyed one-way fingerprint', 'locked for 24 hours',
@@ -135,11 +134,13 @@ describe('legalBody', () => {
       'visits used and left', 'first name of the technician', 'switch off your website account',
       // v3 additions checked against the code (S12-PRIVACY-NOTICE-v3-DRAFT.md, section C)
       'UPI QR code', 'last 4 characters', 'deleted within about 2 days', 'deleted after 30 days', 'Mumbai, India',
-      'United States', 'currently 6 years', 'within 30 days', 'withdraw your consent', 'parent or guardian',
+      'Render runs our business system in Singapore', 'Vercel runs this website, mainly in the United States',
+      'encrypted backup copies', 'normally deleted after 30 days', 'currently 6 years', 'within 30 days', 'withdraw your consent', 'parent or guardian',
     ]) {
       expect(all).toContain(fact);
     }
     expect(all).not.toMatch(/\[\[|kept only briefly/); // no open blanks, no old inaccurate claim
+    expect(all).not.toMatch(/both in the United States/); // PYS moved to Singapore on 29 Nov 2026
     const terms = legalBody('terms', null, FALLBACK_IDENTITY);
     expect(terms.sections.map((x) => x.heading)).toContain('Your account');
     expect(JSON.stringify(terms)).toMatch(/Keep your sign-in codes private/);
