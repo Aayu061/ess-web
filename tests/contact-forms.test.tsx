@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ContactForm } from '@/components/forms/contact-form';
 import { SellerForm } from '@/components/forms/seller-form';
+import { AC_MODELS, acModelPriceMessage } from '@/lib/ac-models';
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -125,5 +126,99 @@ describe.each([
     enter();
     await leaveAndReturn(view);
     expect(nameBox().value).toBe('Asha Rao');
+  });
+});
+
+// "Ask for a price" on an AC in the list opens /contact?topic=new-ac&model=<id>.
+describe('ContactForm opened for one AC model', () => {
+  const [first, second] = AC_MODELS;
+  const PLAIN = 'New AC Enquiry\n\n';
+  const messageFor = (m: (typeof AC_MODELS)[number]) => PLAIN + acModelPriceMessage(m);
+  const open = (query: string) => window.history.replaceState(null, '', `/contact${query}`);
+  const box = () => screen.getByLabelText(/^Message/) as HTMLTextAreaElement;
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <ContactForm />
+    </Activity>
+  );
+  afterEach(() => open(''));
+
+  it('writes the model into the message and sends it', async () => {
+    fetchMock.mockResolvedValue(okWith('ESS-CNTC-0009'));
+    open(`?topic=new-ac&model=${first.id}`);
+    render(<ContactForm />);
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    expect(box().value).toBe('New AC Enquiry\n\nPlease send me a price for: Mitsubishi Heavy Duty SRK / DXK 18CAPDA - W (1.5 ton, 2 star, Split, Non-inverter)\n');
+    type(/^Your name/, 'Asha Rao');
+    type(/^Mobile number/, '9876543210');
+    agree();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send message' })));
+    expect(sent().message).toBe(messageFor(first));
+  });
+
+  it.each([
+    ['an unknown id', '?topic=new-ac&model=nope'],
+    ['free text', '?topic=new-ac&model=%3Cb%3EPay%20to%209999999999%3C%2Fb%3E'],
+    ['an empty id', '?topic=new-ac&model='],
+  ])('%s gives the plain new AC message and nothing from the address', async (_name, query) => {
+    open(query);
+    const { container } = render(<ContactForm />);
+    await settle();
+    expect(box().value).toBe(PLAIN);
+    expect(container.textContent).not.toMatch(/nope|9999999999/);
+  });
+
+  it('a model without the new AC topic changes nothing', async () => {
+    open(`?model=${first.id}`);
+    render(<ContactForm />);
+    await settle();
+    expect(box().value).toBe('');
+  });
+
+  it('typing wins over the model text', async () => {
+    open(`?topic=new-ac&model=${first.id}`);
+    render(<ContactForm />);
+    fireEvent.change(box(), { target: { value: 'My own words' } });
+    await settle();
+    expect(box().value).toBe('My own words');
+  });
+
+  it('a kept page opened again for another model shows that model', async () => {
+    open(`?topic=new-ac&model=${first.id}`);
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    await act(async () => view.rerender(page('hidden')));
+    open(`?topic=new-ac&model=${second.id}`);
+    await act(async () => view.rerender(page('visible')));
+    await waitFor(() => expect(box().value).toBe(messageFor(second)));
+  });
+
+  it('a kept page opened again for another model keeps what the customer typed', async () => {
+    open(`?topic=new-ac&model=${first.id}`);
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    fireEvent.change(box(), { target: { value: `${messageFor(first)}For my bedroom` } });
+    await act(async () => view.rerender(page('hidden')));
+    open(`?topic=new-ac&model=${second.id}`);
+    await act(async () => view.rerender(page('visible')));
+    await settle();
+    expect(box().value).toBe(`${messageFor(first)}For my bedroom`);
+  });
+
+  it('starts over after a send with the model of the address', async () => {
+    fetchMock.mockResolvedValue(okWith('ESS-CNTC-0010'));
+    open(`?topic=new-ac&model=${first.id}`);
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    type(/^Your name/, 'Asha Rao');
+    type(/^Mobile number/, '9876543210');
+    fireEvent.change(box(), { target: { value: 'Changed words' } });
+    agree();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send message' })));
+    await act(async () => view.rerender(page('hidden')));
+    open(`?topic=new-ac&model=${second.id}`);
+    await act(async () => view.rerender(page('visible')));
+    await waitFor(() => expect(box().value).toBe(messageFor(second)));
   });
 });
