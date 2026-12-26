@@ -26,6 +26,20 @@ export function amcCard(plan: CatalogAmcPlan): AmcCard {
   };
 }
 
+/**
+ * The parts of a plan's summary that its visit count and ticks do not already say. A part is left out only when it
+ * repeats them word for word ("4 Services", "Unlimited Complaints", "Gas Charging Included"); anything with more in
+ * it ("Unlimited Normal Complaints (…)", "Capacitor") stays as written.
+ */
+export function amcExtraCover(plan: CatalogAmcPlan): string {
+  const said = new Set(amcCard(plan).covers.map((c) => c.toLowerCase()));
+  const visits = new RegExp(`^${plan.visitsPerYear}( scheduled)? (services|visits)( / visits)?( per year| a year)?$`, 'i');
+  return (plan.coverageSummary ?? '')
+    .split(/\s*(?:,|&)\s*/)
+    .filter((part) => part && !visits.test(part) && !said.has(part.toLowerCase().replace(/ included$/, '')))
+    .join(', ');
+}
+
 /** Lowest yearly AMC price across all plans (for "from ₹… a year"), or null if none is published. */
 export function lowestAmc(cards: AmcCard[]): number | null {
   const prices = cards.map((c) => c.fromTotal).filter((n): n is number => n !== null);
