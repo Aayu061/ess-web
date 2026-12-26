@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./portal.css";
 
 /* Tailwind's dark: follows the day/night switch (data-theme on <html>), not the device setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

@@ -1,0 +1,392 @@
+/*
+ * The new look for the signed-in pages (admin, seller, customer account). Everything here is inside `.portal`, so the
+ * public pages cannot change. Five colour sets: Sky is the standard; the others are chosen with data-palette on <html>.
+ * Day and night follow data-theme. Glass = panels you look through; soft = things you press or read a level from.
+ *
+ * Order matters below: day palettes first, then night, then night with a palette (each beats the one before).
+ * tests/palette-contrast.test.ts reads these values and checks every text colour.
+ */
+
+/* Sky, day. The first block renames nothing: present components already use --ink, --cool, --surface and the rest. */
+.portal {
+  --base: #e6edf9;
+  --page: var(--base);
+  --shadow: #b4c2de;
+  --ink: #12163a;
+  --muted: #434a75;
+  --cool: #1f5fd6;
+  --link: #1f5fd6;
+  --heat-text: #983104;
+  --ok: #17653f;
+  --surface: #ffffff;
+  --line: #b9c6e380;
+
+  --card-a: #ffffffb8;
+  --card-b: #ffffff7a;
+  --card-line: #ffffffd9;
+  --card-hi: #ffffff;
+  --card-drop: #3554941f;
+  --card-solid: #f6f9ff;
+  --menu-a: var(--card-a);
+  --menu-b: var(--card-b);
+  --menu-solid: #f6f9fff7;
+
+  --btn-a: #ffd64a;
+  --btn-b: #fbc000;
+  --btn-ink: #141414;
+  --btn-line: #e5ae00;
+  --quiet-a: #f7faff;
+  --quiet-b: #dfe8f7;
+  --quiet-ink: #12163a;
+  --quiet-line: #aebbd8;
+  --icon-a: #f4f8ff;
+  --icon-b: #dbe5f6;
+
+  /* Chart colours follow day and night only, so a line means the same in every palette. */
+  --s1: #1f5fd6;
+  --s2: #e08a00;
+  --s3: #16896a;
+  --s4: #8a5bd6;
+
+  --up: 5px 5px 12px color-mix(in srgb, var(--shadow) 72%, transparent), -5px -5px 12px #ffffffe6;
+  --up2: 3px 3px 7px color-mix(in srgb, var(--shadow) 76%, transparent), -3px -3px 7px #ffffffe6;
+  --in: inset 3px 3px 7px color-mix(in srgb, var(--shadow) 78%, transparent), inset -3px -3px 7px #fffffff2;
+
+  /* The present soft controls (day/night switch and others) take the portal's colours too. */
+  --neu-bg: var(--base);
+  --neu-dark: color-mix(in srgb, var(--shadow) 78%, transparent);
+  --neu-light: #fffffff2;
+
+  /* Soft coloured light behind the glass. Where the sample's colour would take text on a card below 4.5:1 it is
+     softened (the last two digits). */
+  --glow-1: #8db6ff95;
+  --glow-2: #8fe0f2;
+  --glow-3: #b9d3ff;
+  --glow-4: #a5b6ffa3;
+  --glow-1-size: 38vw 34vw;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--page);
+}
+
+/* A fixed layer of its own: cheaper than background-attachment: fixed, which stutters on phones. */
+.portal::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(var(--glow-1-size) at 4% 22%, var(--glow-1) 0, transparent 70%),
+    radial-gradient(34vw 30vw at 96% 6%, var(--glow-2) 0, transparent 70%),
+    radial-gradient(30vw 28vw at 62% 58%, var(--glow-3) 0, transparent 70%),
+    radial-gradient(40vw 34vw at 100% 100%, var(--glow-4) 0, transparent 70%),
+    var(--page);
+}
+
+/* Aqua and orange */
+:root[data-palette="aqua"] .portal {
+  --base: #e2f1f3;
+  --shadow: #a9cbd1;
+  --cool: #0a6c7a;
+  --link: #075a66;
+  --heat-text: #a3123a;
+  --btn-a: #ffa766;
+  --btn-b: #ff8534;
+  --btn-line: #d9691b;
+  /* Present taxi-yellow buttons turn orange with the rest. */
+  --taxi: #ff8534;
+  --taxi-hover: #ffa766;
+  --glow-1: #74dbe0;
+  --glow-2: #ffd0ad;
+  --glow-3: transparent;
+  --glow-4: #8ccdf5;
+}
+
+/* Leaf green */
+:root[data-palette="leaf"] .portal {
+  --base: #e6f3ea;
+  --shadow: #b0cdb9;
+  --cool: #17693f;
+  --link: #17693f;
+  --glow-1: #9be0b4;
+  --glow-2: #d8eea0;
+  --glow-3: transparent;
+  --glow-4: #9adbd2;
+}
+
+/* Lilac */
+:root[data-palette="lilac"] .portal {
+  --base: #ece8f8;
+  --shadow: #c3b9df;
+  --cool: #5f3dc4;
+  --link: #5f3dc4;
+  --glow-1: #c5b0ff;
+  --glow-2: #ffc3e0;
+  --glow-3: transparent;
+  --glow-4: #a9c2ff;
+}
+
+/* Night, all palettes (Navy menu is Sky apart from its menu). */
+:root[data-theme="dark"] .portal {
+  --base: #1a2148;
+  --page: #0e1231;
+  --shadow: #080b22;
+  --ink: #eef2ff;
+  --muted: #b6c0e6;
+  --cool: #9dc1ff;
+  --link: #9dc1ff;
+  --heat-text: #ffb38a;
+  --ok: #7fe0b4;
+  --surface: #1d2553;
+  --line: #ffffff26;
+
+  --card-a: #ffffff1f;
+  --card-b: #ffffff0d;
+  --card-line: #ffffff33;
+  --card-hi: #ffffff33;
+  --card-drop: #00000066;
+  --card-solid: #1c2350;
+  --menu-solid: #1a2148f7;
+
+  --quiet-a: #2c3670;
+  --quiet-b: #1d2553;
+  --quiet-ink: #ffffff;
+  --quiet-line: #7f8cc9;
+  --icon-a: #2c3670;
+  --icon-b: #1d2553;
+
+  --s1: #4f8cf0;
+  --s2: #cf8410;
+  --s3: #1c9a75;
+  --s4: #9a72e0;
+
+  --up: 5px 5px 13px #080b22b3, -4px -4px 11px #35407a80;
+  --up2: 3px 3px 8px #080b22b3, -2px -2px 6px #35407a99;
+  --in: inset 3px 3px 7px #080b22bf, inset -2px -2px 6px #35407a80;
+  --neu-dark: #080b22bf;
+  --neu-light: #35407a80;
+
+  --glow-1: #2450c086;
+  --glow-2: #0f7f9c5f;
+  --glow-3: transparent;
+  --glow-4: #4a3aa8a2;
+  --glow-1-size: 40vw 36vw;
+}
+
+:root[data-palette="aqua"][data-theme="dark"] .portal {
+  --page: #0a1a2c;
+  --cool: #7fe3ea;
+  --link: #7fe3ea;
+  --glow-1: #0c748066;
+  --glow-2: #8a4a2081;
+  --glow-4: transparent;
+}
+
+:root[data-palette="leaf"][data-theme="dark"] .portal {
+  --page: #0b1a20;
+  --cool: #8fe3b0;
+  --link: #8fe3b0;
+  --glow-1: #17693f7c;
+  --glow-2: #4d6b1a70;
+  --glow-4: transparent;
+}
+
+:root[data-palette="lilac"][data-theme="dark"] .portal {
+  --page: #150f30;
+  --cool: #cdbcff;
+  --link: #cdbcff;
+  --glow-1: #5a37b89c;
+  --glow-2: #8a2f63a0;
+  --glow-4: transparent;
+}
+
+/* In the components layer, so a utility class on the same element always wins (as with .glass). */
+@layer components {
+  .portal .p-card {
+    background: linear-gradient(145deg, var(--card-a), var(--card-b));
+    border: 1px solid var(--card-line);
+    border-radius: 22px;
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+    box-shadow:
+      0 10px 30px var(--card-drop),
+      inset 0 1px 0 var(--card-hi);
+  }
+
+  .portal .p-menu {
+    color: var(--ink);
+    background: linear-gradient(160deg, var(--menu-a), var(--menu-b));
+    border: 1px solid var(--card-line);
+    border-radius: 24px;
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+    box-shadow:
+      0 10px 30px var(--card-drop),
+      inset 0 1px 0 var(--card-hi);
+  }
+
+  /* Navy menu: a dark panel by day and by night, so its own text and control colours are the night ones. */
+  :root[data-palette="navy"] .portal .p-menu {
+    --menu-a: #1a2360f2;
+    --menu-b: #101543f2;
+    --menu-solid: #161c52fc;
+    --base: #1a2360;
+    --ink: #ffffff;
+    --muted: #c3cdf2;
+    --cool: #9dc1ff;
+    --link: #9dc1ff;
+    --heat-text: #ffb38a;
+    --ok: #7fe0b4;
+    --surface: #1d2553;
+    --line: #ffffff2e;
+    --card-line: #ffffff2e;
+    --card-hi: #ffffff40;
+    --card-drop: #12163a59;
+    --in: inset 2px 2px 6px #00000066, inset -2px -2px 6px #ffffff14;
+    --up2: 3px 3px 8px #080b22b3, -2px -2px 6px #35407a99;
+    --neu-bg: #1a2360;
+    --neu-dark: #00000073;
+    --neu-light: #ffffff1a;
+    color-scheme: dark;
+  }
+
+  .portal .p-btn,
+  .portal .p-btn-quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 17px;
+    border-radius: var(--radius-control);
+    font-weight: 700;
+    cursor: pointer;
+    transition: box-shadow 0.12s;
+  }
+  .portal .p-btn {
+    color: var(--btn-ink);
+    background: linear-gradient(145deg, var(--btn-a), var(--btn-b));
+    border: 1px solid var(--btn-line);
+    box-shadow:
+      var(--up2),
+      inset 0 1px 0 #ffffffa6;
+  }
+  .portal .p-btn-quiet {
+    color: var(--quiet-ink);
+    background: linear-gradient(145deg, var(--quiet-a), var(--quiet-b));
+    border: 1px solid var(--quiet-line);
+    box-shadow: var(--up2);
+  }
+  :root[data-theme="dark"] .portal .p-btn {
+    box-shadow: 0 4px 12px #00000066;
+  }
+  .portal .p-btn:active,
+  .portal .p-btn-quiet:active {
+    box-shadow: var(--in);
+  }
+  .portal .p-btn:disabled,
+  .portal .p-btn-quiet:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .portal .p-inset {
+    background: var(--base);
+    border-radius: 16px;
+    box-shadow: var(--in);
+  }
+
+  .portal .p-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    color: var(--cool);
+    background: linear-gradient(145deg, var(--icon-a), var(--icon-b));
+    box-shadow: var(--up2);
+  }
+
+  .portal .p-link {
+    color: var(--link);
+    font-weight: 600;
+  }
+  .portal .p-link:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Cheap phones: no live blur on panels; a fuller fill keeps them readable without it. */
+@media (max-width: 760px) {
+  .portal .p-card {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--card-solid) 80%, transparent), color-mix(in srgb, var(--card-solid) 60%, transparent));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .portal .p-menu {
+    background: var(--menu-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .portal .p-card,
+  .portal .p-menu {
+    background: var(--card-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root[data-palette="navy"] .portal .p-menu {
+    background: #161c52;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal .p-btn,
+  .portal .p-btn-quiet {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .portal .p-card,
+  .portal .p-menu,
+  .portal .p-btn,
+  .portal .p-btn-quiet {
+    border: 1px solid;
+  }
+}
+
+/* Printing stays black on white whatever was chosen. !important because the palette rules above are more specific. */
+@media print {
+  .portal {
+    --base: #ffffff !important;
+    --page: #ffffff !important;
+    --surface: #ffffff !important;
+    --ink: #111111 !important;
+    --muted: #444444 !important;
+    --line: #cccccc !important;
+    --cool: #1f4fa8 !important;
+    --link: #1f4fa8 !important;
+    --heat-text: #8a2f06 !important;
+    --ok: #17653f !important;
+    min-height: 0;
+  }
+  .portal::before {
+    display: none;
+  }
+  .portal .p-card {
+    background: #ffffff;
+    border-color: #cccccc;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    break-inside: avoid;
+  }
+}
