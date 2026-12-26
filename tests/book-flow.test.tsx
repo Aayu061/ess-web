@@ -39,6 +39,7 @@ async function fillAndSend() {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   search = '';
   replace.mockReset();
   fetchMock.mockReset();
@@ -172,6 +173,86 @@ describe('BookFlow step names on phones (B2)', () => {
     type(/^Flat, building and street/, '12 Sea View, Chembur');
     click('Continue');
     expect(line().textContent).toBe('Step 3 of 3: Your details');
+  });
+});
+
+describe('BookFlow on weak internet (B7)', () => {
+  const ok = () => new Response(JSON.stringify({ trackingCode: 'ESS-LOCL-DEV7', intakeNumber: 'WEB-7' }), { status: 200 });
+  const sent = (call: number) => {
+    const body = JSON.parse(fetchMock.mock.calls[call][1].body);
+    delete body.elapsedMs; // the only part that differs between two taps
+    return body;
+  };
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  beforeEach(() => saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]));
+
+  it('a lost answer keeps everything typed and offers "Try again", which sends the very same request', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok());
+    flow();
+    await fillAndSend();
+    expect(screen.getByRole('alert').textContent).toMatch(/could not reach our server/);
+    expect((screen.getByLabelText(/^Your name/) as HTMLInputElement).value).toBe('Asha Rao');
+    expect((screen.getByLabelText(/^Mobile number/) as HTMLInputElement).value).toBe('+91 98765 43210');
+    expect((screen.getByRole('checkbox', { name: /I agree that/ }) as HTMLInputElement).checked).toBe(true);
+    click('Back');
+    expect((screen.getByLabelText(/^Flat, building and street/) as HTMLInputElement).value).toBe('12 Sea View, Chembur');
+    click('Continue');
+    await act(async () => fireEvent.click(button('Try again')));
+    expect(sent(1)).toEqual(sent(0));
+    expect(sent(0).clientRequestId).toBeTruthy();
+    expect(await screen.findByText('ESS-LOCL-DEV7')).toBeTruthy();
+  });
+
+  it('a double tap sends once', async () => {
+    let release: (r: Response) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise<Response>((r) => (release = r)));
+    flow();
+    await fillAndSend();
+    const sending = screen.getByRole('button', { name: /Sending/ }) as HTMLButtonElement;
+    expect(sending.disabled).toBe(true);
+    act(() => fireEvent.click(sending));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => release(ok()));
+  });
+
+  it('a field problem is not a failed send: the button stays "Send request"', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'Please check the highlighted details.', fields: { 'contact.name': 'Enter your name.' } }), { status: 422 }));
+    flow();
+    await fillAndSend();
+    expect(button('Send request')).toBeTruthy();
+  });
+
+  it('changed after a lost answer: says we already have it, and a second booking only on purpose', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'This form was already sent. Please reload the page and try again.' }), { status: 409 }));
+    flow();
+    await fillAndSend();
+    type(/^Anything we should know/, 'Also the second AC');
+    await act(async () => fireEvent.click(button('Try again')));
+    const alert = screen.getByRole('alert').textContent!;
+    expect(alert).toMatch(/already got your earlier request/);
+    expect(alert).toContain('+91 7977805245');
+    expect(alert).not.toMatch(/reload/i);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(button('Send a new request')).toBeTruthy();
+  });
+
+  it('after a lost answer, leaving the page and sending again still cannot make a second booking', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
+    flow();
+    await fillAndSend();
+    cleanup();
+    flow();
+    await fillAndSend();
+    expect(sent(1).clientRequestId).toBe(sent(0).clientRequestId);
+    expect(sent(1).ref).toBe(sent(0).ref);
+    // Once an answer arrives the ids are forgotten: the next booking is a new one.
+    cleanup();
+    saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]);
+    flow();
+    await fillAndSend();
+    expect(sent(2).clientRequestId).not.toBe(sent(0).clientRequestId);
   });
 });
 

@@ -17,17 +17,45 @@ const newClientId = () =>
     ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 
+/** Longer than PYS needs to wake up; after this the form stops waiting and offers to try again. */
+const SEND_TIMEOUT_MS = 100_000;
+
+/**
+ * The ids of a send that got no answer, kept for this tab (no personal details in them), so that leaving the page or
+ * reloading it and sending again cannot store a second request.
+ */
+function keptIds(key: string | undefined): { ref?: string; id?: string } {
+  if (!key) return {};
+  try {
+    return JSON.parse(sessionStorage.getItem(`ess-send-${key}`) ?? '{}') as { ref?: string; id?: string };
+  } catch {
+    return {};
+  }
+}
+function keepIds(key: string | undefined, ids: { ref: string; id: string } | null) {
+  if (!key) return;
+  try {
+    if (ids) sessionStorage.setItem(`ess-send-${key}`, JSON.stringify(ids));
+    else sessionStorage.removeItem(`ess-send-${key}`);
+  } catch {
+    // Storage blocked (private mode): the ids still last as long as the form is on screen.
+  }
+}
+
 /**
  * Sends a form to /api/request. The details are checked here first (friendly messages, no
  * network call), a tap while sending is ignored, and a retry after an error reuses the same
  * reference and request id so PYS never stores the request twice. Both start over after a send and after a
- * "this form was already sent" answer (S14 R1).
+ * "this form was already sent" answer (S14 R1). With `keepAs`, the ids of an unanswered send also survive leaving the
+ * page (B7).
  */
-export function useRequestSubmit() {
+export function useRequestSubmit(keepAs?: string) {
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
   const [result, setResult] = useState<SentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
+  // PYS already has this request, with other details than the ones just sent.
+  const [alreadySent, setAlreadySent] = useState(false);
   const ref = useRef<string | null>(null);
   const clientRequestId = useRef<string | null>(null);
   const busy = useRef(false);
@@ -42,8 +70,9 @@ export function useRequestSubmit() {
   /** Resolves with the field errors (empty when sent or ignored) so a form can jump to them. */
   const send = useCallback(async (build: (ref: string) => SiteRequestInput): Promise<Record<string, string>> => {
     if (busy.current) return {};
-    ref.current ??= newRef();
-    clientRequestId.current ??= newClientId();
+    const kept = keptIds(keepAs);
+    ref.current ??= kept.ref ?? newRef();
+    clientRequestId.current ??= kept.id ?? newClientId();
     const body = build(ref.current);
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
@@ -57,19 +86,26 @@ export function useRequestSubmit() {
     setState('sending');
     setError(null);
     setFields({});
+    setAlreadySent(false);
+    keepIds(keepAs, { ref: ref.current, id: clientRequestId.current });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
     try {
-      const res = await fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, clientRequestId: clientRequestId.current }) });
+      const res = await fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, clientRequestId: clientRequestId.current }), signal: controller.signal });
       const json = (await res.json().catch(() => ({}))) as Partial<SentRequest> & { error?: string; fields?: Record<string, string> };
       if (res.ok && json.trackingCode) {
         setResult({ trackingCode: json.trackingCode, intakeNumber: json.intakeNumber ?? '' });
         setState('done');
         ref.current = null;
         clientRequestId.current = null;
+        keepIds(keepAs, null);
         return {};
       }
       if (res.status === 409) {
         ref.current = null;
         clientRequestId.current = null;
+        keepIds(keepAs, null);
+        setAlreadySent(true);
       }
       setError(json.error ?? 'We could not send your request right now. Please try again in a minute, or call us.');
       setFields(json.fields ?? {});
@@ -80,9 +116,10 @@ export function useRequestSubmit() {
       setState('error');
       return {};
     } finally {
+      clearTimeout(timer);
       busy.current = false;
     }
-  }, []);
+  }, [keepAs]);
 
-  return { state, result, error, fields, send, elapsedMs };
+  return { state, result, error, fields, alreadySent, send, elapsedMs };
 }

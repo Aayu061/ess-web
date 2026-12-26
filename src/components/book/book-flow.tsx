@@ -79,7 +79,7 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
   const pathname = usePathname();
   const query = useSearchParams();
   const { basket, add, has, remove, setQuantity, setAc, clear } = useBasket();
-  const submit = useRequestSubmit();
+  const submit = useRequestSubmit('book');
   const [step, setStep] = useState<Step>(1);
   const [where, setWhere] = useState<WhereValue>(EMPTY_WHERE);
   const [details, setDetails] = useState<DetailsValue>(() => ({ ...EMPTY_DETAILS, note: cleanBookNote(query.get('note')) || savedNote() }));
@@ -203,6 +203,8 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
   }
 
   const sending = submit.state === 'sending';
+  // The send itself failed (no field to fix): the same button now says so, and sends the same request again.
+  const failed = submit.state === 'error' && !submit.alreadySent && Object.keys(submit.fields).length === 0;
 
   return (
     <div ref={panel} className="scroll-mt-28">
@@ -252,7 +254,9 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
 
         {submit.error && step === 3 && (
           <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
-            {submit.error}
+            {submit.alreadySent
+              ? `We already got your earlier request, so your latest changes were not added. Call us on ${phone} to change it. Send a new request only if you want a second booking.`
+              : submit.error}
           </p>
         )}
 
@@ -270,8 +274,8 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
                 Continue
               </Button>
             ) : (
-              <Button size="lg" onClick={() => void send()} disabled={sending || unavailable}>
-                {sending ? 'Sending… this can take up to a minute' : 'Send request'}
+              <Button size="lg" variant={submit.alreadySent && !sending ? 'quiet' : undefined} onClick={() => void send()} disabled={sending || unavailable}>
+                {sending ? 'Sending… this can take up to a minute' : submit.alreadySent ? 'Send a new request' : failed ? 'Try again' : 'Send request'}
               </Button>
             )}
           </div>

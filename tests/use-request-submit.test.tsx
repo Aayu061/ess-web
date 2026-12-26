@@ -105,3 +105,28 @@ describe('useRequestSubmit', () => {
     });
   });
 });
+
+describe('useRequestSubmit on a connection that stops answering (B7)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives up after 100 seconds so the form can offer to try again, with the same ids', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(
+      (_url, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+    );
+    const { result } = renderHook(() => useRequestSubmit());
+    await act(async () => {
+      void result.current.send(contactRequest);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(99_000));
+    expect(result.current.state).toBe('sending');
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toMatch(/could not reach our server/);
+    fetchMock.mockReset().mockResolvedValue(ok());
+    await act(() => result.current.send(contactRequest));
+    expect(result.current.state).toBe('done');
+  });
+});
