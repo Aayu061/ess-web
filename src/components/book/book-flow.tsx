@@ -212,6 +212,10 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
           request will be linked to it. Please check them before sending.
         </p>
       )}
+      {/* Phones show only the numbers in the step row, so the step is named here (and read out when it changes). */}
+      <p data-testid="step-line" aria-live="polite" className="mb-2 text-sm font-semibold text-ink sm:hidden">
+        Step {step} of {STEP_NAMES.length}: {STEP_NAMES[step - 1]}
+      </p>
       <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Steps">
         {STEP_NAMES.map((name, i) => {
           const n = (i + 1) as Step;

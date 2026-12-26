@@ -159,6 +159,22 @@ describe('BookFlow', () => {
   });
 });
 
+describe('BookFlow step names on phones (B2)', () => {
+  it('names the current step: "Step 1 of 3: What you need", read out when the step changes', () => {
+    saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]);
+    flow();
+    const line = () => screen.getByTestId('step-line');
+    expect(line().textContent).toBe('Step 1 of 3: What you need');
+    expect(line().getAttribute('aria-live')).toBe('polite');
+    expect(line().className).toContain('sm:hidden');
+    click('Continue');
+    expect(line().textContent).toBe('Step 2 of 3: Where and when');
+    type(/^Flat, building and street/, '12 Sea View, Chembur');
+    click('Continue');
+    expect(line().textContent).toBe('Step 3 of 3: Your details');
+  });
+});
+
 describe('StepWhere', () => {
   it('says whether we cover the pincode once the customer leaves the box', async () => {
     const { StepWhere, EMPTY_WHERE } = await import('@/components/book/step-where');
