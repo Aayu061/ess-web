@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 
@@ -28,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -176,20 +178,76 @@ describe('FloatingContact on phones: one bottom bar', () => {
     expect(bar()).not.toBeNull();
   });
 
-  it('gets out of the way while the keyboard is up, and comes back', async () => {
+  const form = () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<input id="name"><textarea id="msg"></textarea><input type="checkbox" id="ok"><button id="send">Send</button>';
+    document.body.append(el);
+    return (id: string) => document.getElementById(id)!;
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  async function onContact() {
     pathname = '/contact';
     document.body.innerHTML = '';
     await renderContact();
-    const form = document.createElement('div');
-    form.innerHTML = '<input id="name"><textarea id="msg"></textarea><input type="checkbox" id="ok">';
-    document.body.append(form);
+    vi.useFakeTimers();
+    return form();
+  }
+
+  it('gets out of the way while the keyboard is up, and comes back', async () => {
+    const el = await onContact();
     for (const id of ['name', 'msg']) {
-      act(() => document.getElementById(id)!.focus());
+      act(() => el(id).focus());
       expect(bar()).toBeNull();
-      act(() => document.getElementById(id)!.blur());
+      act(() => el(id).blur());
+      wait(400);
       expect(bar()).not.toBeNull();
     }
-    act(() => document.getElementById('ok')!.focus());
+    act(() => el('ok').focus());
     expect(bar()).not.toBeNull();
+  });
+
+  // The finger is still down when the field loses focus: a bar that comes back at once takes the tap meant for a
+  // form button low on the screen.
+  it('does not come back before the tap that closed the keyboard is over', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    act(() => el('msg').blur());
+    expect(bar()).toBeNull();
+    wait(350);
+    expect(bar()).toBeNull();
+    wait(50);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('a button taking the focus does not bring it back early, nor keep it away', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    act(() => el('send').focus());
+    expect(bar()).toBeNull();
+    wait(400);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('stays away when the focus goes on to the next field', async () => {
+    const el = await onContact();
+    act(() => el('name').focus());
+    act(() => el('name').blur());
+    wait(200);
+    act(() => el('msg').focus());
+    wait(1000);
+    expect(bar()).toBeNull();
+  });
+
+  it('leaves no timer behind', async () => {
+    const el = await onContact();
+    act(() => el('msg').focus());
+    act(() => el('msg').blur());
+    cleanup();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a focused button clear of the bar when the page scrolls to it', () => {
+    const css = readFileSync('src/app/globals.css', 'utf8').replace(/\r\n/g, '\n');
+    expect(css).toMatch(/html:has\(\[data-phone-bar-space\]\) \{\n\s+scroll-padding-bottom: 5rem;/);
   });
 });

@@ -25,6 +25,9 @@ function isTextField(el: EventTarget | null): boolean {
   return el instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].includes(el.type);
 }
 
+/** How long after a text field is left the phone bar returns. */
+const BAR_RETURN_MS = 400;
+
 const BAR_ITEM = 'flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-transform duration-150 active:scale-95';
 
 /**
@@ -66,11 +69,22 @@ export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: 
   }, [pathname]);
 
   useEffect(() => {
-    const on = (e: FocusEvent) => setTypingOn(isTextField(e.target) ? pathname : null);
-    const off = () => setTypingOn(null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Not at once: a field loses focus while the finger is still on the button the visitor is tapping.
+    const off = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setTypingOn(null), BAR_RETURN_MS);
+    };
+    const on = (e: FocusEvent) => {
+      if (!isTextField(e.target)) return off();
+      clearTimeout(timer);
+      setTypingOn(pathname);
+    };
     document.addEventListener('focusin', on);
     document.addEventListener('focusout', off);
     return () => {
+      clearTimeout(timer);
+      setTypingOn(null);
       document.removeEventListener('focusin', on);
       document.removeEventListener('focusout', off);
     };

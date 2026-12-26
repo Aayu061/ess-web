@@ -396,6 +396,12 @@ html {
     height: calc(48px + var(--header-h));
   }
 }
+/* Phones: a button reached by keyboard or scrolled to by the browser stops above the bottom contact bar. */
+@media (max-width: 767px) {
+  html:has([data-phone-bar-space]) {
+    scroll-padding-bottom: 5rem;
+  }
+}
 .banner-photo {
   object-position: 50% 18%;
 }
