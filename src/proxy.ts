@@ -5,7 +5,7 @@ import { ADMIN_PATH_HEADER, SIGN_OUT_PATH, adminGate, adminPathOf, isAdminPath }
 import { DEV_TOKEN_COOKIE, devLoginEnabled, isDevToken } from '@/lib/admin/dev-login';
 import { supabaseCookieOptions } from '@/lib/admin/supabase-cookies';
 import { supabaseConfig } from '@/lib/env';
-import { closedShopRedirect } from '@/lib/shop-mode';
+import { closedSellRedirect, closedShopRedirect } from '@/lib/shop-mode';
 import { SELLER_RESPONSE_HEADERS, isSellerPath, sellerGate, skipsSessionRefresh } from '@/lib/seller/gate';
 import { SELLER_DEV_COOKIE, isSellerDevToken } from '@/lib/seller/dev-login';
 
@@ -159,8 +159,9 @@ export async function proxy(request: NextRequest) {
   if (isAdminPath(request.nextUrl.pathname)) return adminProxy(request);
   if (isSellerPath(request.nextUrl.pathname)) return sellerProxy(request);
 
-  if (request.nextUrl.pathname === '/shop') {
-    const clean = closedShopRedirect(request.nextUrl);
+  const { pathname } = request.nextUrl;
+  if (pathname === '/shop' || pathname === '/contact') {
+    const clean = pathname === '/shop' ? closedShopRedirect(request.nextUrl) : closedSellRedirect(request.nextUrl);
     if (!clean) return NextResponse.next();
     const res = NextResponse.redirect(clean, 307);
     res.headers.set('Cache-Control', 'no-store');
@@ -176,5 +177,13 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/services/:code', '/shop', '/shop/:id', '/admin/:path*', '/seller/:path*'],
+  matcher: [
+    '/services/:code',
+    '/shop',
+    '/shop/:id',
+    '/admin/:path*',
+    '/seller/:path*',
+    // Only an address that came from the switched-off /sell (closedSellRedirect).
+    { source: '/contact', has: [{ type: 'query', key: 'from', value: 'sell' }] },
+  ],
 };

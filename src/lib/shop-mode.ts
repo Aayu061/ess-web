@@ -14,6 +14,27 @@
  */
 export const SHOP_OPEN: boolean = false;
 
+/**
+ * The public "Sell on ESS" page (/sell, the dealer interest form). Off (owner, 27 Dec 2026): ESS sells the ACs itself
+ * and the seller area is paused. The page, form and request kind stay; nothing links to them while this is false.
+ */
+export const SELL_PAGE_OPEN: boolean = false;
+
+/** While the page is off /sell goes to the contact form, for now only (307). `from=sell` lets the proxy drop any query. */
+export const SELL_CLOSED_REDIRECTS = [{ source: '/sell', destination: '/contact?from=sell', permanent: false }] as const;
+
+/**
+ * Next passes a visitor's query on through a redirect, so /sell?anything arrives as /contact?anything&from=sell: this
+ * gives the clean /contact (Next's own _rsc is kept). Used by src/proxy.ts; null when there is nothing to clean.
+ */
+export function closedSellRedirect(url: URL): URL | null {
+  if (SELL_PAGE_OPEN || url.pathname !== '/contact' || url.searchParams.get('from') !== 'sell') return null;
+  const clean = new URL('/contact', url);
+  const rsc = url.searchParams.get('_rsc');
+  if (rsc !== null) clean.searchParams.set('_rsc', rsc);
+  return clean;
+}
+
 /** Header label for the shop link. */
 export const SHOP_NAV_LABEL = SHOP_OPEN ? 'Shop ACs' : 'New ACs';
 
