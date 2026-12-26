@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { ConsentFields, type ConsentValue } from './consent-fields';
-import { useRequestSubmit } from './use-request-submit';
+import { startsOverAfterSend, useRequestSubmit } from './use-request-submit';
 import { NEW_AC_SUBJECT, NEW_AC_TOPIC } from '@/lib/shop-mode';
 
 export interface PersonValue {
@@ -52,8 +52,8 @@ const onServer = () => false;
  * "Send us a message" on /contact; lands in the PYS approval inbox as a CONTACT request. Opened from "Ask us about a
  * new AC" (?topic=new-ac), the message starts with "New AC Enquiry": the same message field, nothing new collected.
  */
-export function ContactForm() {
-  const submit = useRequestSubmit();
+function ContactFields({ startOver }: { startOver: () => void }) {
+  const submit = useRequestSubmit(undefined, startOver);
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
   const newAc = useSyncExternalStore(noSubscribe, isNewAcTopic, onServer);
   // null until the visitor types: until then the message is the prefill (or empty).
@@ -107,3 +107,5 @@ export function ContactForm() {
     </form>
   );
 }
+
+export const ContactForm = startsOverAfterSend(ContactFields);

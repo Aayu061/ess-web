@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { ConsentFields, type ConsentValue } from './consent-fields';
 import { EMPTY_CONSENT, EMPTY_PERSON, PersonFields, type PersonValue } from './contact-form';
-import { useRequestSubmit } from './use-request-submit';
+import { startsOverAfterSend, useRequestSubmit } from './use-request-submit';
 
 interface Business {
   name: string;
@@ -15,8 +15,8 @@ interface Business {
 }
 
 /** Dealer / brand interest for selling on ESS (marketplace opens in a later phase). */
-export function SellerForm() {
-  const submit = useRequestSubmit();
+function SellerFields({ startOver }: { startOver: () => void }) {
+  const submit = useRequestSubmit(undefined, startOver);
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
   const [biz, setBiz] = useState<Business>({ name: '', city: '', gstin: '', sells: '' });
   const [message, setMessage] = useState('');
@@ -82,3 +82,5 @@ export function SellerForm() {
     </form>
   );
 }
+
+export const SellerForm = startsOverAfterSend(SellerFields);

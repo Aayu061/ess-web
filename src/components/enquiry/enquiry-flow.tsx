@@ -9,7 +9,7 @@ import { useEnquiry } from '@/components/basket/use-basket';
 import { Confirmation } from '@/components/book/confirmation';
 import { ConsentFields, type ConsentValue } from '@/components/forms/consent-fields';
 import { EMPTY_CONSENT, EMPTY_PERSON, PersonFields, type PersonValue } from '@/components/forms/contact-form';
-import { useRequestSubmit } from '@/components/forms/use-request-submit';
+import { startsOverAfterSend, useRequestSubmit } from '@/components/forms/use-request-submit';
 import { checkPincode } from '@/components/home/pincode-check';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -21,27 +21,30 @@ import type { Product } from '@/lib/pys/types';
 
 const NO_CATALOG = { services: [], amcPlans: [] };
 
-/**
- * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
- * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
- */
-export function EnquiryFlow({
-  products,
-  productsKnown = true,
-  phone,
-  shareEmail = true,
-}: {
+type EnquiryProps = {
   products: Product[];
   productsKnown?: boolean;
   phone: string;
   /** Whether PYS passes the customer's email to sellers; unknown means yes, so the consent names it (S14 R1). */
   shareEmail?: boolean;
-}) {
+};
+
+/**
+ * /enquiry: the customer's AC enquiry list (several ACs) sent to ESS as one PRODUCT_ENQUIRY.
+ * PYS staff approve it, then each AC's seller sends a price. Nothing is booked or paid here.
+ */
+function EnquiryForm({
+  products,
+  productsKnown = true,
+  phone,
+  shareEmail = true,
+  startOver,
+}: EnquiryProps & { startOver: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
-  const { basket, add, has, remove, setQuantity, clear } = useEnquiry();
-  const submit = useRequestSubmit();
+  const { basket, add, has, remove, setQuantity } = useEnquiry();
+  const submit = useRequestSubmit(undefined, startOver);
   const [install, setInstall] = useState<Record<string, boolean>>({});
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
   const [city, setCity] = useState('Mumbai');
@@ -56,6 +59,8 @@ export function EnquiryFlow({
   const prefilled = useRef(false);
   const done = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLDivElement>(null);
+  // The ACs in the enquiry being sent: only these leave the list, not ones added while it was on its way.
+  const sent = useRef<string[]>([]);
 
   // AC links (?product=): add it once, then tidy the address bar.
   useEffect(() => {
@@ -81,10 +86,11 @@ export function EnquiryFlow({
 
   useEffect(() => {
     if (submit.state !== 'done') return;
-    clear();
+    sent.current.forEach(remove);
+    sent.current = [];
     done.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     done.current?.focus();
-  }, [submit.state, clear]);
+  }, [submit.state, remove]);
 
   async function onPinBlur() {
     const pin = pincode.replace(/\s+/g, '');
@@ -101,19 +107,22 @@ export function EnquiryFlow({
       return;
     }
     const sentLines = basket.lines;
-    const fields = await submit.send((ref) => ({
-      kind: 'PRODUCT_ENQUIRY',
-      ref,
-      items: sentLines.map((l) => ({ type: 'PRODUCT' as const, ref: l.ref, quantity: l.quantity, ...(install[l.key] ? { notes: 'Installation needed' } : {}) })),
-      contact: person,
-      city: city === 'Other' ? cityOther : city,
-      area,
-      pincode: pincode.replace(/\s+/g, ''),
-      message,
-      consent: { privacy: consent.privacy as true, marketing: consent.marketing },
-      hp: consent.hp,
-      elapsedMs: submit.elapsedMs(),
-    }));
+    const fields = await submit.send((ref) => {
+      sent.current = sentLines.map((l) => l.key);
+      return {
+        kind: 'PRODUCT_ENQUIRY',
+        ref,
+        items: sentLines.map((l) => ({ type: 'PRODUCT' as const, ref: l.ref, quantity: l.quantity, ...(install[l.key] ? { notes: 'Installation needed' } : {}) })),
+        contact: person,
+        city: city === 'Other' ? cityOther : city,
+        area,
+        pincode: pincode.replace(/\s+/g, ''),
+        message,
+        consent: { privacy: consent.privacy as true, marketing: consent.marketing },
+        hp: consent.hp,
+        elapsedMs: submit.elapsedMs(),
+      };
+    });
     setLineErrors(
       Object.fromEntries(
         Object.entries(fields)
@@ -304,3 +313,5 @@ export function EnquiryFlow({
     </div>
   );
 }
+
+export const EnquiryFlow = startsOverAfterSend<EnquiryProps>(EnquiryForm);

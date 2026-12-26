@@ -433,3 +433,78 @@ describe('BookFlow note pre-fill from the customer account (S11b)', () => {
     expect(sessionStorage.getItem('ess-book-note')).toBeNull();
   });
 });
+
+// N-1: Next keeps a left page hidden, so without a restart the old "Request sent" is still there on return.
+describe('BookFlow opened again after a booking (N-1)', () => {
+  const stored = (code: string) => new Response(JSON.stringify({ trackingCode: code, intakeNumber: 'WEB-8' }), { status: 200 });
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <BookFlow catalog={fixtureCatalog} phone="+91 7977805245" />
+    </Activity>
+  );
+  const jet = { type: 'SERVICE' as const, ref: 'SVC-JET-WASH', name: 'Jet wash' };
+  const diag = { type: 'SERVICE' as const, ref: 'SVC-DIAG', name: 'Diagnosis visit' };
+  const refs = () => saved().lines.map((l: { ref: string }) => l.ref);
+  const body = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body);
+  /** What the Services page's "Add" does while /book is hidden. */
+  const addElsewhere = () => {
+    const now = saved().lines;
+    localStorage.setItem('ess-basket', JSON.stringify({ v: 1, lines: [...now, { ...diag, key: lineKey(diag.type, diag.ref), quantity: 1 }] }));
+    window.dispatchEvent(new Event('ess-basket-change'));
+  };
+  beforeEach(() => saveBasket([jet]));
+
+  it('leave, add an item, return: a fresh booking with the new item, and it can be sent', async () => {
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0010'));
+    const view = render(page('visible'));
+    await fillAndSend();
+    expect(screen.getByText('ESS-FIRST-0010')).toBeTruthy();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.queryByText('ESS-FIRST-0010')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(stored('ESS-SECOND-0010'));
+    await fillAndSend();
+    expect(screen.getByText('ESS-SECOND-0010')).toBeTruthy();
+    expect(body(1).clientRequestId).not.toBe(body(0).clientRequestId);
+    expect(body(1).items.map((i: { ref: string }) => i.ref)).toEqual(['SVC-DIAG']);
+  });
+
+  it('an answer nobody saw: shown on return without a second send, keeping the item added meanwhile', async () => {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const view = render(page('visible'));
+    await fillAndSend();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => answer(stored('ESS-FIRST-0011')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.getByText('ESS-FIRST-0011')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Seen now: leaving again starts over.
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.queryByText('ESS-FIRST-0011')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+  });
+
+  it('a full reload after a booking is a fresh booking with the new item', async () => {
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0012'));
+    flow();
+    await fillAndSend();
+    cleanup();
+    addElsewhere();
+    flow();
+    expect(screen.queryByText('ESS-FIRST-0012')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

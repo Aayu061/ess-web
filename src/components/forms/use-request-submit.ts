@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { fieldErrors, requestSchema, type SiteRequestInput } from '@/lib/request-schema';
 
 export interface SentRequest {
@@ -47,13 +47,25 @@ function keepIds(key: string | undefined, ids: { ref: string; id: string } | nul
 }
 
 /**
+ * Next keeps a left page alive but hidden, so a form's "sent" screen would still be there on return (N-1). This
+ * draws the form anew, everything blank, when its `startOver` is called: pass that on to `useRequestSubmit`.
+ */
+export function startsOverAfterSend<P extends object>(Form: ComponentType<P & { startOver: () => void }>) {
+  return function FreshAfterSend(props: P) {
+    const [round, setRound] = useState(0);
+    const startOver = useCallback(() => setRound((r) => r + 1), []);
+    return createElement(Form, { ...props, key: round, startOver });
+  };
+}
+
+/**
  * Sends a form to /api/request. The details are checked here first (friendly messages, no
  * network call), a tap while sending is ignored, and a retry after an error reuses the same
  * reference and request id so PYS never stores the request twice. Both start over after a send and after a
  * "this form was already sent" answer (S14 R1). With `keepAs`, the ids of an unanswered send also survive leaving the
- * page (B7).
+ * page (B7). `startOver` is called when the page is left after the "sent" screen has been shown.
  */
-export function useRequestSubmit(keepAs?: string) {
+export function useRequestSubmit(keepAs?: string, startOver?: () => void) {
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
   const [result, setResult] = useState<SentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +87,13 @@ export function useRequestSubmit(keepAs?: string) {
   useEffect(() => {
     if (state === 'done' || alreadySent) keepIds(keepAs, null);
   }, [state, alreadySent, keepAs]);
+
+  // The cleanup of a layout effect runs when Next hides the page. It is only set up once "sent" has been on screen,
+  // so an answer that arrived while the customer was away is still shown when they come back.
+  useLayoutEffect(() => {
+    if (state !== 'done') return;
+    return startOver;
+  }, [state, startOver]);
 
   const elapsedMs = useCallback(() => (startedAt.current === null ? 0 : Date.now() - startedAt.current), []);
 
