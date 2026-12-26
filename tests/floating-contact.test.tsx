@@ -143,14 +143,17 @@ describe('FloatingContact on phones: one bottom bar', () => {
     expect(bar()!.className).toContain('[body:has(#page-menu)_&]:hidden');
   });
 
-  it('leaves matching space at the page bottom, with the safe area', async () => {
+  it('leaves matching space at the page bottom', async () => {
     pathname = '/services';
     document.body.innerHTML = '';
     const { container } = await renderContact();
     const space = container.querySelector('[data-phone-bar-space]')!;
-    expect(space.className).toContain('safe-area-inset-bottom');
+    // The same height as the bar. No safe-area sums: without viewport-fit=cover the inset is always 0 and the
+    // browser itself keeps the page above the home indicator.
+    expect(space.className).toContain('h-16');
     expect(space.className).toContain('md:hidden');
-    expect(bar()!.className).toContain('safe-area-inset-bottom');
+    expect(bar()!.className).toContain('h-16');
+    expect(space.className + bar()!.className).not.toContain('safe-area');
   });
 
   it.each(['/book', '/track'])('%s has no bar and no empty space', async (path) => {

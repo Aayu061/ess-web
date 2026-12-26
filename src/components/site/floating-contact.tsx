@@ -98,12 +98,12 @@ export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: 
 
   return (
     <>
-      {hasBar && <div aria-hidden="true" data-phone-bar-space className="h-[calc(4rem+env(safe-area-inset-bottom))] bg-surface md:hidden print:hidden" />}
+      {hasBar && <div aria-hidden="true" data-phone-bar-space className="h-16 bg-surface md:hidden print:hidden" />}
       {showBar && (
         <nav
           aria-label="Book or contact us"
           data-testid="phone-bar"
-          className="pop-in fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center gap-2 border-t border-line bg-surface px-3 pb-[env(safe-area-inset-bottom)] text-ink md:hidden [body:has(#page-menu)_&]:hidden"
+          className="pop-in fixed inset-x-0 bottom-0 z-40 flex h-16 items-center gap-2 border-t border-line bg-surface px-3 text-ink md:hidden [body:has(#page-menu)_&]:hidden"
         >
           <Link href="/book" className={cn(BAR_ITEM, 'bg-taxi text-taxi-ink')}>
             <CalendarCheck aria-hidden="true" size={20} />
