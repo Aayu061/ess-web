@@ -20,6 +20,9 @@ const newClientId = () =>
 /** Longer than PYS needs to wake up; after this the form stops waiting and offers to try again. */
 const SEND_TIMEOUT_MS = 100_000;
 
+/** After this an unanswered send is forgotten, so a real later booking is never answered with an old tracking code. */
+const IDS_LAST_MS = 60 * 60_000;
+
 /**
  * The ids of a send that got no answer, kept for this tab (no personal details in them), so that leaving the page or
  * reloading it and sending again cannot store a second request.
@@ -27,7 +30,8 @@ const SEND_TIMEOUT_MS = 100_000;
 function keptIds(key: string | undefined): { ref?: string; id?: string } {
   if (!key) return {};
   try {
-    return JSON.parse(sessionStorage.getItem(`ess-send-${key}`) ?? '{}') as { ref?: string; id?: string };
+    const kept = JSON.parse(sessionStorage.getItem(`ess-send-${key}`) ?? '{}') as { ref?: string; id?: string; at?: number };
+    return Date.now() - (kept.at ?? 0) < IDS_LAST_MS ? kept : {};
   } catch {
     return {};
   }
@@ -35,7 +39,7 @@ function keptIds(key: string | undefined): { ref?: string; id?: string } {
 function keepIds(key: string | undefined, ids: { ref: string; id: string } | null) {
   if (!key) return;
   try {
-    if (ids) sessionStorage.setItem(`ess-send-${key}`, JSON.stringify(ids));
+    if (ids) sessionStorage.setItem(`ess-send-${key}`, JSON.stringify({ ...ids, at: Date.now() }));
     else sessionStorage.removeItem(`ess-send-${key}`);
   } catch {
     // Storage blocked (private mode): the ids still last as long as the form is on screen.
@@ -59,6 +63,7 @@ export function useRequestSubmit(keepAs?: string) {
   const ref = useRef<string | null>(null);
   const clientRequestId = useRef<string | null>(null);
   const busy = useRef(false);
+  const triedAt = useRef(0);
   // Started once the form is on screen (reading the clock while the page is pre-built is not allowed).
   const startedAt = useRef<number | null>(null);
   useEffect(() => {
@@ -76,6 +81,11 @@ export function useRequestSubmit(keepAs?: string) {
   /** Resolves with the field errors (empty when sent or ignored) so a form can jump to them. */
   const send = useCallback(async (build: (ref: string) => SiteRequestInput): Promise<Record<string, string>> => {
     if (busy.current) return {};
+    if (Date.now() - triedAt.current >= IDS_LAST_MS) {
+      ref.current = null;
+      clientRequestId.current = null;
+    }
+    triedAt.current = Date.now();
     const kept = keptIds(keepAs);
     ref.current ??= kept.ref ?? newRef();
     clientRequestId.current ??= kept.id ?? newClientId();

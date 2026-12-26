@@ -130,3 +130,42 @@ describe('useRequestSubmit on a connection that stops answering (B7)', () => {
     expect(result.current.state).toBe('done');
   });
 });
+
+describe('useRequestSubmit: the ids of an unanswered send last about an hour', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+  const sent = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body).clientRequestId;
+  const lost = async (hook: { current: ReturnType<typeof useRequestSubmit> }) => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(() => hook.current.send(contactRequest));
+  };
+  const again = async (hook: { current: ReturnType<typeof useRequestSubmit> }) => {
+    fetchMock.mockResolvedValueOnce(ok());
+    await act(() => hook.current.send(contactRequest));
+  };
+
+  it.each([
+    [59, true],
+    [61, false],
+  ])('after %i minutes, on a form opened again: same ids %s', async (minutes, same) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const first = renderHook(() => useRequestSubmit('t'));
+    await lost(first.result);
+    first.unmount();
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    const later = renderHook(() => useRequestSubmit('t'));
+    await again(later.result);
+    expect(sent(1) === sent(0)).toBe(same);
+  });
+
+  it('also on a form that stayed open (Next keeps a left page)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { result } = renderHook(() => useRequestSubmit('t'));
+    await lost(result);
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    await again(result);
+    expect(sent(1)).not.toBe(sent(0));
+  });
+});
