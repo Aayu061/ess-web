@@ -207,6 +207,19 @@ describe('an enquiry card', () => {
     expect(card.getByText('The customer gets this price and note by email.')).toBeTruthy();
   });
 
+  it('says when ESS removed the customer details, and shows none', () => {
+    const { container } = list([line({ status: 'FULFILLED', priceDueAt: null, customerRemoved: true, notes: null })]);
+    expect(screen.getByText('Customer details were removed by ESS.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Priya|98765|Chembur/);
+    expect(container.querySelector('a[href^="tel:"]')).toBeNull();
+  });
+
+  it('says nothing of it when an older PYS leaves the field out', () => {
+    list([line({ status: 'FULFILLED', priceDueAt: null })]);
+    expect(screen.queryByText('Customer details were removed by ESS.')).toBeNull();
+    expect(screen.getByText('Priya Shah')).toBeTruthy();
+  });
+
   it('says Late when late', () => {
     list([line({ late: true })]);
     expect(screen.getByText('Late')).toBeTruthy();
@@ -531,7 +544,7 @@ describe('the ways into and out of the enquiries page are full page loads', () =
         <p />
       </SellerPanelLayout>,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(3);
+    expect(screen.getAllByRole('link')).toHaveLength(6);
     expect(soft()).toEqual([]);
   });
 

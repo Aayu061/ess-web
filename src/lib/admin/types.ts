@@ -22,6 +22,8 @@ export interface AdminOverview {
   content: { blocksWithUnpublishedChanges: number };
   /** Open AC enquiry lines past their deadline (S14 F6-17). Absent from an older PYS. */
   enquiries?: { overdue: number; escalate: number };
+  /** Sellers' change requests waiting for ESS Admin (S14 R2.4). Absent from an older PYS. */
+  changeRequests?: number;
 }
 
 /**
@@ -83,6 +85,11 @@ export interface AdminEnquiryLine {
   closeReason: EnquiryCloseReason | null;
   /** The chase note while the line is open; the close note after. */
   closeNote: string | null;
+  /**
+   * S14 R2.4: when staff removed the customer from the seller's view; null when they have not. Absent from an older PYS,
+   * which cannot remove it either.
+   */
+  customerRemovedAt?: string | null;
   customer: {
     name: string;
     phone: string;
@@ -289,4 +296,24 @@ export interface ServiceAreaInput {
   label: string;
   isActive: boolean;
   notes: string | null;
+}
+
+/** One request in GET /change-requests, as PYS StaffChangeRequestView (S14 R2.4). ESS Admin only. */
+export interface AdminChangeRequest {
+  id: string;
+  status: 'PENDING' | 'APPLIED' | 'REJECTED';
+  /** `from`: when the request was sent; `to`: asked for; `current`: on the seller now. null = empty. */
+  changes: Array<{ field: string; from: string | null; to: string | null; current: string | null }>;
+  at: string;
+  decidedAt: string | null;
+  reason: string | null;
+  seller: { id: string; code: string; name: string; status: string };
+  /** Open requests only; always false once decided. */
+  clearsVerification: boolean;
+}
+
+export interface AdminChangeRequestPage {
+  requests: AdminChangeRequest[];
+  page: number;
+  hasMore: boolean;
 }

@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { AdminPanel } from '@/components/admin/admin-panel';
+import { AdminDocument } from '@/components/seller/fresh-document';
 
 /** Shown while PYS answers (it can take up to a minute to wake up). */
 function PanelLoading() {
@@ -23,8 +24,11 @@ function PanelLoading() {
  */
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<PanelLoading />}>
-      <AdminPanel>{children}</AdminPanel>
-    </Suspense>
+    <>
+      <AdminDocument />
+      <Suspense fallback={<PanelLoading />}>
+        <AdminPanel>{children}</AdminPanel>
+      </Suspense>
+    </>
   );
 }

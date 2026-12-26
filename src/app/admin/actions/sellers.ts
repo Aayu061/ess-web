@@ -7,6 +7,7 @@ import {
   ACTION_TARGET,
   SELLER_MESSAGES,
   pysSellerFields,
+  sellerCodesOf,
   sellerHref,
   toSellerBody,
   toVerificationBody,
@@ -57,11 +58,6 @@ function refresh() {
   // A seller's name and details are shown on the shop's product pages (seller disclosure).
   updateTag('products');
   revalidatePath(LIST, 'layout');
-}
-
-function sellerCodesOf(details: unknown): string[] {
-  const codes = (details as { sellerCodes?: unknown } | null | undefined)?.sellerCodes;
-  return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string').slice(0, 10) : [];
 }
 
 type What = 'add' | 'update' | 'verify' | 'status';

@@ -242,6 +242,18 @@ describe('setSellerPassword', () => {
   });
 });
 
+describe('a 422 sentence', () => {
+  it.each([
+    ['Change at least one detail.', 'Change at least one detail.'],
+    ['What the person typed: ' + 'secret', null],
+  ])('keeps only the known one (%s)', async (message, summary) => {
+    signedIn();
+    fetchMock.mockResolvedValue(pysFail(422, 'VALIDATION_ERROR', message));
+    const { sellerRequest } = await import('@/lib/seller/pys-seller');
+    await expect(sellerRequest('POST', '/change-requests', {})).rejects.toMatchObject({ name: 'SellerValidationError', summary });
+  });
+});
+
 describe('sellerSignIn', () => {
   it('gives the same message for a wrong password and an unknown email', async () => {
     const { sellerSignIn } = await actions();

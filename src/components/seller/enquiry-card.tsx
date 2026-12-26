@@ -482,7 +482,13 @@ function SellerEnquiryCard({ line, actions }: { line: SellerEnquiryLine; actions
           </div>
         )}
       </div>
-      {line.customer ? <Customer customer={line.customer} /> : line.status === 'CANCELLED' && <p className="text-muted">Customer details are removed when an enquiry is not taken.</p>}
+      {line.customerRemoved ? (
+        <p className="text-muted">Customer details were removed by ESS.</p>
+      ) : line.customer ? (
+        <Customer customer={line.customer} />
+      ) : (
+        line.status === 'CANCELLED' && <p className="text-muted">Customer details are removed when an enquiry is not taken.</p>
+      )}
       <QuoteSummary line={line} />
       {reason && <p>Reason: {reason}</p>}
       {line.status === 'QUOTE_PENDING' && <PriceForm line={line} actions={actions} />}
