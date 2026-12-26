@@ -194,16 +194,55 @@ describe('ContactForm opened for one AC model', () => {
     await waitFor(() => expect(box().value).toBe(messageFor(second)));
   });
 
-  it('a kept page opened again for another model keeps what the customer typed', async () => {
-    open(`?topic=new-ac&model=${first.id}`);
-    const view = render(page('visible'));
-    await waitFor(() => expect(box().value).toBe(messageFor(first)));
-    fireEvent.change(box(), { target: { value: `${messageFor(first)}For my bedroom` } });
+  /** Leaves the kept page and opens it again at another address. */
+  const reopen = async (view: ReturnType<typeof render>, query: string) => {
     await act(async () => view.rerender(page('hidden')));
-    open(`?topic=new-ac&model=${second.id}`);
+    open(query);
     await act(async () => view.rerender(page('visible')));
     await settle();
-    expect(box().value).toBe(`${messageFor(first)}For my bedroom`);
+  };
+  const forModel = (m: (typeof AC_MODELS)[number]) => `?topic=new-ac&model=${m.id}`;
+
+  // Next keeps one /contact form for every model, so the typed words stay and the new model is added under them.
+  it('a kept page opened again for another model keeps what the customer typed and adds that model once', async () => {
+    open(forModel(first));
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    const typed = `${messageFor(first)}For my bedroom`;
+    fireEvent.change(box(), { target: { value: typed } });
+    await reopen(view, forModel(second));
+    const both = `${typed}\n${acModelPriceMessage(second)}`;
+    expect(box().value).toBe(both);
+    await reopen(view, forModel(second));
+    await reopen(view, forModel(first));
+    await reopen(view, forModel(second));
+    expect(box().value).toBe(both);
+  });
+
+  it('does not put back a model line the customer removed, on return to the same model', async () => {
+    open(forModel(first));
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    fireEvent.change(box(), { target: { value: 'Call me please' } });
+    await reopen(view, forModel(first));
+    expect(box().value).toBe('Call me please');
+  });
+
+  it('a box the customer emptied shows the next model', async () => {
+    open(forModel(first));
+    const view = render(page('visible'));
+    await waitFor(() => expect(box().value).toBe(messageFor(first)));
+    fireEvent.change(box(), { target: { value: '' } });
+    await reopen(view, forModel(second));
+    await waitFor(() => expect(box().value).toBe(messageFor(second)));
+  });
+
+  it('words typed on the plain contact form stay, with the model added, when "Ask for a price" is then used', async () => {
+    open('');
+    const view = render(page('visible'));
+    fireEvent.change(box(), { target: { value: 'Two rooms' } });
+    await reopen(view, forModel(first));
+    expect(box().value).toBe(`Two rooms\n${acModelPriceMessage(first)}`);
   });
 
   it('starts over after a send with the model of the address', async () => {

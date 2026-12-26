@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { ConsentFields, type ConsentValue } from './consent-fields';
@@ -42,6 +42,15 @@ export const NEW_AC_PREFILL = `${NEW_AC_SUBJECT}
 
 `;
 
+/**
+ * A message the customer has typed is never replaced. Next keeps one form for every model, so the line for a newly
+ * chosen model is added under their words; an emptied box takes the prefill again.
+ */
+function withModel(typed: string | null, line: string): string | null {
+  if (!typed?.trim()) return null;
+  return typed.includes(line.trim()) ? typed : `${typed.replace(/\n*$/, '\n')}${line}`;
+}
+
 // The address's ?topic and ?model, read in the browser only (the server page is cached without the query, so it
 // renders the plain form and the browser fills in the message after hydration). Read again whenever the form is drawn
 // or shown again, so a page Next kept hidden follows the address it is opened at.
@@ -52,27 +61,39 @@ const onServer = () => '';
 /**
  * The prefill for "New AC" questions: "New AC Enquiry", and for "Ask for a price" on a listed model (&model=<id>) the
  * line naming it. Only an id in the list is used, and nothing from the address is ever shown. The list is loaded only
- * then, so it stays out of the /contact page's first load.
+ * then, so it stays out of the /contact page's first load. `onModel` gets the line when the address turns to another
+ * model and the customer had already typed something by then; words typed while the list is still loading just win.
  */
-function usePrefill(): string {
+function usePrefill(typed: boolean, onModel: (line: string) => void): string {
   const query = new URLSearchParams(useSyncExternalStore(noSubscribe, addressQuery, onServer));
   const newAc = query.get('topic') === NEW_AC_TOPIC;
   const modelId = newAc ? query.get('model') : null;
   const [asked, setAsked] = useState<{ id: string; line: string } | null>(null);
+  const told = useRef<string | null>(null);
+  const hasTyped = useRef(typed);
+  // Kept above the effect below, which must see the latest value without running again for each letter.
+  useEffect(() => {
+    hasTyped.current = typed;
+  }, [typed]);
   useEffect(() => {
     if (!modelId) return;
     let wanted = true;
+    const hadWords = hasTyped.current;
     import('@/lib/ac-models')
       .then(({ acModelById, acModelPriceMessage }) => {
         const model = acModelById(modelId);
-        if (wanted && model) setAsked({ id: modelId, line: acModelPriceMessage(model) });
+        if (!wanted || !model) return;
+        const line = acModelPriceMessage(model);
+        setAsked({ id: modelId, line });
+        if (hadWords && told.current !== modelId) onModel(line);
+        told.current = modelId;
       })
       // Not loaded (weak connection): the plain "New AC Enquiry" stays and the visitor writes the model.
       .catch(() => {});
     return () => {
       wanted = false;
     };
-  }, [modelId]);
+  }, [modelId, onModel]);
   if (!newAc) return '';
   return NEW_AC_PREFILL + (asked && asked.id === modelId ? asked.line : '');
 }
@@ -84,9 +105,10 @@ function usePrefill(): string {
 function ContactFields({ startOver }: { startOver: () => void }) {
   const submit = useRequestSubmit(undefined, startOver);
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
-  const prefill = usePrefill();
   // null until the visitor types: until then the message is the prefill (or empty).
   const [typed, setMessage] = useState<string | null>(null);
+  const addModel = useCallback((line: string) => setMessage((now) => withModel(now, line)), []);
+  const prefill = usePrefill(typed !== null, addModel);
   const message = typed ?? prefill;
   const [consent, setConsent] = useState<ConsentValue>(EMPTY_CONSENT);
 
