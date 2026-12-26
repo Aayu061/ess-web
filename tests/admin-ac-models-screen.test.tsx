@@ -190,6 +190,8 @@ describe('the page', () => {
     press('Hide Voltas SAC-1, 1 ton, 3 star');
     await waitFor(() => expect(published[0].hidden).toBe(true));
     await screen.findByRole('button', { name: 'Show Voltas SAC-1, 1 ton, 3 star' });
+    // The buttons stay off until the first save has finished.
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Show Akabishi RWM 2, 1.5 ton' }) as HTMLButtonElement).disabled).toBe(false));
     press('Show Akabishi RWM 2, 1.5 ton');
     await screen.findByRole('button', { name: 'Hide Akabishi RWM 2, 1.5 ton' });
     expect(published[1].hidden).toBeUndefined();
