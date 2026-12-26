@@ -134,7 +134,7 @@ describe('POST /api/request', () => {
     });
     const res = await post(valid);
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe('Your request is still being sent. Please wait a few seconds and tap Send again.');
+    expect((await res.json()).error).toBe('Your request is still being sent. Please wait a few seconds, then try again.');
   });
 
   describe('clientRequestId (S14 R1)', () => {
