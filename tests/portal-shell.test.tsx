@@ -1,0 +1,283 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { readFileSync } from 'node:fs';
+
+let pathname = '/admin';
+vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+// Marks what went through next/link, so the plain-link rule can be seen.
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+    <a href={href} data-next-link="" {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+import { PortalShell } from '@/components/shell/portal-shell';
+import { ADMIN_NAV } from '@/lib/admin/nav';
+import { adminMenu, CUSTOMER_BAR, CUSTOMER_MENU, SELLER_BAR, SELLER_MENU, type MenuGroup } from '@/lib/shell/menu';
+
+const leaves = (groups: MenuGroup[]) => groups.flatMap((g) => g.items.flatMap((i) => i.children ?? [i]));
+const labels = (groups: MenuGroup[]) => leaves(groups).map((i) => i.label);
+
+let phone = false;
+beforeEach(() => {
+  pathname = '/admin';
+  phone = false;
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-menu');
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+  window.matchMedia = ((query: string) => ({
+    matches: phone,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function shell(props: Partial<Parameters<typeof PortalShell>[0]> = {}) {
+  return render(
+    <PortalShell
+      area="admin"
+      groups={adminMenu(['ESS_ADMIN'])}
+      title="ESS admin"
+      person={{ name: 'Asha Patel', detail: 'ESS Admin' }}
+      signOut={
+        <form method="post" action="/admin/sign-out">
+          <button type="submit">Sign out</button>
+        </form>
+      }
+      {...props}
+    >
+      <p>Page body</p>
+    </PortalShell>,
+  );
+}
+
+const menu = () => screen.getByRole('navigation', { name: 'Admin' });
+const side = (container: HTMLElement) => container.querySelector('aside')!;
+
+describe('menus', () => {
+  it('adminMenu for ESS_STAFF has no Services shown, Pincodes, Users and no Team group', () => {
+    const groups = adminMenu(['ESS_STAFF']);
+    expect(groups.map((g) => g.title)).toEqual(['Every day', 'Shop', 'Website']);
+    for (const gone of ['Services shown', 'Pincodes', 'Users']) expect(labels(groups)).not.toContain(gone);
+    expect(labels(groups)).toContain('Website text');
+  });
+
+  it('adminMenu for ESS_ADMIN holds all 11 ADMIN_NAV addresses exactly once', () => {
+    const hrefs = leaves(adminMenu(['ESS_ADMIN'])).map((i) => i.href);
+    expect([...hrefs].sort()).toEqual(ADMIN_NAV.map((i) => i.href).sort());
+    expect(hrefs).toHaveLength(11);
+    expect(adminMenu(['ESS_ADMIN']).map((g) => g.title)).toEqual(['Every day', 'Shop', 'Website', 'Team']);
+  });
+
+  it('seller and customer menus and bars are as designed', () => {
+    expect(SELLER_MENU.map((g) => [g.title, g.items.map((i) => i.label)])).toEqual([
+      ['Your shop', ['Home', 'Enquiries', 'Products', 'Messages']],
+      ['Your account', ['Activity', 'Company']],
+    ]);
+    expect(SELLER_BAR.map((i) => i.label)).toEqual(['Home', 'Enquiries', 'Products', 'Messages']);
+    expect(CUSTOMER_MENU.map((g) => [g.title, g.items.map((i) => i.label)])).toEqual([
+      ['Your home', ['Home', 'My ACs', 'Service history', 'AMC']],
+      ['Payments', ['Bills']],
+      ['Your details', ['Profile']],
+      ['Help', ['Track a request', 'Contact ESS', 'ESS website']],
+    ]);
+    expect(CUSTOMER_BAR.map((i) => [i.label, i.href])).toEqual([
+      ['Home', '/account'],
+      ['My ACs', '/account/acs'],
+      ['Book', '/book'],
+      ['Bills', '/account/billing'],
+    ]);
+  });
+});
+
+describe('PortalShell', () => {
+  it('plainLinks renders every menu and bar link as <a>, never next/link', () => {
+    pathname = '/seller';
+    const { container } = shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Seller area', plainLinks: true });
+    expect(container.querySelectorAll('a[href^="/seller"]')).toHaveLength(10);
+    expect(container.querySelector('[data-next-link]')).toBeNull();
+  });
+
+  it('without plainLinks the links are next/link', () => {
+    const { container } = shell();
+    expect(container.querySelectorAll('a[data-next-link]')).toHaveLength(11);
+  });
+
+  it.each([
+    ['/admin', 'Overview'],
+    ['/admin/products', 'All products'],
+    ['/admin/products/123', 'All products'],
+    ['/admin/requests/WEB-1', 'Requests'],
+  ])('the longest matching address gets aria-current="page": %s', (path, label) => {
+    pathname = path;
+    shell();
+    const current = menu().querySelectorAll('[aria-current="page"]');
+    expect([...current].map((a) => a.textContent)).toEqual([label]);
+  });
+
+  it('shows a badge beside its address, in the menu and the bar', () => {
+    shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Seller area', badges: { '/seller/messages': <span>2 unread</span> } });
+    expect(screen.getAllByText('2 unread')).toHaveLength(2);
+  });
+
+  it('close stores ess-menu=rail and moves focus to the open button; open does the reverse', () => {
+    shell();
+    const close = screen.getByRole('button', { name: 'Close menu' });
+    const open = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(close);
+    expect(localStorage.getItem('ess-menu')).toBe('rail');
+    expect(document.documentElement.getAttribute('data-menu')).toBe('rail');
+    expect(document.activeElement).toBe(open);
+    fireEvent.click(open);
+    expect(localStorage.getItem('ess-menu')).toBe('open');
+    expect(document.documentElement.getAttribute('data-menu')).toBeNull();
+    expect(document.activeElement).toBe(close);
+  });
+
+  it('a saved closed menu comes back closed, also when the inline script did not run', () => {
+    localStorage.setItem('ess-menu', 'rail');
+    shell();
+    expect(document.documentElement.getAttribute('data-menu')).toBe('rail');
+  });
+
+  it('closed: every link keeps its accessible name and shows it on hover and focus', () => {
+    shell();
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    for (const item of leaves(adminMenu(['ESS_ADMIN']))) {
+      const link = within(menu()).getByRole('link', { name: item.label });
+      // The label is what CSS turns into the floating name (portal-shell-css below).
+      expect(link.querySelector('.p-lb')!.textContent).toBe(item.label);
+    }
+  });
+
+  it('Find a page in the closed menu opens it and puts the cursor in the box', () => {
+    shell();
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find a page' }));
+    expect(document.documentElement.getAttribute('data-menu')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Find a page' }));
+  });
+
+  it('Products opens and closes its pages', () => {
+    shell();
+    const fold = within(menu()).getByRole('button', { name: 'Products' });
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('blocked storage: the menu shows open and the buttons still work', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    shell();
+    expect(document.documentElement.getAttribute('data-menu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(document.documentElement.getAttribute('data-menu')).toBe('rail');
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(document.documentElement.getAttribute('data-menu')).toBeNull();
+  });
+
+  it('Find a page: "pri" leaves only Prices; "zzz" shows "No page with that name"', () => {
+    shell();
+    const box = screen.getByRole('searchbox', { name: 'Find a page' });
+    fireEvent.change(box, { target: { value: 'pri' } });
+    expect(within(menu()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Prices']);
+    expect(screen.queryByText('No page with that name')).toBeNull();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(within(menu()).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('No page with that name')).toBeTruthy();
+  });
+
+  it('phone drawer: closed links are not focusable; opening traps focus; Escape closes and returns focus', () => {
+    phone = true;
+    const { container } = shell();
+    expect(side(container).hasAttribute('inert')).toBe(true);
+    const burger = screen.getByRole('button', { name: 'Show menu' });
+    fireEvent.click(burger);
+    expect(side(container).hasAttribute('inert')).toBe(false);
+    expect(container.querySelector('main')!.closest('[inert]')).not.toBeNull();
+    const close = screen.getByRole('button', { name: 'Close menu' });
+    expect(document.activeElement).toBe(close);
+    // Shift+Tab from the first item goes to the last, and Tab from the last back to the first.
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    const last = document.activeElement as HTMLElement;
+    expect(last).not.toBe(close);
+    expect(side(container).contains(last)).toBe(true);
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(side(container).hasAttribute('inert')).toBe(true);
+    expect(container.querySelector('main')!.closest('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(burger);
+  });
+
+  it('More in the bottom bar opens the drawer; choosing a page closes it', () => {
+    phone = true;
+    pathname = '/account';
+    const { container } = shell({ area: 'customer', groups: CUSTOMER_MENU, bar: CUSTOMER_BAR, title: 'Your account' });
+    // jsdom cannot follow a link; only the click matters here.
+    container.addEventListener('click', (e) => e.preventDefault());
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    expect(side(container).hasAttribute('inert')).toBe(false);
+    act(() => {
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Your account' })).getByRole('link', { name: 'Bills' }));
+    });
+    expect(side(container).hasAttribute('inert')).toBe(true);
+  });
+
+  it('has no bottom bar without one, and the profile menu holds Colours and Sign out', () => {
+    const { container } = shell();
+    expect(screen.queryByRole('navigation', { name: 'Quick links' })).toBeNull();
+    const profile = container.querySelector('details')!;
+    expect(within(profile).getByText('Asha Patel')).toBeTruthy();
+    expect(within(profile).getByText('Colours')).toBeTruthy();
+    expect(within(profile).getByText('Sign out').closest('form')!.getAttribute('method')).toBe('post');
+  });
+
+  it('browser storage holds only ess-menu, ess-palette and ess-theme: no name, no address', () => {
+    pathname = '/account';
+    shell({ area: 'customer', groups: CUSTOMER_MENU, bar: CUSTOMER_BAR, title: 'Your account', person: { name: 'Asha Patel', detail: 'Andheri West' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Colours', hidden: true }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Lilac', hidden: true }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Night', hidden: true }));
+    const stored = Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]));
+    expect(stored).toEqual({ 'ess-menu': 'open', 'ess-palette': 'lilac', 'ess-theme': 'dark' });
+  });
+});
+
+describe('portal-shell-css', () => {
+  const css = readFileSync('src/app/portal.css', 'utf8').replace(/\r/g, '');
+
+  it('hides the closed-menu Find button with a rule that beats the row style', () => {
+    // `.portal .p-item { display: flex }` comes later, so one class more is needed or both "Find a page" rows show.
+    expect(css).toMatch(/\.portal \.p-side \.p-find-rail \{\s*display: none;/);
+  });
+
+  it('floats the names of the closed menu on hover and on keyboard focus, on computers only', () => {
+    const computers = css.slice(css.indexOf('@media (min-width: 761px)'), css.indexOf('@media (max-width: 760px) {\n    .portal.p-shell'));
+    expect(computers).toContain(':root[data-menu="rail"] .portal .p-side .p-item:hover > .p-lb');
+    expect(computers).toContain(':root[data-menu="rail"] .portal .p-side .p-item:focus-visible > .p-lb');
+  });
+});
