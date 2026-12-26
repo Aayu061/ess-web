@@ -129,6 +129,8 @@ describe('FloatingContact on phones: one bottom bar', () => {
     expect(links[0].getAttribute('href')).toBe('/book');
     expect(links[1].getAttribute('href')).toMatch(/^https:\/\/wa\.me\/917977805245/);
     expect(links[2].getAttribute('href')).toBe('tel:+917977805245');
+    // Widths follow the words (equal spare space each side), so "WhatsApp" does not touch its button's edge.
+    for (const l of links) expect(l.className).toContain('flex-auto');
     for (const l of links) expect(l.className).toContain('min-h-12');
     // The old round buttons are for computers only now.
     expect(screen.getByRole('link', { name: 'Chat with us on WhatsApp' }).parentElement!.className).toMatch(/(^|\s)hidden(\s|$)/);

@@ -27,7 +27,9 @@ function isTextField(el: EventTarget | null): boolean {
 /** How long after a text field is left the phone bar returns. */
 const BAR_RETURN_MS = 400;
 
-const BAR_ITEM = 'flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-transform duration-150 active:scale-95';
+// flex-auto: each button is as wide as its words plus an equal share of the spare room, so "WhatsApp" (the longest)
+// keeps the same space on both sides as the others on a narrow phone.
+const BAR_ITEM = 'flex min-h-12 flex-auto items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-transform duration-150 active:scale-95';
 
 /**
  * Always one tap away. Phones (below 768 px): one slim bar along the bottom with Book, WhatsApp and Call, plus the
