@@ -38,7 +38,7 @@ export function TrackTimeline({ result: r }: { result: TrackResult }) {
           </li>
         ))}
       </ol>
-      {r.status.sideState && <p className="text-sm font-semibold text-heat">Right now: {r.status.label}</p>}
+      {r.status.sideState && <p className="text-sm font-semibold text-heat-text">Right now: {r.status.label}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2">
         {visit ? (

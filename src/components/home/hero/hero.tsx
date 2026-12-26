@@ -3,6 +3,7 @@ import { buttonStyles } from '@/components/ui/button';
 import type { PickerService } from '@/lib/answer';
 import type { BusinessIdentity, HomeHero } from '@/lib/pys/types';
 import type { HeroCard } from '@/lib/season';
+import { NEW_AC_TOPIC, SHOP_OPEN } from '@/lib/shop-mode';
 import { HeroPhotos } from './hero-photos';
 import { HeroScene } from './hero-scene';
 import { OfferCard } from './offer-card';
@@ -49,8 +50,8 @@ export function Hero({
             <Link id="hero-book" href="/book" className={buttonStyles({ size: 'lg' })}>
               Book a service
             </Link>
-            <Link href="/shop" className={buttonStyles({ variant: 'glass', size: 'lg' })}>
-              Buy an AC
+            <Link href={SHOP_OPEN ? '/shop' : `/contact?topic=${NEW_AC_TOPIC}`} className={buttonStyles({ variant: 'glass', size: 'lg' })}>
+              {SHOP_OPEN ? 'Buy an AC' : 'Ask about a new AC'}
             </Link>
           </div>
           <ul className="mt-5 flex flex-wrap gap-2 max-[760px]:hidden">
@@ -65,9 +66,10 @@ export function Hero({
 
       <ProblemDock
         services={services}
-        className="hero-dock absolute bottom-7 left-[clamp(16px,5vw,80px)] z-10 max-w-[calc(100%-clamp(16px,5vw,80px)-460px)] max-[1100px]:max-w-[calc(100%-2*clamp(16px,5vw,80px))] max-[760px]:right-4 max-[760px]:bottom-3.5"
+        className="hero-dock absolute bottom-7 left-[clamp(16px,5vw,80px)] z-10 max-w-[calc(100%-2*clamp(16px,5vw,80px))] max-[760px]:right-4 max-[760px]:bottom-3.5"
       />
-      <OfferCard card={card} className="hero-offer absolute right-[96px] bottom-7 z-10 max-[1100px]:hidden" />
+      {/* The card has its own row above the dock, so it never covers a dock button (B3). */}
+      <OfferCard card={card} className="hero-offer absolute right-[96px] bottom-[116px] z-10 max-[1100px]:hidden" />
     </section>
   );
 }

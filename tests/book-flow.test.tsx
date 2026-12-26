@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { fixtureCatalog } from './helpers/catalog';
@@ -39,6 +40,7 @@ async function fillAndSend() {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   search = '';
   replace.mockReset();
   fetchMock.mockReset();
@@ -159,6 +161,189 @@ describe('BookFlow', () => {
   });
 });
 
+describe('BookFlow step names on phones (B2)', () => {
+  it('names the current step: "Step 1 of 3: What you need", read out when the step changes', () => {
+    saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]);
+    flow();
+    const line = () => screen.getByTestId('step-line');
+    expect(line().textContent).toBe('Step 1 of 3: What you need');
+    expect(line().getAttribute('aria-live')).toBe('polite');
+    expect(line().className).toContain('sm:hidden');
+    click('Continue');
+    expect(line().textContent).toBe('Step 2 of 3: Where and when');
+    type(/^Flat, building and street/, '12 Sea View, Chembur');
+    click('Continue');
+    expect(line().textContent).toBe('Step 3 of 3: Your details');
+  });
+});
+
+describe('BookFlow on weak internet (B7)', () => {
+  const ok = () => new Response(JSON.stringify({ trackingCode: 'ESS-LOCL-DEV7', intakeNumber: 'WEB-7' }), { status: 200 });
+  const sent = (call: number) => {
+    const body = JSON.parse(fetchMock.mock.calls[call][1].body);
+    delete body.elapsedMs; // the only part that differs between two taps
+    return body;
+  };
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  beforeEach(() => saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]));
+
+  it('a lost answer keeps everything typed and offers "Try again", which sends the very same request', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok());
+    flow();
+    await fillAndSend();
+    expect(screen.getByRole('alert').textContent).toMatch(/could not reach our server/);
+    expect((screen.getByLabelText(/^Your name/) as HTMLInputElement).value).toBe('Asha Rao');
+    expect((screen.getByLabelText(/^Mobile number/) as HTMLInputElement).value).toBe('+91 98765 43210');
+    expect((screen.getByRole('checkbox', { name: /I agree that/ }) as HTMLInputElement).checked).toBe(true);
+    click('Back');
+    expect((screen.getByLabelText(/^Flat, building and street/) as HTMLInputElement).value).toBe('12 Sea View, Chembur');
+    click('Continue');
+    await act(async () => fireEvent.click(button('Try again')));
+    expect(sent(1)).toEqual(sent(0));
+    expect(sent(0).clientRequestId).toBeTruthy();
+    expect(await screen.findByText('ESS-LOCL-DEV7')).toBeTruthy();
+  });
+
+  it('a double tap sends once', async () => {
+    let release: (r: Response) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise<Response>((r) => (release = r)));
+    flow();
+    await fillAndSend();
+    const sending = screen.getByRole('button', { name: /Sending/ }) as HTMLButtonElement;
+    expect(sending.disabled).toBe(true);
+    act(() => fireEvent.click(sending));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => release(ok()));
+  });
+
+  it('a field problem is not a failed send: the button stays "Send request"', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'Please check the highlighted details.', fields: { 'contact.name': 'Enter your name.' } }), { status: 422 }));
+    flow();
+    await fillAndSend();
+    expect(button('Send request')).toBeTruthy();
+  });
+
+  it('changed after a lost answer: says we already have it, and a second booking only on purpose', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'This form was already sent. Please reload the page and try again.' }), { status: 409 }));
+    flow();
+    await fillAndSend();
+    type(/^Anything we should know/, 'Also the second AC');
+    await act(async () => fireEvent.click(button('Try again')));
+    const alert = screen.getByRole('alert').textContent!;
+    expect(alert).toMatch(/already got your earlier request/);
+    expect(alert).toContain('+91 7977805245');
+    expect(alert).not.toMatch(/reload/i);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(button('Send a new request')).toBeTruthy();
+  });
+
+  it('after a lost answer, leaving the page and sending again still cannot make a second booking', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
+    flow();
+    await fillAndSend();
+    cleanup();
+    flow();
+    await fillAndSend();
+    expect(sent(1).clientRequestId).toBe(sent(0).clientRequestId);
+    expect(sent(1).ref).toBe(sent(0).ref);
+    // Once an answer arrives the ids are forgotten: the next booking is a new one.
+    cleanup();
+    saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]);
+    flow();
+    await fillAndSend();
+    expect(sent(2).clientRequestId).not.toBe(sent(0).clientRequestId);
+  });
+});
+
+describe('BookFlow left while it is still sending (I-2)', () => {
+  const stored = (code: string) => new Response(JSON.stringify({ trackingCode: code, intakeNumber: 'WEB-8' }), { status: 200 });
+  const taken = () => new Response(JSON.stringify({ error: 'This form was already sent. Please reload the page and try again.' }), { status: 409 });
+  const ids = (call: number) => {
+    const { ref, clientRequestId } = JSON.parse(fetchMock.mock.calls[call][1].body);
+    return { ref, clientRequestId };
+  };
+  /** The next send hangs until the returned function answers it. */
+  function pending() {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    return (r: Response) => act(async () => answer(r));
+  }
+  beforeEach(() => saveBasket([{ type: 'SERVICE', ref: 'SVC-JET-WASH', name: 'Jet wash' }]));
+
+  it('the answer arrives after leaving: coming back and sending unchanged shows the first booking', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(stored('ESS-FIRST-0001'));
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0001'));
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(await screen.findByText('ESS-FIRST-0001')).toBeTruthy();
+  });
+
+  it('back before the answer arrives: the same ids are sent, whichever answer comes first', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    flow();
+    await answer(stored('ESS-FIRST-0002'));
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0002'));
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(await screen.findByText('ESS-FIRST-0002')).toBeTruthy();
+  });
+
+  it('changed after coming back: says we already have the earlier request', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(stored('ESS-FIRST-0003'));
+    fetchMock.mockResolvedValueOnce(taken());
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(screen.getByRole('alert').textContent).toMatch(/already got your earlier request/);
+  });
+
+  it('an "already sent" answer that nobody saw is given again', async () => {
+    const answer = pending();
+    flow();
+    await fillAndSend();
+    cleanup();
+    await answer(taken());
+    fetchMock.mockResolvedValueOnce(taken());
+    flow();
+    await fillAndSend();
+    expect(ids(1)).toEqual(ids(0));
+    expect(screen.getByRole('alert').textContent).toMatch(/already got your earlier request/);
+  });
+
+  // Next keeps a left page hidden (React Activity): its state stays, its effects stop until it is shown again.
+  it('a page Next only hid: shows the booking on return, and only then forgets the ids', async () => {
+    const answer = pending();
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <BookFlow catalog={fixtureCatalog} phone="+91 7977805245" />
+      </Activity>
+    );
+    const view = render(page('visible'));
+    await fillAndSend();
+    await act(async () => view.rerender(page('hidden')));
+    await answer(stored('ESS-FIRST-0004'));
+    expect(sessionStorage.getItem('ess-send-book')).not.toBeNull();
+    await act(async () => view.rerender(page('visible')));
+    expect(await screen.findByText('ESS-FIRST-0004')).toBeTruthy();
+    expect(sessionStorage.getItem('ess-send-book')).toBeNull();
+    expect(saved().lines).toHaveLength(0);
+  });
+});
+
 describe('StepWhere', () => {
   it('says whether we cover the pincode once the customer leaves the box', async () => {
     const { StepWhere, EMPTY_WHERE } = await import('@/components/book/step-where');
@@ -246,5 +431,80 @@ describe('BookFlow note pre-fill from the customer account (S11b)', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).message).toBe('Service for my LG Window AC.');
     expect(await screen.findByText('ESS-LOCL-DEV3')).toBeTruthy();
     expect(sessionStorage.getItem('ess-book-note')).toBeNull();
+  });
+});
+
+// N-1: Next keeps a left page hidden, so without a restart the old "Request sent" is still there on return.
+describe('BookFlow opened again after a booking (N-1)', () => {
+  const stored = (code: string) => new Response(JSON.stringify({ trackingCode: code, intakeNumber: 'WEB-8' }), { status: 200 });
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <BookFlow catalog={fixtureCatalog} phone="+91 7977805245" />
+    </Activity>
+  );
+  const jet = { type: 'SERVICE' as const, ref: 'SVC-JET-WASH', name: 'Jet wash' };
+  const diag = { type: 'SERVICE' as const, ref: 'SVC-DIAG', name: 'Diagnosis visit' };
+  const refs = () => saved().lines.map((l: { ref: string }) => l.ref);
+  const body = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body);
+  /** What the Services page's "Add" does while /book is hidden. */
+  const addElsewhere = () => {
+    const now = saved().lines;
+    localStorage.setItem('ess-basket', JSON.stringify({ v: 1, lines: [...now, { ...diag, key: lineKey(diag.type, diag.ref), quantity: 1 }] }));
+    window.dispatchEvent(new Event('ess-basket-change'));
+  };
+  beforeEach(() => saveBasket([jet]));
+
+  it('leave, add an item, return: a fresh booking with the new item, and it can be sent', async () => {
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0010'));
+    const view = render(page('visible'));
+    await fillAndSend();
+    expect(screen.getByText('ESS-FIRST-0010')).toBeTruthy();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.queryByText('ESS-FIRST-0010')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(stored('ESS-SECOND-0010'));
+    await fillAndSend();
+    expect(screen.getByText('ESS-SECOND-0010')).toBeTruthy();
+    expect(body(1).clientRequestId).not.toBe(body(0).clientRequestId);
+    expect(body(1).items.map((i: { ref: string }) => i.ref)).toEqual(['SVC-DIAG']);
+  });
+
+  it('an answer nobody saw: shown on return without a second send, keeping the item added meanwhile', async () => {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const view = render(page('visible'));
+    await fillAndSend();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => answer(stored('ESS-FIRST-0011')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.getByText('ESS-FIRST-0011')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Seen now: leaving again starts over.
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.queryByText('ESS-FIRST-0011')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+  });
+
+  it('a full reload after a booking is a fresh booking with the new item', async () => {
+    fetchMock.mockResolvedValueOnce(stored('ESS-FIRST-0012'));
+    flow();
+    await fillAndSend();
+    cleanup();
+    addElsewhere();
+    flow();
+    expect(screen.queryByText('ESS-FIRST-0012')).toBeNull();
+    expect(screen.getByText('Diagnosis visit')).toBeTruthy();
+    expect(refs()).toEqual(['SVC-DIAG']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

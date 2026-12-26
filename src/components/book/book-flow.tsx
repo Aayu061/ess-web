@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useBasket } from '@/components/basket/use-basket';
-import { useRequestSubmit } from '@/components/forms/use-request-submit';
+import { startsOverAfterSend, useRequestSubmit } from '@/components/forms/use-request-submit';
 import { Button } from '@/components/ui/button';
 import { priceLine } from '@/lib/basket-pricing';
 import type { NewLine } from '@/lib/basket';
@@ -74,12 +74,14 @@ function whereErrors(w: WhereValue): Record<string, string> {
  * /book: services and AMC plans in three steps, sent to PYS as one basket. New ACs are not booked
  * here: they are enquired about on /enquiry.
  */
-export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services' | 'amcPlans'>; phone: string }) {
+type BookProps = { catalog: Pick<Catalog, 'services' | 'amcPlans'>; phone: string };
+
+function BookForm({ catalog, phone, startOver }: BookProps & { startOver: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
-  const { basket, add, has, remove, setQuantity, setAc, clear } = useBasket();
-  const submit = useRequestSubmit();
+  const { basket, add, has, remove, setQuantity, setAc } = useBasket();
+  const submit = useRequestSubmit('book', startOver);
   const [step, setStep] = useState<Step>(1);
   const [where, setWhere] = useState<WhereValue>(EMPTY_WHERE);
   const [details, setDetails] = useState<DetailsValue>(() => ({ ...EMPTY_DETAILS, note: cleanBookNote(query.get('note')) || savedNote() }));
@@ -136,13 +138,16 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
   }, [submit.fields, localErrors, step]);
 
   const done = useRef<HTMLDivElement>(null);
+  // The lines in the booking being sent: only these leave the basket, not ones added while it was on its way.
+  const sent = useRef<string[]>([]);
   useEffect(() => {
     if (submit.state !== 'done') return;
-    clear();
+    sent.current.forEach(remove);
+    sent.current = [];
     rememberNote(null);
     done.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     done.current?.focus();
-  }, [submit.state, clear]);
+  }, [submit.state, remove]);
 
   const goTo = (s: Step) => {
     setLocalErrors({});
@@ -161,25 +166,28 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
 
   async function send() {
     const sentLines = basket.lines;
-    const fields = await submit.send((ref) => ({
-      kind: 'BASKET',
-      ref,
-      // The booking list only ever holds services and AMC plans (ACs live in the enquiry list).
-      items: basket.lines.map((l) => ({ type: l.type as 'SERVICE' | 'AMC', ref: l.ref, quantity: l.quantity, ...(l.ac ? { ac: l.ac } : {}) })),
-      contact: { name: details.name, phone: details.phone, email: details.email },
-      address: {
-        line: where.line,
-        area: where.area,
-        landmark: where.landmark,
-        city: where.city === 'Other' ? where.cityOther : where.city,
-        pincode: where.pincode.replace(/\s+/g, ''),
-      },
-      when: { date: where.date || undefined, slot: where.slot || undefined },
-      message: details.note,
-      consent: { privacy: details.consent.privacy as true, marketing: details.consent.marketing },
-      hp: details.consent.hp,
-      elapsedMs: submit.elapsedMs(),
-    }));
+    const fields = await submit.send((ref) => {
+      sent.current = sentLines.map((l) => l.key);
+      return {
+        kind: 'BASKET',
+        ref,
+        // The booking list only ever holds services and AMC plans (ACs live in the enquiry list).
+        items: basket.lines.map((l) => ({ type: l.type as 'SERVICE' | 'AMC', ref: l.ref, quantity: l.quantity, ...(l.ac ? { ac: l.ac } : {}) })),
+        contact: { name: details.name, phone: details.phone, email: details.email },
+        address: {
+          line: where.line,
+          area: where.area,
+          landmark: where.landmark,
+          city: where.city === 'Other' ? where.cityOther : where.city,
+          pincode: where.pincode.replace(/\s+/g, ''),
+        },
+        when: { date: where.date || undefined, slot: where.slot || undefined },
+        message: details.note,
+        consent: { privacy: details.consent.privacy as true, marketing: details.consent.marketing },
+        hp: details.consent.hp,
+        elapsedMs: submit.elapsedMs(),
+      };
+    });
     // Item errors stick to their line (by key), so removing another line never moves them.
     setLineErrors(
       Object.fromEntries(
@@ -203,6 +211,8 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
   }
 
   const sending = submit.state === 'sending';
+  // The send itself failed (no field to fix): the same button now says so, and sends the same request again.
+  const failed = submit.state === 'error' && !submit.alreadySent && Object.keys(submit.fields).length === 0;
 
   return (
     <div ref={panel} className="scroll-mt-28">
@@ -212,6 +222,10 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
           request will be linked to it. Please check them before sending.
         </p>
       )}
+      {/* Phones show only the numbers in the step row, so the step is named here (and read out when it changes). */}
+      <p data-testid="step-line" aria-live="polite" className="mb-2 text-sm font-semibold text-ink sm:hidden">
+        Step {step} of {STEP_NAMES.length}: {STEP_NAMES[step - 1]}
+      </p>
       <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Steps">
         {STEP_NAMES.map((name, i) => {
           const n = (i + 1) as Step;
@@ -247,8 +261,10 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
         {priced.length > 0 && <BasketSummary priced={priced} compact={step > 1} />}
 
         {submit.error && step === 3 && (
-          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
-            {submit.error}
+          <p role="alert" className="mt-5 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
+            {submit.alreadySent
+              ? `We already got your earlier request, so your latest changes were not added. Call us on ${phone} to change it. Send a new request only if you want a second booking.`
+              : submit.error}
           </p>
         )}
 
@@ -266,8 +282,8 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
                 Continue
               </Button>
             ) : (
-              <Button size="lg" onClick={() => void send()} disabled={sending || unavailable}>
-                {sending ? 'Sending… this can take up to a minute' : 'Send request'}
+              <Button size="lg" variant={submit.alreadySent && !sending ? 'quiet' : undefined} onClick={() => void send()} disabled={sending || unavailable}>
+                {sending ? 'Sending… this can take up to a minute' : submit.alreadySent ? 'Send a new request' : failed ? 'Try again' : 'Send request'}
               </Button>
             )}
           </div>
@@ -285,3 +301,5 @@ export function BookFlow({ catalog, phone }: { catalog: Pick<Catalog, 'services'
     </div>
   );
 }
+
+export const BookFlow = startsOverAfterSend<BookProps>(BookForm);

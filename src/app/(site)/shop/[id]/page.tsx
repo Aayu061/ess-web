@@ -141,7 +141,7 @@ export default async function ProductPage({ params }: Props) {
                 )}
               </p>
             )}
-            <p className={p.inStock ? 'mt-2 text-sm font-semibold text-cool' : 'mt-2 text-sm font-semibold text-heat'}>{stockText(p.inStock, p.seller)}</p>
+            <p className={p.inStock ? 'mt-2 text-sm font-semibold text-cool' : 'mt-2 text-sm font-semibold text-heat-text'}>{stockText(p.inStock, p.seller)}</p>
           </div>
           <AddToEnquiry className="mt-5" label={p.price === null ? 'Ask for a price' : 'Add to enquiry'} line={{ type: 'PRODUCT', ref: p.id, name: p.name }} />
           <a href={`tel:${tel}`} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-cool underline-offset-4 hover:underline">

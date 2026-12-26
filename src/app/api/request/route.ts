@@ -77,7 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (err instanceof PysError && err.status === 409) {
       return Response.json(
-        { error: 'Your request is still being sent. Please wait a few seconds and tap Send again.' },
+        { error: 'Your request is still being sent. Please wait a few seconds, then try again.' },
         { status: 503, headers: NO_STORE },
       );
     }

@@ -22,6 +22,7 @@ export default async function BookPage() {
   return (
     <>
       <PageBanner
+        slim
         title="Your request"
         intro="Services and AMC plans in one request. We call you to confirm the visit and the price."
         crumbs={[{ href: '/book', label: 'Book' }]}

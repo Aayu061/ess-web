@@ -59,7 +59,7 @@ export function ProblemDock({ services, className }: { services: PickerService[]
     <div className={cn('flex flex-col items-start gap-3', className)}>
       <div aria-live="polite" className="w-full">
         {problem && answer && (
-          <div key={problem.id} className="glass pop-in flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[20px] px-5 py-3.5 text-ink">
+          <div key={problem.id} className="glass pop-in flex flex-wrap md:w-fit items-center gap-x-5 gap-y-2 rounded-[20px] px-5 py-3.5 text-ink">
             <div>
               {answer.serviceName && <p className="text-sm font-semibold text-muted">{answer.serviceName}</p>}
               <p className="tabular text-xl font-extrabold">

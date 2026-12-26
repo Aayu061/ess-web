@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import { useSitePath } from '@/lib/site-path';
 import { useEffect, useState } from 'react';
-import { Phone } from 'lucide-react';
-import { buttonStyles } from '@/components/ui/button';
+import { CalendarCheck, Phone } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { SHOP_OPEN } from '@/lib/shop-mode';
 import { WhatsAppIcon } from './whatsapp-icon';
@@ -17,77 +16,112 @@ import { WhatsAppIcon } from './whatsapp-icon';
  */
 const PAGES_WITH_OWN_CTA: readonly string[] = SHOP_OPEN ? ['/'] : ['/', '/shop'];
 
+/** Booking and tracking are the job itself: no phone bar (and no space kept for it) there. */
+const PAGES_WITHOUT_BAR: readonly string[] = ['/book', '/track'];
+
+/** A field that brings up the phone keyboard. */
+function isTextField(el: EventTarget | null): boolean {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].includes(el.type);
+}
+
+/** How long after a text field is left the phone bar returns. */
+const BAR_RETURN_MS = 400;
+
+const BAR_ITEM = 'flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-transform duration-150 active:scale-95';
+
 /**
- * Always one tap away: WhatsApp and Call (bottom right), and on phones a yellow Book pill (bottom left). On a page
- * with its own first-screen buttons (PAGES_WITH_OWN_CTA) both wait until those buttons have scrolled out of view:
- * the pill on phones, the WhatsApp/Call pair below 1360 px (narrower than that the 1200 px content leaves too little
- * margin and the pair would sit on it; wider, it stays in the margin and shows at once). Other pages show them at once.
+ * Always one tap away. Phones (below 768 px): one slim bar along the bottom with Book, WhatsApp and Call, plus the
+ * same height of space at the end of the page so it never covers the footer. The bar steps out of the way while a
+ * text field is being typed in (so it never sits on the field above the keyboard), and on /book and /track.
+ * Computers: round WhatsApp and Call buttons, bottom right.
+ *
+ * On a page with its own first-screen buttons (PAGES_WITH_OWN_CTA) both wait until those have scrolled out of view.
+ * The round buttons only need to wait below 1360 px (wider, they sit in the margin beside the 1200 px content), and
+ * they also step aside for the page's later button groups and the footer.
  */
 export function FloatingContact({ phone, whatsapp }: { phone: string; whatsapp: string | null }) {
   const pathname = useSitePath();
-  const [heroBook, setHeroBook] = useState<{ path: string; visible: boolean; aside: boolean } | null>(null);
+  const [seen, setSeen] = useState<{ path: string; first: boolean; any: boolean } | null>(null);
+  const [typingOn, setTypingOn] = useState<string | null>(null);
   const tel = phone.replace(/[^+\d]/g, '');
   const wa = (whatsapp ?? phone).replace(/\D/g, '');
-  const text = encodeURIComponent('Hello Extreme Sales & Services, I need help with my AC.');
+  const waHref = `https://wa.me/${wa}?text=${encodeURIComponent('Hello Extreme Sales & Services, I need help with my AC.')}`;
 
   useEffect(() => {
     const targets = [...document.querySelectorAll('#hero-book, [data-page-cta]')];
-    // A page may have no first-screen buttons but still mark areas to keep clear (the open shop's toolbar).
-    if (targets.length === 0 && !document.querySelector('[data-float-aside]')) return;
+    if (targets.length === 0) return;
     // The page's own button groups. The first one counts as "showing" until it has scrolled past (above the screen):
-    // a short phone shows the heading before the buttons. Any later group counts while it is on screen, so the
-    // floating buttons never sit on top of the page's own Call / WhatsApp / message buttons. On these pages the site
-    // footer counts too: while it is on screen the floating buttons step aside, so its links (Privacy notice, Terms…)
-    // are never under them; the footer has the phone number and email itself.
-    const footer = targets.length > 0 && PAGES_WITH_OWN_CTA.includes(pathname) ? document.querySelector('footer') : null;
+    // a short phone shows the heading before the buttons. Any later group counts while it is on screen. On these
+    // pages the site footer counts too, for the round buttons, so they are never on its links.
+    const footer = PAGES_WITH_OWN_CTA.includes(pathname) ? document.querySelector('footer') : null;
     if (footer) targets.push(footer);
-    // Areas marked [data-float-aside] (the coming-soon /shop's "What's coming" cards; the open shop's toolbar and
-    // filter chips): on phones only, the floating buttons also step aside while one is on screen, so they never pass
-    // over its text or sit on its controls.
-    const asides = [...document.querySelectorAll('[data-float-aside]')];
     const showing = new Map<Element, boolean>();
     const io = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         const first = entry.target === targets[0];
         showing.set(entry.target, entry.isIntersecting || (first && (entry.boundingClientRect?.top ?? -1) > 0));
       }
-      setHeroBook({
-        path: pathname,
-        visible: [...showing].some(([el, on]) => on && !asides.includes(el)),
-        aside: asides.some((el) => showing.get(el)),
-      });
+      setSeen({ path: pathname, first: showing.get(targets[0]) ?? false, any: [...showing.values()].some(Boolean) });
     });
-    for (const t of [...targets, ...asides]) io.observe(t);
+    for (const t of targets) io.observe(t);
     return () => io.disconnect();
   }, [pathname]);
 
-  const ownCtaOffScreen = heroBook?.path === pathname && !heroBook.visible;
-  const ownCtaShowing = PAGES_WITH_OWN_CTA.includes(pathname) && !ownCtaOffScreen;
-  // Phones only: the Book pill is md:hidden anyway, and the WhatsApp/Call pair below uses `hidden md:flex`.
-  const asideShowing = heroBook?.path === pathname && heroBook.aside;
-  const showBook = pathname !== '/book' && !ownCtaShowing && !asideShowing;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Not at once: a field loses focus while the finger is still on the button the visitor is tapping.
+    const off = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setTypingOn(null), BAR_RETURN_MS);
+    };
+    const on = (e: FocusEvent) => {
+      if (!isTextField(e.target)) return off();
+      clearTimeout(timer);
+      setTypingOn(pathname);
+    };
+    document.addEventListener('focusin', on);
+    document.addEventListener('focusout', off);
+    return () => {
+      clearTimeout(timer);
+      setTypingOn(null);
+      document.removeEventListener('focusin', on);
+      document.removeEventListener('focusout', off);
+    };
+  }, [pathname]);
+
+  const ownCta = PAGES_WITH_OWN_CTA.includes(pathname);
+  const reported = seen?.path === pathname ? seen : null;
+  const computerWaits = ownCta && (reported?.any ?? true);
+  const hasBar = !PAGES_WITHOUT_BAR.includes(pathname);
+  const showBar = hasBar && typingOn !== pathname && !(ownCta && (reported?.first ?? true));
 
   return (
     <>
-      {showBook && (
-        <Link
-          href="/book"
-          data-testid="floating-book"
-          className={cn(buttonStyles({ size: 'md' }), 'pop-in fixed bottom-4 left-4 z-40 md:hidden')}
+      {hasBar && <div aria-hidden="true" data-phone-bar-space className="h-16 bg-surface md:hidden print:hidden" />}
+      {showBar && (
+        <nav
+          aria-label="Book or contact us"
+          data-testid="phone-bar"
+          className="pop-in fixed inset-x-0 bottom-0 z-40 flex h-16 items-center gap-2 border-t border-line bg-surface px-3 text-ink md:hidden [body:has(#page-menu)_&]:hidden"
         >
-          Book a service
-        </Link>
+          <Link href="/book" className={cn(BAR_ITEM, 'bg-taxi text-taxi-ink')}>
+            <CalendarCheck aria-hidden="true" size={20} />
+            Book
+          </Link>
+          <a href={waHref} target="_blank" rel="noopener noreferrer" className={cn(BAR_ITEM, 'border border-line')}>
+            <WhatsAppIcon size={20} className="text-whatsapp" />
+            WhatsApp
+          </a>
+          <a href={`tel:${tel}`} className={cn(BAR_ITEM, 'border border-line')}>
+            <Phone aria-hidden="true" size={20} />
+            Call
+          </a>
+        </nav>
       )}
-      {/* While the page's own buttons show, these wait (below 1360 px), so they never cover them. Over a
-          [data-float-aside] section they wait on phones only (below 768 px); tablet and desktop are unchanged. */}
-      <div
-        className={cn(
-          'fixed right-4 bottom-4 z-40 flex-col gap-3 sm:right-6 sm:bottom-6',
-          ownCtaShowing ? 'hidden min-[1360px]:flex' : asideShowing ? 'hidden md:flex' : 'flex',
-        )}
-      >
+      <div className={cn('fixed right-6 bottom-6 z-40 hidden flex-col gap-3', computerWaits ? 'min-[1360px]:flex' : 'md:flex')}>
         <a
-          href={`https://wa.me/${wa}?text=${text}`}
+          href={waHref}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Chat with us on WhatsApp"

@@ -386,6 +386,22 @@ html {
   height: calc(clamp(190px, 30vh, 280px) + var(--header-h));
   margin-top: calc(-1 * var(--header-h));
 }
+/* Phones: about half that, so the page itself starts on the first screen. Smallest where the form is the point
+   (Book, Track): the title panel then starts just under the menu. */
+@media (max-width: 760px) {
+  .page-banner {
+    height: calc(80px + var(--header-h));
+  }
+  .page-banner-slim {
+    height: calc(48px + var(--header-h));
+  }
+}
+/* Phones: a button reached by keyboard or scrolled to by the browser stops above the bottom contact bar. */
+@media (max-width: 767px) {
+  html:has([data-phone-bar-space]) {
+    scroll-padding-bottom: 5rem;
+  }
+}
 .banner-photo {
   object-position: 50% 18%;
 }

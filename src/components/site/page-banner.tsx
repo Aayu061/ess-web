@@ -40,15 +40,18 @@ export function PageBanner({
   intro,
   crumbs = [],
   children,
+  slim = false,
 }: {
   title: string;
   intro?: string;
   crumbs?: Crumb[];
   children?: React.ReactNode;
+  /** Phones only: the shortest photo strip (Book and Track). */
+  slim?: boolean;
 }) {
   return (
     <div className="relative">
-      <div className="page-banner relative overflow-hidden" aria-hidden="true">
+      <div className={cn('page-banner relative overflow-hidden', slim && 'page-banner-slim')} aria-hidden="true">
         <BannerPicture theme="day" />
         <BannerPicture theme="night" />
         <div className="banner-air absolute inset-0" />

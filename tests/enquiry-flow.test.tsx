@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import products from '../dev/fixtures/products.json';
@@ -100,5 +101,58 @@ describe('EnquiryFlow', () => {
     await act(async () => fireEvent.click(send));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText('Please tick this box so we can handle your request.')).toBeTruthy();
+  });
+});
+
+// N-1: Next keeps a left page hidden, so without a restart the old "Enquiry sent" is still there on return.
+describe('EnquiryFlow opened again after an enquiry (N-1)', () => {
+  const stored = (code: string) => new Response(JSON.stringify({ trackingCode: code, intakeNumber: 'WEB-7' }), { status: 200 });
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <EnquiryFlow products={all} phone="+91 7977805245" />
+    </Activity>
+  );
+  const refs = () => saved().lines.map((l: { ref: string }) => l.ref);
+  /** What the shop's "Ask for a price" does while /enquiry is hidden. */
+  const addElsewhere = () => {
+    const now = saved().lines;
+    localStorage.setItem('ess-enquiry', JSON.stringify({ v: 1, lines: [...now, { key: lineKey('PRODUCT', voltas.id), type: 'PRODUCT', ref: voltas.id, name: voltas.name, quantity: 1 }] }));
+    window.dispatchEvent(new Event('ess-basket-change'));
+  };
+  async function fillAndSend() {
+    type(/^Your name/, 'Asha Rao');
+    type(/^Mobile number/, '98765 43210');
+    type(/^Area or locality/, 'Vashi Sector 17');
+    act(() => fireEvent.click(screen.getByRole('checkbox', { name: /I agree that/ })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send enquiry' })));
+  }
+  beforeEach(() => saveList([daikin.id]));
+
+  it('leave, add an AC, return: a fresh enquiry with the new AC', async () => {
+    fetchMock.mockResolvedValueOnce(stored('ESS-ENQR-0010'));
+    const view = render(page('visible'));
+    await fillAndSend();
+    expect(screen.getByText('ESS-ENQR-0010')).toBeTruthy();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.queryByText('ESS-ENQR-0010')).toBeNull();
+    expect(screen.getByText(voltas.name)).toBeTruthy();
+    expect(refs()).toEqual([voltas.id]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer nobody saw: shown on return without a second send, keeping the AC added meanwhile', async () => {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const view = render(page('visible'));
+    await fillAndSend();
+    await act(async () => view.rerender(page('hidden')));
+    await act(async () => answer(stored('ESS-ENQR-0011')));
+    await act(async () => addElsewhere());
+    await act(async () => view.rerender(page('visible')));
+    expect(screen.getByText('ESS-ENQR-0011')).toBeTruthy();
+    expect(refs()).toEqual([voltas.id]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

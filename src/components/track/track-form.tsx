@@ -79,7 +79,7 @@ export function TrackForm({ initialCode }: { initialCode: string }) {
         </Field>
       </div>
       {failure && (
-        <p role="alert" className="mt-4 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat">
+        <p role="alert" className="mt-4 rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
           {failure}
         </p>
       )}

@@ -77,7 +77,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         heading: 'Who can see it',
         paragraphs: [
           'Our staff, and the technician who visits you. If you ask about an AC sold by another seller, that seller receives the details needed to answer you.',
-          'Our service providers process data only for us and under our instructions. Supabase stores our database and files in Mumbai, India. Render runs our business system and Vercel runs this website, both in the United States; your details pass through these services when the website and our staff use them. Google sends our emails.',
+          'Our service providers process data only for us and under our instructions. Supabase stores our database and files in Mumbai, India. Render runs our business system in Singapore. Vercel runs this website, mainly in the United States. Your details pass through these services when the website and our staff use them. Google sends our emails and stores encrypted backup copies of our records.',
         ],
       },
       {
@@ -95,6 +95,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
           'As long as needed to provide the service, and invoices and billing records for the period GST and accounting law require (currently 6 years).',
           'Sign-in codes stop working after 10 minutes, and their fingerprints are deleted after 7 days. A website sign-in ends after 7 days without use, after 30 days at most, when you sign out, when your account is switched off, or when the email address we have on record for you changes. The record of an ended sign-in is deleted after 30 days.',
           'Internet-address fingerprints used to limit sign-in attempts are deleted within about 2 days. The fingerprint kept with a request you send is deleted after 30 days; the request itself is kept as described above.',
+          'We make encrypted backup copies of our records every day, so that nothing is lost if a system fails. Backup copies are normally deleted after 30 days, so details we have erased can stay in a backup until then.',
         ],
       },
       {
