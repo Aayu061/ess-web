@@ -135,7 +135,7 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
           {p.pendingRevision && (
             <Link
               href={listingHref(p.pendingRevision.id)}
-              className="inline-flex items-center rounded-full border border-taxi/60 bg-taxi/25 px-3 py-0.5 text-sm font-semibold whitespace-nowrap text-ink underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center rounded-full border border-taxi/60 bg-taxi/25 px-3 py-0.5 text-sm font-semibold whitespace-nowrap text-ink underline-offset-4 hover:underline"
             >
               Change pending
             </Link>
@@ -143,10 +143,10 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
         </span>
       </td>
       <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 md:min-w-56">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* The accessible names start with the visible word and say which AC. */}
-            <Link href={editHref(p.id)} aria-label={`Edit ${p.name}`} className={linkStyles}>
+            <Link href={editHref(p.id)} aria-label={`Edit ${p.name}`} className={`${linkStyles} min-w-11`}>
               Edit
             </Link>
             <Link href={historyHref(p.id)} aria-label={`History of ${p.name}`} className={linkStyles}>
@@ -215,7 +215,7 @@ export function ProductsTable({ products, filtered = false, empty, roles = [] }:
   }
   return (
     <div className="flex flex-col gap-3">
-      <p ref={noticeRef} tabIndex={-1} role="status" className={cn('font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', !done && 'sr-only')}>
+      <p ref={noticeRef} tabIndex={-1} role="status" className={cn('p-say font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', !done && 'sr-only')}>
         {done}
       </p>
       {products.length === 0 ? (
@@ -229,7 +229,7 @@ export function ProductsTable({ products, filtered = false, empty, roles = [] }:
 
 function ProductList({ products, roles, onDone }: { products: readonly AdminProduct[]; roles: readonly string[]; onDone: (text: string) => void }) {
   return (
-    <div className="glass rounded-[24px] max-md:contents">
+    <div className="p-card rounded-[24px] max-md:contents">
       <table className="w-full text-left text-ink max-md:block">
         <thead className="max-md:sr-only">
           <tr className="text-sm text-muted">

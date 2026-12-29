@@ -26,7 +26,7 @@ export function PysLink({ label, children, className }: { label: string; childre
 /** "We couldn't reach PYS…" with a way to load the page again. */
 export function PysUnreachable({ retryHref }: { retryHref: string }) {
   return (
-    <div role="alert" className="glass rounded-[24px] p-5 text-ink">
+    <div role="alert" className="p-card rounded-[24px] p-5 text-ink">
       <p className="font-semibold">We couldn&apos;t reach PYS. It may be waking up — try again in a minute.</p>
       {/* A full page load, so PYS is asked again even if this page was kept by the browser. */}
       <a href={retryHref} className={cn(buttonStyles({ variant: 'glass', size: 'sm' }), 'mt-4')}>

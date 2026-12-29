@@ -65,7 +65,7 @@ function ModelForm({
   const aria = (ids: { describedBy: string | undefined; invalid: boolean }) => ({ 'aria-describedby': ids.describedBy, 'aria-invalid': ids.invalid || undefined });
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate aria-labelledby="ac-form-heading" className="glass-strong rounded-[24px] p-4 sm:p-5">
+    <form ref={formRef} onSubmit={submit} noValidate aria-labelledby="ac-form-heading" className="p-card rounded-[24px] p-4 sm:p-5">
       <h2 id="ac-form-heading" ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
         {before ? 'Edit model' : 'Add a model'}
       </h2>
@@ -286,11 +286,11 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       <p className="max-w-3xl text-muted">
         The AC models on the website&apos;s New ACs page.{canEdit ? ' A change shows there at once.' : ' Only an ESS Admin can change them.'}
       </p>
-      <p ref={notice} role="status" tabIndex={-1} className={cn('font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', (!done || done.problem) && 'sr-only')}>
+      <p ref={notice} role="status" tabIndex={-1} className={cn('p-say font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', (!done || done.problem) && 'sr-only')}>
         {done?.problem ? null : done?.text}
       </p>
       {done?.problem && (
-        <p role="alert" className="font-semibold text-heat-text">
+        <p role="alert" className="p-say font-semibold text-heat-text">
           {done.text}
         </p>
       )}
@@ -314,9 +314,9 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       {shown.length !== rows.length && <p className="text-muted">{`Showing ${shown.length} of ${rows.length}`}</p>}
 
       {shown.length === 0 ? (
-        <p className="glass rounded-[24px] p-5 font-semibold">No model matches.</p>
+        <p className="p-card rounded-[24px] p-5 font-semibold">No model matches.</p>
       ) : (
-        <div className="glass rounded-[24px] max-xl:contents">
+        <div className="p-card rounded-[24px] max-xl:contents">
           <table className="w-full text-left max-xl:block">
             <thead className="max-xl:sr-only">
               <tr className="text-sm text-muted">

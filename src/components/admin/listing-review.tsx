@@ -32,7 +32,7 @@ import { PhotoThumb } from './photo-thumb';
 
 /** `closed`: ESS closed the seller's draft, which the seller did not withdraw. */
 export function ListingStatusBadge({ status, closed = false }: { status: RevisionStatus; closed?: boolean }) {
-  return <span className={cn('inline-flex rounded-full px-3 py-0.5 text-sm font-semibold whitespace-nowrap', closed ? 'bg-heat/12 text-heat-text' : STATUS_TONE[status])}>{closed ? 'Closed by ESS' : statusLabel(status)}</span>;
+  return <span className={cn('inline-flex rounded-full px-3 py-0.5 text-sm font-semibold whitespace-nowrap', closed ? 'bg-heat/12 text-heat-text' : STATUS_TONE[status], '[.portal_&]:bg-(--card-solid)')}>{closed ? 'Closed by ESS' : statusLabel(status)}</span>;
 }
 
 /** A photo field's value: the picture (or "Photo not available"), with its address beneath for ESS. */
@@ -130,7 +130,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+      <div className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
           <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change to a live product'}</span>
@@ -150,12 +150,12 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
         {actions.includes('close') && <p className="text-ink">{LISTING_MESSAGES.sellerDraftClose}</p>}
       </div>
 
-      <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
+      <section aria-label="Changes" className="p-card rounded-[24px] p-2 text-ink sm:p-3">
         {fields.length > 0 ? <ChangeTable fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} /> : <p className="p-3 text-muted">Nothing is different from the live listing.</p>}
       </section>
 
       {actions.length > 0 && (
-        <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+        <div className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
           {(actions.includes('reject') || actions.includes('close')) && (
             <Field label={actions.includes('close') ? 'Reason (needed to close)' : 'Reason (needed to reject)'} hint={rev.authorKind === 'SELLER' ? 'The seller sees this reason.' : 'Staff see this reason.'} error={reasonError}>
               {({ id, describedBy, invalid }) => (

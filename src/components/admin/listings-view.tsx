@@ -14,6 +14,8 @@ import { StatusTabs } from './status-tabs';
 
 const LIST = '/admin/listings';
 const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
+/* On the bare page a link is ink with an underline (app/portal.css). */
+const pageLink = 'p-link-page inline-flex min-h-11 items-center';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -66,12 +68,12 @@ export async function ListingsScreen({ searchParams }: { searchParams: Promise<S
         tabs={LISTING_TABS.map((t) => ({ key: t.key, label: t.label, href: t.key === 'review' ? LIST : `${LIST}?tab=${t.key}` }))}
       />
       {revisions.length === 0 ? (
-        <div className="glass rounded-[24px] p-6 text-ink">
+        <div className="p-card rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">Nothing here.</p>
           <p className="mt-1 text-muted">New listings and changes appear here as staff draft and send them.</p>
         </div>
       ) : (
-        <ul aria-label="Listings" className="glass flex flex-col rounded-[24px] text-ink">
+        <ul aria-label="Listings" className="p-card flex flex-col rounded-[24px] text-ink">
           {revisions.map((rev) => (
             <li key={rev.id} className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -90,7 +92,7 @@ export async function ListingsScreen({ searchParams }: { searchParams: Promise<S
       {(page > 0 || hasMore) && (
         <nav aria-label="Listing pages" className="flex flex-wrap items-center justify-between gap-3 text-ink">
           {page > 0 ? (
-            <Link href={pageHref(page - 1)} className={linkStyles}>
+            <Link href={pageHref(page - 1)} className={pageLink}>
               Newer
             </Link>
           ) : (
@@ -98,7 +100,7 @@ export async function ListingsScreen({ searchParams }: { searchParams: Promise<S
           )}
           <span className="text-sm text-muted">Page {page + 1}</span>
           {hasMore ? (
-            <Link href={pageHref(page + 1)} className={linkStyles}>
+            <Link href={pageHref(page + 1)} className={pageLink}>
               Older
             </Link>
           ) : (
@@ -143,7 +145,7 @@ export async function ListingDetailScreen({ params, searchParams }: { params: Pr
         <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
         <span>Seller: {rev.sellerName ?? 'Unknown'}</span>
         {rev.kind === 'CHANGE' && (
-          <Link href={historyHref(rev.productId)} className={linkStyles}>
+          <Link href={historyHref(rev.productId)} className={pageLink}>
             History
           </Link>
         )}

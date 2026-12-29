@@ -170,7 +170,7 @@ export function AcPriceCalculator() {
         <p className="mt-2 max-w-3xl text-muted">Work out what a customer pays for a new AC. Nothing is saved.</p>
       </div>
 
-      <section aria-labelledby="calc-ac" className="glass rounded-[24px] p-4 sm:p-5">
+      <section aria-labelledby="calc-ac" className="p-card rounded-[24px] p-4 sm:p-5">
         <h2 id="calc-ac" className="text-xl font-bold">
           1. AC
         </h2>
@@ -237,7 +237,7 @@ export function AcPriceCalculator() {
         <h2 id="calc-customer" className="text-xl font-bold">
           2. Price for the customer
         </h2>
-        <div className="glass mt-4 rounded-[24px] max-lg:contents">
+        <div className="p-card mt-4 rounded-[24px] max-lg:contents">
           <table ref={table} aria-labelledby="calc-customer" className="w-full text-left max-lg:mt-4 max-lg:block lg:table-fixed">
             <thead className="max-lg:sr-only">
               <tr className="text-sm text-muted">
@@ -332,7 +332,7 @@ export function AcPriceCalculator() {
         </div>
       </section>
 
-      <section aria-label="Total" className="glass-strong flex flex-col gap-3 rounded-[24px] p-4 sm:p-5">
+      <section aria-label="Total" className="p-card flex flex-col gap-3 rounded-[24px] p-4 sm:p-5">
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-lg font-semibold">Customer pays</span>
           <span className="text-4xl font-bold tabular-nums">{pays === null || belowZero ? '–' : paiseText(pays)}</span>

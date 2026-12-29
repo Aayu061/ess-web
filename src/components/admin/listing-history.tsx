@@ -12,7 +12,7 @@ const when = (v: string | null) => (v ? (formatDate(v) ?? v) : null);
 export function ListingHistory({ revisions }: { revisions: readonly RevisionView[] }) {
   if (revisions.length === 0) {
     return (
-      <div className="glass rounded-[24px] p-6 text-ink">
+      <div className="p-card rounded-[24px] p-6 text-ink">
         <p className="text-muted">No changes have been made to this product yet.</p>
       </div>
     );
@@ -23,7 +23,7 @@ export function ListingHistory({ revisions }: { revisions: readonly RevisionView
         const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
         const decision = decisionWord(rev);
         return (
-          <li key={rev.id} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
+          <li key={rev.id} className="p-card flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
               <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change'}</span>

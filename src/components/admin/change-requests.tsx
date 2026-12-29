@@ -265,7 +265,7 @@ function RequestCard({ request, onDone, onFailed, onReload }: { request: AdminCh
   const headingId = useId();
   const { seller, status } = request;
   return (
-    <article aria-labelledby={headingId} className="glass flex min-w-0 flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <article aria-labelledby={headingId} className="p-card flex min-w-0 flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id={headingId} className="text-lg font-bold wrap-anywhere">
           <Link href={sellerHref(seller.id)} className="inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
@@ -322,7 +322,7 @@ export function ChangeRequestList({ requests, emptyText }: { requests: readonly 
         )}
       </div>
       {requests.length === 0 ? (
-        <p className="glass rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
+        <p className="p-card rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
       ) : (
         <ul aria-label="Change requests" className="flex flex-col gap-4">
           {requests.map((r) => (

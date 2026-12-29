@@ -211,7 +211,7 @@ function PlanCard({ plan }: { plan: AdminPlanPrice }) {
   );
 
   return (
-    <li className="glass rounded-[24px] p-4 text-ink sm:p-5">
+    <li className="p-card rounded-[24px] p-4 text-ink sm:p-5">
       <fieldset className="flex flex-wrap items-start gap-x-4 gap-y-3" disabled={busy}>
         <legend className="mb-2 text-lg font-bold">{current.name}</legend>
         <HiddenTag row={current} />
@@ -294,7 +294,7 @@ function ReadOnlyPlans({ plans }: { plans: readonly AdminPlanPrice[] }) {
   return (
     <ol className="flex flex-col gap-4">
       {visibleFirst(plans).map((p) => (
-        <li key={p.code} className="glass rounded-[24px] p-4 sm:p-5">
+        <li key={p.code} className="p-card rounded-[24px] p-4 sm:p-5">
           <p className="text-lg font-bold">{p.name}</p>
           {!onWebsite(p) && <p className="text-sm font-semibold text-muted">Not on the website</p>}
           <dl className="mt-2 flex flex-col gap-1">
@@ -319,7 +319,7 @@ export function PriceEditor({ prices, canEdit }: { prices: AdminPrices; canEdit:
   if (!canEdit) {
     return (
       <div className="flex flex-col gap-5 text-ink">
-        <section aria-labelledby="prices-services" className="glass rounded-[24px]">
+        <section aria-labelledby="prices-services" className="p-card rounded-[24px]">
           <h2 id="prices-services" className="px-4 pt-4 pb-2 text-xl font-bold sm:px-5">
             Services
           </h2>
@@ -336,7 +336,7 @@ export function PriceEditor({ prices, canEdit }: { prices: AdminPrices; canEdit:
   }
   return (
     <div className="flex flex-col gap-5 text-ink">
-      <section aria-labelledby="prices-services" className="glass rounded-[24px]">
+      <section aria-labelledby="prices-services" className="p-card rounded-[24px]">
         <h2 id="prices-services" className="px-4 pt-4 pb-2 text-xl font-bold sm:px-5">
           Services
         </h2>

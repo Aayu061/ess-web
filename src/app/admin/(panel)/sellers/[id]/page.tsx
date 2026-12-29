@@ -69,7 +69,7 @@ async function SellerUsersSection({ params }: { params: Params }) {
 export default function AdminSellerPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <>
-      <Link href="/admin/sellers" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+      <Link href="/admin/sellers" className="p-link-page inline-flex min-h-11 items-center">
         All sellers
       </Link>
       <SellerUserLinkProvider>

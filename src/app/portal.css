@@ -1642,6 +1642,29 @@
     }
   }
 
+  /* ---- Admin pages (components/admin): only what the shared parts do not cover. ---- */
+  /* Second buttons (Button variant="glass") look like .p-btn-quiet. components/ui is shared with the public pages. */
+  .portal[data-area='admin'] a.glass,
+  .portal[data-area='admin'] button.glass {
+    color: var(--quiet-ink);
+    background: linear-gradient(145deg, var(--quiet-a), var(--quiet-b));
+    border: 1px solid var(--quiet-line);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--up2);
+  }
+  /* A message or coloured words that would otherwise lie straight on the background. */
+  .portal .p-say {
+    padding: 8px 14px;
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    background: var(--card-solid);
+  }
+  /* A card that stays over scrolling text. */
+  .portal .p-card.p-solid {
+    background: var(--card-solid);
+  }
+
   /* Paper has no menu, and cards become plain boxes. */
   @media print {
     .portal .p-card {

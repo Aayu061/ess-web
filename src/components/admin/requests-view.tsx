@@ -37,7 +37,7 @@ function RequestsFilters({ q }: { q: RequestsQuery }) {
     <form
       action={searchRequests}
       key={`${requestsHref({ ...q, page: 1 })}|${q.search ?? ''}`}
-      className="glass grid gap-4 rounded-[24px] p-4 text-ink md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto] xl:items-start"
+      className="p-card grid gap-4 rounded-[24px] p-4 text-ink md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto] xl:items-start"
     >
       <Field label="Status">
         {({ id }) => (
@@ -93,7 +93,7 @@ function ClearFilters() {
 
 function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="glass rounded-[24px] p-6 text-ink">
+    <div className="p-card rounded-[24px] p-6 text-ink">
       <p className="text-lg font-bold">{title}</p>
       {children}
     </div>

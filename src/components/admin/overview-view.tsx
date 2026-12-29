@@ -275,9 +275,9 @@ export async function RecentActivity() {
   );
 }
 
-/* Inside a panel the table and the request cards are plain boxes, not glass on glass; badge colours that can be read. */
+/* Inside a panel the table and the request cards are plain boxes, not glass on glass. */
 const IN_PANEL =
-  '[&_.glass]:rounded-2xl [&_.glass]:border-line [&_.glass]:bg-transparent [&_.glass]:shadow-none [&_.glass]:backdrop-filter-none [&_.text-success]:text-(--ok) [&_.text-danger]:text-(--heat-text)';
+  '[&_.p-card]:rounded-2xl [&_.p-card]:border-line [&_.p-card]:bg-none [&_.p-card]:shadow-none [&_.p-card]:backdrop-filter-none';
 
 /** The newest requests, rejected ones left out. */
 export async function NewestRequests() {

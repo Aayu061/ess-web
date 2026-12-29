@@ -29,7 +29,7 @@ export function StatusTabs({ tabs, current, label, fullLoad = false }: { tabs: r
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'inline-flex min-h-11 items-center rounded-full border px-4 text-[15px] font-semibold tabular-nums',
-                  active ? 'border-cool bg-cool/10 text-cool' : 'glass border-line text-ink hover:bg-[var(--glass-strong)]',
+                  active ? 'border-cool bg-cool/10 text-cool [.portal_&]:border-transparent [.portal_&]:bg-taxi [.portal_&]:text-taxi-ink' : 'glass border-line text-ink hover:bg-[var(--glass-strong)]',
                 )}
               >
                 {tab.count === undefined ? tab.label : `${tab.label} (${tab.count})`}

@@ -33,7 +33,7 @@ function ProductsFilters({ query }: { query: ProductsQuery }) {
       aria-label="Find products"
       method="get"
       action="/admin/products"
-      className="glass grid gap-4 rounded-[24px] p-4 text-ink md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] md:items-start"
+      className="p-card grid gap-4 rounded-[24px] p-4 text-ink md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] md:items-start"
     >
       <Field label="Search" hint="Name, brand, model number or product ID.">
         {({ id, describedBy }) => <Input id={id} name="q" type="search" maxLength={100} defaultValue={query.q} aria-describedby={describedBy} />}
@@ -52,7 +52,7 @@ function ProductsFilters({ query }: { query: ProductsQuery }) {
       <div className="flex flex-wrap items-center gap-3 md:pt-8">
         <Button type="submit">Show products</Button>
         {(query.q || query.show !== 'all') && (
-          <Link href="/admin/products" className={linkStyles}>
+          <Link href="/admin/products" className={`${linkStyles} min-w-11`}>
             Clear
           </Link>
         )}
@@ -90,7 +90,7 @@ export async function ProductsScreen({ searchParams }: { searchParams: Promise<S
           roles={roles}
           filtered={query.show !== 'all'}
           empty={
-            <div className="glass rounded-[24px] p-6 text-ink">
+            <div className="p-card rounded-[24px] p-6 text-ink">
               <p className="text-lg font-bold">No products match</p>
               <p className="mt-1 text-muted">Try a shorter search, or another choice under &ldquo;On the website&rdquo;.</p>
               <Link href="/admin/products" className={linkStyles}>
@@ -100,7 +100,7 @@ export async function ProductsScreen({ searchParams }: { searchParams: Promise<S
           }
         />
       ) : (
-        <div className="glass rounded-[24px] p-6 text-ink">
+        <div className="p-card rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">No products yet</p>
           <p className="mt-1 text-muted">ACs you add here appear in the shop only after an ESS Admin approves them.</p>
         </div>
@@ -134,19 +134,19 @@ export async function ProductEditScreen({ params }: { params: Promise<{ id: stri
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
         <span className="tabular-nums">Product ID: {product.id}</span>
         {product.isPublished ? (
-          <a href={`/shop/${encodeURIComponent(product.id)}`} target="_blank" rel="noopener noreferrer" aria-label="See it in the shop (opens in a new tab)" className={linkStyles}>
+          <a href={`/shop/${encodeURIComponent(product.id)}`} target="_blank" rel="noopener noreferrer" aria-label="See it in the shop (opens in a new tab)" className="p-link-page inline-flex min-h-11 items-center">
             See it in the shop
             <ExternalLink aria-hidden="true" size={16} className="ml-1 shrink-0" />
           </a>
         ) : (
-          <span className="font-semibold text-heat-text">
+          <span className="p-say font-semibold text-heat-text">
             Hidden from the website{product.takenDownBy ? ` · ${TAKEN_DOWN_LABEL[product.takenDownBy]}` : ''}
           </span>
         )}
       </div>
       <div className="mt-6">
         {product.pendingRevision ? (
-          <div className="glass flex flex-col gap-3 rounded-[24px] p-5 text-ink">
+          <div className="p-card flex flex-col gap-3 rounded-[24px] p-5 text-ink">
             <p className="font-semibold">{LISTING_MESSAGES.openDraft}</p>
             <Link href={listingHref(product.pendingRevision.id)} className={linkStyles}>
               Open the change

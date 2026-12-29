@@ -24,7 +24,7 @@ function CreateSellerLink({ lead, className }: { lead: AdminLead; className?: st
 export function RequestsTable({ items, canCreateSeller = false }: { items: AdminLead[]; canCreateSeller?: boolean }) {
   return (
     <>
-      <div className="glass hidden overflow-x-auto rounded-[24px] xl:block">
+      <div className="p-card hidden overflow-x-auto rounded-[24px] xl:block">
         <table className="w-full text-left text-ink">
           <thead>
             <tr className="text-sm text-muted">
@@ -60,7 +60,11 @@ export function RequestsTable({ items, canCreateSeller = false }: { items: Admin
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   <PysLink label={`Open in PYS: ${it.intakeNumber}`}>Open in PYS</PysLink>
-                  {canCreateSeller && <CreateSellerLink lead={it} className="ml-3" />}
+                  {canCreateSeller && (
+                    <div>
+                      <CreateSellerLink lead={it} />
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -70,7 +74,7 @@ export function RequestsTable({ items, canCreateSeller = false }: { items: Admin
 
       <ul className="grid gap-3 md:grid-cols-2 xl:hidden">
         {items.map((it) => (
-          <li key={it.id} className="glass rounded-[24px] p-4 text-ink">
+          <li key={it.id} className="p-card rounded-[24px] p-4 text-ink">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold tabular-nums">{it.intakeNumber}</span>
               <StatusBadge status={statusLabel(it.status)} />
