@@ -2,6 +2,7 @@ import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import { serverEnv } from '@/lib/env';
 import { photoPathFromPys } from '@/lib/product-photo';
+import { AC_MODELS_KEY, shownAcModels, type AcModel } from '@/lib/ac-models';
 import { pysRequest } from '@/lib/pys/client';
 import { heroOfferCard, seasonNote, type HeroCard } from '@/lib/season';
 import type { BusinessIdentity, Catalog, ContentBlock, HomeHero, Product, ServiceArea } from '@/lib/pys/types';
@@ -50,6 +51,15 @@ export async function getContentBlocks(keys: string[]): Promise<Record<string, C
   cacheTag('content');
   const query = encodeURIComponent([...keys].sort().join(','));
   return (await pysRequest<{ blocks: Record<string, ContentBlock> }>('GET', `/content?keys=${query}`)).blocks;
+}
+
+/**
+ * The AC models on the website (ESS edits them on /admin/ac-models). A block that is missing, broken or cannot be read
+ * gives the built-in list, so the page never breaks.
+ */
+export async function getPublicAcModels(): Promise<AcModel[]> {
+  const blocks = await getContentBlocks([AC_MODELS_KEY]).catch(() => null);
+  return shownAcModels(blocks?.[AC_MODELS_KEY]?.body);
 }
 
 export async function getServiceAreas(): Promise<ServiceArea[]> {

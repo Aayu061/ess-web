@@ -6,7 +6,7 @@ import { buttonStyles } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { ProductArt } from '@/components/shop/product-art';
 import {
-  AC_MODELS,
+  AC_TYPE_LABELS,
   NO_AC_FILTERS,
   acModelAskName,
   acModelFacets,
@@ -20,17 +20,18 @@ import {
 import { cn } from '@/lib/cn';
 import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
 
-/** 85 cards at once are very long on a phone; the rest wait behind "Show more". */
+/** All the cards at once are very long on a phone; the rest wait behind "Show more". */
 const PAGE_SIZE = 12;
-const { brands: BRANDS } = acModelFacets(AC_MODELS);
+/** ProductArt reads the drawing from a name; the floor-standing drawing is the one it calls a tower. */
+const DRAWING_NAME = { split: 'split', window: 'window', cassette: 'cassette', floor: 'floor standing' } as const;
 
 /** One AC: a drawing of its type (never a brand photo), the facts, and the way to ask its price. */
 function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
   return (
     <li hidden={hidden} className="glass flex flex-col overflow-hidden rounded-3xl text-ink">
-      {/* The drawing repeats the "Split" / "Window" of the facts below. */}
+      {/* The drawing repeats the type ("Split", "Window" …) of the facts below. */}
       <div aria-hidden="true">
-        <ProductArt product={{ name: model.type, imageUrl: null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
+        <ProductArt product={{ name: DRAWING_NAME[model.type], imageUrl: null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div>
@@ -62,14 +63,15 @@ function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
  * The AC models with filters. Every model is in the server HTML. The filters are kept here only, never in the address:
  * the closed /shop is served at its clean address (closedShopRedirect in src/lib/shop-mode.ts).
  */
-export function AcModelList() {
+export function AcModelList({ models }: { models: readonly AcModel[] }) {
+  const { brands, types } = acModelFacets(models);
   const [filters, setFilters] = useState<AcFilters>(NO_AC_FILTERS);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const list = useRef<HTMLUListElement>(null);
   // The card to move to after "Show more", so the keyboard carries on at the first new one.
   const focusAt = useRef<number | null>(null);
   const count = useRef<HTMLParagraphElement>(null);
-  const shown = filterAcModels(AC_MODELS, filters);
+  const shown = filterAcModels(models, filters);
   const filtered = Object.values(filters).some(Boolean);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function AcModelList() {
             {({ id }) => (
               <Select id={id} value={filters.brand ?? ''} onChange={(e) => change({ brand: e.target.value || null })}>
                 <option value="">All brands</option>
-                {BRANDS.map((b) => (
+                {brands.map((b) => (
                   <option key={b} value={b}>
                     {b}
                   </option>
@@ -140,8 +142,11 @@ export function AcModelList() {
           {({ id }) => (
             <Select id={id} value={filters.type ?? ''} onChange={(e) => change({ type: (e.target.value || null) as AcModel['type'] | null })}>
               <option value="">Any</option>
-              <option value="split">Split</option>
-              <option value="window">Window</option>
+              {types.map((t) => (
+                <option key={t} value={t}>
+                  {AC_TYPE_LABELS[t]}
+                </option>
+              ))}
             </Select>
           )}
         </Field>

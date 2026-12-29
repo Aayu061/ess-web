@@ -13,6 +13,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { href: '/admin/enquiries', label: 'AC enquiries', adminOnly: false },
   { href: '/admin/requests', label: 'Requests', adminOnly: false },
   { href: '/admin/products', label: 'Products', adminOnly: false },
+  { href: '/admin/ac-models', label: 'AC models', adminOnly: false },
   { href: '/admin/sellers', label: 'Sellers', adminOnly: false },
   { href: '/admin/listings', label: 'Listings', adminOnly: false },
   { href: '/admin/content', label: 'Website text', adminOnly: false },

@@ -4,6 +4,7 @@ import { Container } from '@/components/site/container';
 import { WhatsAppIcon } from '@/components/site/whatsapp-icon';
 import { AcModelList } from '@/components/shop/ac-model-list';
 import { buttonStyles } from '@/components/ui/button';
+import type { AcModel } from '@/lib/ac-models';
 import type { BusinessIdentity } from '@/lib/pys/types';
 import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
 
@@ -11,12 +12,12 @@ import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
  * /shop while the AC marketplace is closed (src/lib/shop-mode.ts): the AC models ESS can get, each with "Ask for a
  * price", and how to reach ESS. Uses only the business's own contact details; no product data is read.
  */
-export function ClosedShop({ identity }: { identity: Pick<BusinessIdentity, 'phone' | 'whatsapp'> }) {
+export function ClosedShop({ identity, models }: { identity: Pick<BusinessIdentity, 'phone' | 'whatsapp'>; models: readonly AcModel[] }) {
   const tel = `tel:${identity.phone.replace(/[^+\d]/g, '')}`;
   const wa = `https://wa.me/${(identity.whatsapp ?? identity.phone).replace(/\D/g, '')}`;
   return (
     <Container className="py-8 sm:py-12">
-      <AcModelList />
+      <AcModelList models={models} />
       <p className="mt-6 max-w-[70ch] text-muted">
         We confirm the price and whether the AC is available when we reply. Star rating as given by the brand; please check the label.
       </p>

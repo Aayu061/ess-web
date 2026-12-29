@@ -57,18 +57,19 @@ function withModel(typed: string | null, line: string): string | null {
 const noSubscribe = () => () => {};
 const addressQuery = () => window.location.search;
 const onServer = () => '';
+const NO_LINES: Readonly<Record<string, string>> = {};
 
 /**
  * The prefill for "New AC" questions: "New AC Enquiry", and for "Ask for a price" on a listed model (&model=<id>) the
- * line naming it. Only an id in the list is used, and nothing from the address is ever shown. The list is loaded only
- * then, so it stays out of the /contact page's first load. `onModel` gets the line when the address turns to another
- * model and the customer has typed something by the time it is loaded (on a weak connection, while it was loading).
+ * line naming it. `modelLines` (from the server: one line for each AC on the website) is the only source, so only an id
+ * in the list is used and nothing from the address is ever shown. `onModel` gets the line when the customer has already
+ * typed something, or when the address turns to another model.
  */
-function usePrefill(typed: boolean, onModel: (line: string) => void): string {
+function usePrefill(modelLines: Readonly<Record<string, string>>, typed: boolean, onModel: (line: string) => void): string {
   const query = new URLSearchParams(useSyncExternalStore(noSubscribe, addressQuery, onServer));
   const newAc = query.get('topic') === NEW_AC_TOPIC;
   const modelId = newAc ? query.get('model') : null;
-  const [asked, setAsked] = useState<{ id: string; line: string } | null>(null);
+  const line = modelId && Object.hasOwn(modelLines, modelId) ? modelLines[modelId] : '';
   const told = useRef<string | null>(null);
   const hasTyped = useRef(typed);
   // Kept above the effect below, which must see the latest value without running again for each letter.
@@ -76,38 +77,24 @@ function usePrefill(typed: boolean, onModel: (line: string) => void): string {
     hasTyped.current = typed;
   }, [typed]);
   useEffect(() => {
-    if (!modelId) return;
-    let wanted = true;
-    import('@/lib/ac-models')
-      .then(({ acModelById, acModelPriceMessage }) => {
-        const model = acModelById(modelId);
-        if (!wanted || !model) return;
-        const line = acModelPriceMessage(model);
-        setAsked({ id: modelId, line });
-        if (hasTyped.current && told.current !== modelId) onModel(line);
-        told.current = modelId;
-      })
-      // Not loaded (weak connection): the plain "New AC Enquiry" stays and the visitor writes the model.
-      .catch(() => {});
-    return () => {
-      wanted = false;
-    };
-  }, [modelId, onModel]);
-  if (!newAc) return '';
-  return NEW_AC_PREFILL + (asked && asked.id === modelId ? asked.line : '');
+    if (!line) return;
+    if (hasTyped.current && told.current !== modelId) onModel(line);
+    told.current = modelId;
+  }, [modelId, line, onModel]);
+  return newAc ? NEW_AC_PREFILL + line : '';
 }
 
 /**
  * "Send us a message" on /contact; lands in the PYS approval inbox as a CONTACT request. Opened from "Ask us about a
  * new AC" or "Ask for a price" (?topic=new-ac), the message is filled in: the same message field, nothing new collected.
  */
-function ContactFields({ startOver }: { startOver: () => void }) {
+function ContactFields({ startOver, modelLines = NO_LINES }: { startOver: () => void; modelLines?: Readonly<Record<string, string>> }) {
   const submit = useRequestSubmit(undefined, startOver);
   const [person, setPerson] = useState<PersonValue>(EMPTY_PERSON);
   // null until the visitor types: until then the message is the prefill (or empty).
   const [typed, setMessage] = useState<string | null>(null);
   const addModel = useCallback((line: string) => setMessage((now) => withModel(now, line)), []);
-  const prefill = usePrefill(typed !== null, addModel);
+  const prefill = usePrefill(modelLines, typed !== null, addModel);
   const message = typed ?? prefill;
   const [consent, setConsent] = useState<ConsentValue>(EMPTY_CONSENT);
 
@@ -158,4 +145,4 @@ function ContactFields({ startOver }: { startOver: () => void }) {
   );
 }
 
-export const ContactForm = startsOverAfterSend(ContactFields);
+export const ContactForm = startsOverAfterSend<{ modelLines?: Readonly<Record<string, string>> }>(ContactFields);

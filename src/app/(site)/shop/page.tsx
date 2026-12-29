@@ -7,7 +7,7 @@ import { ShopBrowser } from '@/components/shop/shop-browser';
 import { BillSaver } from '@/components/shop/bill-saver';
 import { ClosedShop } from '@/components/shop/closed-shop';
 import { Skeleton } from '@/components/ui/skeleton';
-import { FALLBACK_HERO, FALLBACK_IDENTITY, getProducts, getSiteBasics } from '@/lib/data';
+import { FALLBACK_HERO, FALLBACK_IDENTITY, getProducts, getPublicAcModels, getSiteBasics } from '@/lib/data';
 import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = SHOP_OPEN
@@ -18,7 +18,7 @@ export const metadata: Metadata = SHOP_OPEN
     }
   : {
       title: 'New ACs',
-      description: 'New split and window ACs in Mumbai, Thane and Navi Mumbai. Choose a model and ask us for a price. We sell it, deliver it and install it.',
+      description: 'New ACs in Mumbai, Thane and Navi Mumbai. Choose a model and ask us for a price. We sell it, deliver it and install it.',
       alternates: { canonical: '/shop' },
     };
 
@@ -32,9 +32,12 @@ function GridSkeleton() {
   );
 }
 
-/** Closed shop (src/lib/shop-mode.ts): only the business's own contact details are read, never a product. */
+/** Closed shop (src/lib/shop-mode.ts): only the business's own contact details and AC list are read, never a product. */
 async function ModelListPage() {
-  const { identity } = await getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO }));
+  const [{ identity }, models] = await Promise.all([
+    getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO })),
+    getPublicAcModels(),
+  ]);
   return (
     <>
       <PageBanner
@@ -42,7 +45,7 @@ async function ModelListPage() {
         intro="Choose a model and ask us for a price. We sell it, deliver it and install it."
         crumbs={[{ href: '/shop', label: 'New ACs' }]}
       />
-      <ClosedShop identity={identity} />
+      <ClosedShop identity={identity} models={models} />
     </>
   );
 }

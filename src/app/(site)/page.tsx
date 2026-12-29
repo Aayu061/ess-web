@@ -14,7 +14,7 @@ import { localBusinessLd } from '@/lib/seo';
 import { acTypeTiles } from '@/lib/ac-kind';
 import { amcCard } from '@/lib/amc';
 import type { PickerService } from '@/lib/answer';
-import { getCatalog, getHeroCard, getProducts, getSiteBasics, FALLBACK_HERO, FALLBACK_IDENTITY } from '@/lib/data';
+import { getCatalog, getHeroCard, getProducts, getPublicAcModels, getSiteBasics, FALLBACK_HERO, FALLBACK_IDENTITY } from '@/lib/data';
 import { SHOP_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
@@ -26,12 +26,13 @@ export const metadata: Metadata = { alternates: { canonical: '/' } };
  * comes live from PYS; nothing here promises times or guarantees the business has not confirmed.
  */
 export default async function HomePage() {
-  const [catalog, products, basics, heroCard] = await Promise.all([
+  const [catalog, products, basics, heroCard, acModels] = await Promise.all([
     getCatalog(),
     // Closed AC shop (src/lib/shop-mode.ts): no product is read for the home page.
     SHOP_OPEN ? getProducts().catch(() => []) : Promise.resolve([]),
     getSiteBasics().catch(() => ({ hero: FALLBACK_HERO, identity: FALLBACK_IDENTITY })),
     getHeroCard(),
+    SHOP_OPEN ? Promise.resolve([]) : getPublicAcModels(),
   ]);
   const { hero, identity } = basics;
 
@@ -47,7 +48,7 @@ export default async function HomePage() {
       <XraySection services={services} />
       <WhyEss warrantyDays={identity.warrantyDays} />
       <AmcSection plans={catalog.amcPlans.map(amcCard)} />
-      {SHOP_OPEN ? <AcTypesSection tiles={acTypeTiles(products)} /> : <NewAcTeaser />}
+      {SHOP_OPEN ? <AcTypesSection tiles={acTypeTiles(products)} /> : <NewAcTeaser models={acModels} />}
       <BookSteps warrantyDays={identity.warrantyDays} />
       <ContactArea identity={identity} />
       <PageNotes ids={['warranty', 'amc']} />
