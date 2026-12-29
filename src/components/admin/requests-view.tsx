@@ -42,7 +42,7 @@ function RequestsFilters({ q }: { q: RequestsQuery }) {
       <Field label="Status">
         {({ id }) => (
           <Select id={id} name="status" defaultValue={q.status ?? ''}>
-            <option value="">All statuses</option>
+            <option value="">All except rejected</option>
             {REQUEST_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}
