@@ -65,7 +65,9 @@ export async function RequestsScreen({ filter }: { filter: RequestFilter }) {
               <div className="min-w-0">
                 <h2 className="text-lg">
                   <Link href={accountHref.request(q.number)} className={controlLink}>
-                    {requestTypeLabel(q.type)} · <span className="tabular">{q.number}</span>
+                    <span>
+                      {requestTypeLabel(q.type)} · <span className="tabular">{q.number}</span>
+                    </span>
                   </Link>
                 </h2>
                 <p className="text-sm text-muted">

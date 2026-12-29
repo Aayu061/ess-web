@@ -46,7 +46,7 @@ export function InfoList({ items, className }: { items: Array<[string, ReactNode
 /** A link inside a sentence, on a card. */
 export const linkClass = 'font-semibold text-cool underline-offset-4 hover:underline';
 /** A link used as a control: at least 44px high. On cards only. */
-export const controlLink = 'p-link inline-flex min-h-11 items-center';
+export const controlLink = 'p-link inline-flex min-h-11 items-center print:min-h-0';
 
 /** Shown while customer accounts are switched off in PYS (PORTAL_ENABLED), exactly as before S11. */
 export function ComingSoon() {
