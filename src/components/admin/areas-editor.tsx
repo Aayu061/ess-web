@@ -179,7 +179,7 @@ export function AreasEditor({ areas: fromServer }: { areas: AdminServiceArea[] }
 
   return (
     <div className="flex flex-col gap-6">
-      <form ref={formRef} method="post" noValidate onSubmit={submit} className="glass flex scroll-mt-6 flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5" aria-labelledby="area-form-h">
+      <form ref={formRef} method="post" noValidate onSubmit={submit} className="p-card flex scroll-mt-6 flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5" aria-labelledby="area-form-h">
         <h2 id="area-form-h" className="text-xl font-bold">
           {editing ? `Change ${editing}` : 'Add a pincode prefix'}
         </h2>
@@ -264,16 +264,16 @@ export function AreasEditor({ areas: fromServer }: { areas: AdminServiceArea[] }
         <h2 id="areas-h" className="text-xl font-bold text-ink">
           Prefixes covered
         </h2>
-        <p ref={listNoteRef} tabIndex={-1} role={listNote?.tone === 'problem' ? 'alert' : 'status'} className={cn('font-semibold outline-none', listNote?.tone === 'problem' ? 'text-heat-text' : 'text-cool', !listNote && 'sr-only')}>
+        <p ref={listNoteRef} tabIndex={-1} role={listNote?.tone === 'problem' ? 'alert' : 'status'} className={cn('p-say font-semibold outline-none', listNote?.tone === 'problem' ? 'text-heat-text' : 'text-cool', !listNote && 'sr-only')}>
           {listNote?.text}
         </p>
         {areas.length === 0 ? (
-          <div className="glass rounded-[24px] p-5 text-ink">
+          <div className="p-card rounded-[24px] p-5 text-ink">
             <p className="text-lg font-bold">No pincodes yet</p>
             <p className="mt-1 text-muted">Until a prefix is added, the pincode check says no area is covered.</p>
           </div>
         ) : (
-          <ul ref={listRef} aria-label="Pincode prefixes" className="glass flex flex-col rounded-[24px] text-ink">
+          <ul ref={listRef} aria-label="Pincode prefixes" className="p-card flex flex-col rounded-[24px] text-ink">
             {areas.map((a) => (
               <li key={a.pincodePrefix} className="flex flex-col gap-2 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

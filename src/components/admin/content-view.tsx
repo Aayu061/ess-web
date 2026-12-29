@@ -71,7 +71,7 @@ export async function ContentListScreen() {
       {EDITABLE_BLOCKS.map((def) => {
         const b = byKey.get(def.key);
         return (
-          <li key={def.key} className="glass flex flex-col gap-2 rounded-[24px] p-5 text-ink">
+          <li key={def.key} className="p-card flex flex-col gap-2 rounded-[24px] p-5 text-ink">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <h2 className="text-lg font-bold">
                 <Link href={contentHref(def.key)} className="inline-flex min-h-11 items-center text-ink underline-offset-4 hover:text-cool hover:underline">
@@ -125,7 +125,7 @@ export async function ContentEditScreen({ params }: { params: Promise<{ key: str
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
         <span>{def.about}</span>
         {page && (
-          <a href={page} target="_blank" rel="noopener noreferrer" aria-label="See it on the website (opens in a new tab)" className={linkStyles}>
+          <a href={page} target="_blank" rel="noopener noreferrer" aria-label="See it on the website (opens in a new tab)" className="p-link-page inline-flex min-h-11 items-center">
             See it on the website
             <ExternalLink aria-hidden="true" size={16} className="ml-1 shrink-0" />
           </a>
