@@ -132,6 +132,7 @@ describe.each(PALETTES.flatMap((p) => MODES.map((m) => [p, m] as const)))('%s, %
     // By night the card has no tint.
     if (mode === 'night') return expect(css).toMatch(/:root\[data-theme="dark"\] \.portal \.p-stat\[data-tone='hot'\] \{\s*box-shadow: 0 10px 30px var\(--card-drop\);/);
     const share = Number(css.match(/inset 0 0 0 100vmax color-mix\(in srgb, var\(--heat-text\) (\d+)%/)?.[1]) / 100;
+    expect(share).toBeGreaterThan(0);
     const [r, g, b] = colour(t, '--heat-text');
     const [sr, sg, sb] = colour(t, '--card-solid');
     const fills: [string, Rgb][] = [
