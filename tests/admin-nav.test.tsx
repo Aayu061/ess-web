@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const getMe = vi.fn();
@@ -27,9 +27,13 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+// The menu's numbers are async server components: they have their own tests below.
+vi.mock('@/components/admin/menu-badges', () => ({ NeedPriceBadge: () => null, ToApproveBadge: () => null }));
+
 import { ADMIN_NAV, visibleNav } from '@/lib/admin/nav';
 import { AdminAuthError, AdminForbiddenError } from '@/lib/admin/pys-admin';
 import { AdminPanel } from '@/components/admin/admin-panel';
+import { adminMenu } from '@/lib/shell/menu';
 
 const ADMIN = { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Asha Patel', email: 'asha@ess.example' };
 const STAFF = { roles: ['ESS_STAFF'], isPysAdmin: false, name: null, email: 'ravi@ess.example' };
@@ -85,11 +89,14 @@ describe('admin panel layout', () => {
     await renderPanel();
 
     const nav = screen.getByRole('navigation', { name: 'Admin' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(ADMIN_NAV.map((i) => i.label));
+    // Grouped now, with the product pages under Products.
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(adminMenu(['ESS_ADMIN']).flatMap((g) => g.items.flatMap((i) => i.children ?? [i])).map((i) => i.label));
+    expect(within(nav).getByRole('button', { name: 'Products' })).toBeTruthy();
     expect(within(nav).getByRole('link', { name: 'AC enquiries' }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByText('Asha Patel')).toBeTruthy();
     expect(screen.getByText('ESS Admin')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Colours' })).toBeTruthy();
     // Sign out is a plain form post to /admin/sign-out, so the browser loads a whole new page
     // (no admin screen stays behind, hidden by Next) and it works before the page is ready.
     const signOutForm = screen.getByRole('button', { name: 'Sign out' }).closest('form')!;
@@ -125,16 +132,13 @@ describe('admin panel layout', () => {
     expect(within(nav).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(1);
   });
 
-  it('opens and closes the menu with the menu button on phones', async () => {
+  it('has the new look: one main, the close button of the menu and no bottom bar', async () => {
     getMe.mockResolvedValue(ADMIN);
-    await renderPanel();
-    const button = screen.getByRole('button', { name: 'Open menu' });
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(button.getAttribute('aria-controls')).toBe(screen.getByRole('navigation', { name: 'Admin' }).id);
-    fireEvent.click(button);
-    expect(screen.getByRole('button', { name: 'Close menu' }).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('button', { name: 'Open menu' }).getAttribute('aria-expanded')).toBe('false');
+    const { container } = await renderPanel();
+    expect(container.querySelector('.portal.p-shell')).not.toBeNull();
+    expect(container.querySelectorAll('main')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Close menu' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Quick links' })).toBeNull();
   });
 
   it('shows a friendly no-access page with Sign out, and no nav or page, when the account has no ESS role', async () => {

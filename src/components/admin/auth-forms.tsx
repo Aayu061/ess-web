@@ -12,7 +12,7 @@ const NOT_SET_UP_NOTE = "Sign-in isn't set up yet. Please ask the person who loo
 
 export function AuthCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="glass-strong rounded-[30px] p-6 text-ink sm:p-8">
+    <div className="glass-strong p-card rounded-[30px] p-6 text-ink sm:p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
       {intro && <p className="mt-2 text-muted">{intro}</p>}
       <div className="mt-6">{children}</div>

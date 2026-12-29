@@ -1,11 +1,17 @@
+import { LogOut } from 'lucide-react';
 import { headers } from 'next/headers';
+import { Suspense } from 'react';
+import { PortalShell } from '@/components/shell/portal-shell';
 import { ADMIN_PATH_HEADER, safeAdminNext } from '@/lib/admin/gate';
 import { loadAdmin } from '@/lib/admin/guard';
 import { AdminForbiddenError, getMe } from '@/lib/admin/pys-admin';
+import { roleLabel } from '@/lib/admin/nav';
 import type { AdminMe } from '@/lib/admin/types';
-import { AdminNav } from './admin-nav';
+import { adminMenu } from '@/lib/shell/menu';
+import { NeedPriceBadge, ToApproveBadge } from './menu-badges';
 import { NoAccess } from './no-access';
 import { PysUnreachable } from './pys-link';
+import { SignOutForm } from './sign-out-form';
 
 /** The person, or null for an account PYS knows but that has no ESS role. */
 async function signedInPerson(): Promise<AdminMe | null> {
@@ -31,29 +37,55 @@ export async function AdminPanel({ children }: { children: React.ReactNode }) {
     // PYS asleep or unreachable: say so plainly instead of the site's general error page.
     const here = safeAdminNext((await headers()).get(ADMIN_PATH_HEADER)) ?? '/admin';
     return (
-      <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
-        <div className="w-full max-w-xl">
-          <PysUnreachable retryHref={here} />
-        </div>
-      </main>
+      <div className="portal">
+        <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
+          <div className="w-full max-w-xl">
+            <PysUnreachable retryHref={here} />
+          </div>
+        </main>
+      </div>
     );
   }
 
   const me = result.data;
   if (!me) {
     return (
-      <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
-        <NoAccess hasRole={false} />
-      </main>
+      <div className="portal">
+        <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
+          <NoAccess hasRole={false} />
+        </main>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-dvh lg:flex">
-      <AdminNav me={me} />
-      <main id="main" className="min-w-0 flex-1 px-4 pt-2 pb-12 lg:px-8 lg:pt-8">
-        {children}
-      </main>
-    </div>
+    <PortalShell
+      area="admin"
+      title="ESS admin"
+      groups={adminMenu(me.roles)}
+      person={{ name: me.name ?? me.email ?? 'Signed in', detail: roleLabel(me.roles) }}
+      badges={{
+        '/admin/enquiries': (
+          <Suspense fallback={null}>
+            <NeedPriceBadge />
+          </Suspense>
+        ),
+        '/admin/requests': (
+          <Suspense fallback={null}>
+            <ToApproveBadge />
+          </Suspense>
+        ),
+      }}
+      signOut={
+        <SignOutForm>
+          <button type="submit">
+            <LogOut aria-hidden="true" size={20} />
+            Sign out
+          </button>
+        </SignOutForm>
+      }
+    >
+      {children}
+    </PortalShell>
   );
 }

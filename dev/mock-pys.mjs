@@ -977,6 +977,67 @@ function listingsRoute(path, method, rawBody, actor, url) {
   return save({ status: 'APPROVED', reviewedAt: now, reviewedBy: actor.profileId });
 }
 
+/** GET /insights, like PYS essInsights.service.ts, worked out from this mock's own records (it keeps no activity log). */
+function insights() {
+  const istDay = (at) => new Date(Date.parse(at) + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 30 }, (_, i) => istDay(ago((29 - i) * 24)));
+  const none = () => ({ service: 0, newAc: 0, amc: 0, message: 0 });
+  const requests = { service: days.map(() => 0), newAc: days.map(() => 0) };
+  const kinds = { week: none(), month: none() };
+  const week = { now: 0, before: 0 };
+  const steps = { asked: 0, sentToSeller: 0, priced: 0, sold: 0 };
+  const asked = new Map();
+  const all = [...intakes, ...mpIntakes];
+  for (const it of all) {
+    const index = days.indexOf(istDay(it.createdAt));
+    if (index < 0 || it.status === 'SPAM' || it.status === 'IMPORTED_ARCHIVE') continue;
+    const has = (type) => it.kind === 'BASKET' && it.items.some((l) => l.type === type);
+    const found = [
+      (it.kind === 'SERVICE_BOOKING' || has('SERVICE')) && 'service',
+      (it.kind === 'PRODUCT_ENQUIRY' || has('PRODUCT')) && 'newAc',
+      (it.kind === 'AMC_REQUEST' || it.kind === 'AMC_RENEWAL' || has('AMC')) && 'amc',
+      (it.kind === 'CONTACT' || it.kind === 'SELLER_INTEREST') && 'message',
+    ].filter(Boolean);
+    const age = 29 - index;
+    for (const kind of found) {
+      kinds.month[kind] += 1;
+      if (age < 7) kinds.week[kind] += 1;
+      if (kind === 'service' || kind === 'newAc') requests[kind][index] += 1;
+    }
+    if (found.length && age < 7) week.now += 1;
+    else if (found.length && age < 14) week.before += 1;
+    for (const line of it.items.filter((l) => l.type === 'PRODUCT')) {
+      const sold = line.status === 'FULFILLED';
+      const priced = sold || Boolean(line.quote);
+      steps.asked += 1;
+      if (priced || line.sellerNotifiedAt) steps.sentToSeller += 1;
+      if (priced) steps.priced += 1;
+      if (sold) steps.sold += 1;
+      const entry = asked.get(line.productId) ?? { id: line.productId, name: productById(line.productId)?.name ?? line.name, photoUrl: productById(line.productId)?.imageUrl ?? null, count: 0 };
+      entry.count += 1;
+      asked.set(line.productId, entry);
+    }
+  }
+  const waiting = allEnquiryLines().filter(({ line }) => line.status === 'QUOTE_PENDING' && lineSellerId(line) === ESS_SELLER_ID && !line.legacy);
+  const events = [
+    ...allEnquiryLines().flatMap(({ it, line }) => [
+      line.quote && { id: `q-${line.id}`, at: line.quote.at, action: 'ESS_ENQUIRY_QUOTED', subject: it.intakeNumber },
+      line.sellerNotifiedAt && { id: `h-${line.id}`, at: line.sellerNotifiedAt, action: 'ESS_ENQUIRY_HANDED_OVER', subject: it.intakeNumber },
+    ]),
+    ...revisions.filter((r) => r.submittedAt).map((r) => ({ id: `s-${r.id}`, at: r.submittedAt, action: 'ESS_LISTING_SUBMITTED', subject: r.payload.name ?? productById(r.productId)?.name ?? null })),
+  ].filter(Boolean);
+  return {
+    days,
+    requests,
+    kinds,
+    week,
+    needPrice: { total: waiting.length, late: waiting.filter(({ line }) => lineDue(line).flag === 'OVERDUE').length },
+    steps,
+    topProducts: [...asked.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4),
+    activity: events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6),
+  };
+}
+
 function overview() {
   const pending = intakes.filter((it) => it.status === 'PENDING_REVIEW');
   const since = ago(24);
@@ -2440,6 +2501,7 @@ function adminRoute(req, res, path, url, body) {
 
   if (req.method === 'GET' && path === '/me') return ok(res, actor);
   if (req.method === 'GET' && path === '/overview') return ok(res, overview());
+  if (req.method === 'GET' && path === '/insights') return ok(res, insights());
   if (req.method === 'GET' && path === '/leads') {
     const r = listLeads(url.searchParams);
     return r.details ? fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', r.details) : ok(res, r.data);

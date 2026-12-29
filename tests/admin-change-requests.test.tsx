@@ -42,7 +42,7 @@ import { SELLER_MESSAGES } from '@/lib/admin/sellers';
 import type { AdminChangeRequest } from '@/lib/admin/types';
 import { applyChangeRequestAction, rejectChangeRequestAction } from '@/app/admin/actions/change-requests';
 import { ChangeRequestsScreen } from '@/components/admin/change-requests-view';
-import { OverviewCards } from '@/components/admin/overview-view';
+import { DoFirst } from '@/components/admin/overview-view';
 import { SellersChangeRequests, SellersScreen } from '@/components/admin/sellers-view';
 
 const ADMIN = { roles: ['ESS_ADMIN'], isPysAdmin: false, name: 'Test Admin', email: 'a@example.com' };
@@ -104,7 +104,6 @@ function boundaries(node: ReactNode): ReactElement<{ children: ReactElement; fal
 describe('the link to change requests', () => {
   it.each([
     ['Sellers', () => SellersChangeRequests()],
-    ['Overview', () => OverviewCards()],
   ])('%s shows it with the number to an ESS Admin', async (_name, screenOf) => {
     pys();
     render((await screenOf()) as ReactElement);
@@ -118,11 +117,18 @@ describe('the link to change requests', () => {
     expect(adminRequest).not.toHaveBeenCalled();
   });
 
-  it('Overview does not show it to ESS Staff', async () => {
+  it('Overview lists them under "Do these first" for an ESS Admin', async () => {
+    pys();
+    render((await DoFirst()) as ReactElement);
+    expect(screen.getByText('Decide 2 seller change requests')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/admin/sellers/changes');
+  });
+
+  it('Overview does not show them to ESS Staff', async () => {
     me.current = STAFF;
     pys();
-    render((await OverviewCards()) as ReactElement);
-    expect(screen.queryByRole('link', { name: /Change requests/ })).toBeNull();
+    render((await DoFirst()) as ReactElement);
+    expect(screen.queryByText(/change request/)).toBeNull();
   });
 
   it('the Sellers list does not wait for the number', async () => {
