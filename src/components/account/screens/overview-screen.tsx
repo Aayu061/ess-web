@@ -61,7 +61,7 @@ function Greeting({ data, isNew, status, phone }: { data: PortalOverview; isNew:
       {nextVisit ? (
         <>
           <p className="p-muted">Your next AC visit is booked.</p>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-4">
             <p className="p-day" aria-hidden="true">
               <span>{dayPart(nextVisit.date, 'month')}</span>
               <b>{dayPart(nextVisit.date, 'day')}</b>
@@ -215,7 +215,7 @@ function HistoryPanel({ result }: { result: PortalResult<PortalRequests> }) {
             icon: <CircleCheck size={20} />,
             tone: 'good',
             title: [requestTypeLabel(r.type), r.ac?.label].filter(Boolean).join(', '),
-            text: formatDate(r.visit?.date ?? r.createdAt) ?? '',
+            text: `${r.status.label}, ${formatDate(r.visit?.date ?? r.createdAt) ?? r.createdAt}`,
             href: accountHref.request(r.number),
             action: 'See report',
           }))}

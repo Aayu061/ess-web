@@ -148,6 +148,8 @@ describe('account home', () => {
     expect(acs.getAllByRole('listitem')).toHaveLength(3);
     expect(acs.getAllByText('AMC covered')).toHaveLength(3);
     expect(acs.queryByText('Four')).toBeNull();
+    // The request's status in words, not only the green tick.
+    expect(panel('Service history').getAllByText('Visit booked, Tue, 1 Dec 2026')).toHaveLength(3);
     expect(panel('Service history').getAllByRole('link', { name: 'See report' }).map((a) => a.getAttribute('href'))).toEqual(
       ['SR-1', 'SR-2', 'SR-3'].map((n) => `/account/requests/${n}`),
     );
