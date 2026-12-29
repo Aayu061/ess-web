@@ -173,7 +173,7 @@ export function AcPriceCalculator() {
         <h2 id="calc-ac" className="text-xl font-bold">
           1. AC
         </h2>
-        <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
+        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1.3fr_1fr_1fr]">
           <Field label="Vendor's price (GST included)" error={vendor.trim() && !readPaise(vendor) ? MSG.amount : undefined}>
             {({ id, describedBy, invalid }) => (
               <Input
