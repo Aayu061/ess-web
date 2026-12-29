@@ -128,6 +128,23 @@ describe.each(PALETTES.flatMap((p) => MODES.map((m) => [p, m] as const)))('%s, %
     expect(tooWeak(t, TEXT, through([['phone 80%', [r, g, b, 0.8]], ['phone 60%', [r, g, b, 0.6]]]))).toEqual([]);
   });
 
+  it('text on a late number card stays >= 4.5:1 with its day tint', () => {
+    // By night the card has no tint.
+    if (mode === 'night') return expect(css).toMatch(/:root\[data-theme="dark"\] \.portal \.p-stat\[data-tone='hot'\] \{\s*box-shadow: 0 10px 30px var\(--card-drop\);/);
+    const share = Number(css.match(/inset 0 0 0 100vmax color-mix\(in srgb, var\(--heat-text\) (\d+)%/)?.[1]) / 100;
+    const [r, g, b] = colour(t, '--heat-text');
+    const [sr, sg, sb] = colour(t, '--card-solid');
+    const fills: [string, Rgb][] = [
+      ['card a', colour(t, '--card-a')],
+      ['card b', colour(t, '--card-b')],
+      ['phone 60%', [sr, sg, sb, 0.6]],
+    ];
+    const tinted = Object.fromEntries(
+      spots().flatMap(([glow, bg]) => fills.map(([name, fill]) => [`${name} over ${glow}`, over([r, g, b, share], over(fill, bg))])),
+    );
+    expect(tooWeak(t, ['--ink', '--muted', '--heat-text'], tinted)).toEqual([]);
+  });
+
   it('menu text stays >= 4.5:1 where a coloured glow is behind it', () => {
     const menu = tokens(palette, mode, '.p-menu');
     const fills = ['--menu-a', '--menu-b', '--menu-solid'].map((c): [string, Rgb] => [c, colour(menu, c)]);

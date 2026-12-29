@@ -189,6 +189,19 @@ describe('PortalShell', () => {
     expect(fold.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('Products says it is disabled only while a click would change nothing', () => {
+    pathname = '/admin';
+    shell();
+    const fold = () => within(menu()).getByRole('button', { name: 'Products' });
+    expect(fold().hasAttribute('aria-disabled')).toBe(false);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a page' }), { target: { value: 'prod' } });
+    expect(fold().getAttribute('aria-disabled')).toBe('true');
+    cleanup();
+    pathname = leaves(adminMenu(['ESS_ADMIN'])).find((i) => i.href.includes('/listings'))!.href;
+    shell();
+    expect(fold().getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('a click on Products while searching does not shut it for later', () => {
     shell();
     const box = screen.getByRole('searchbox', { name: 'Find a page' });
