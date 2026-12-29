@@ -1450,6 +1450,10 @@
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
+  .portal .p-todo li,
+  .portal .p-activity li {
+    overflow-wrap: anywhere;
+  }
   .portal .p-todo li:last-child,
   .portal .p-activity li:last-child {
     border: 0;
@@ -1553,6 +1557,9 @@
     --quiet-a: #ffffff !important;
     --quiet-b: #ffffff !important;
     --quiet-ink: #111111 !important;
+    --up: none !important;
+    --up2: none !important;
+    --in: none !important;
     min-height: 0;
   }
   .portal::before {
