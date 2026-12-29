@@ -201,7 +201,7 @@ export async function BillScreen({ number }: { number: string }) {
             <p className="mt-2 text-muted">No payments received yet.</p>
           ) : (
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[420px]">
+              <table className="w-full text-sm sm:text-base">
                 <caption className="sr-only">Payments received for this invoice</caption>
                 <thead>
                   <tr className="border-b border-line">
@@ -222,13 +222,13 @@ export async function BillScreen({ number }: { number: string }) {
                 <tbody className="tabular">
                   {b.payments.map((p, i) => (
                     <tr key={i} className="border-b border-line last:border-0">
-                      <td className="py-2 pr-4">{formatDate(p.date)}</td>
-                      <td className="py-2 pr-4">
+                      <td className="py-2 pr-2 sm:pr-4">{formatDate(p.date)}</td>
+                      <td className="py-2 pr-2 sm:pr-4">
                         {paymentMethodLabel(p.method)}
                         {p.kind === 'REVERSAL' ? ' (reversed)' : ''}
                       </td>
-                      <td className="py-2 pr-4">{p.referenceLast4 ? `••••${p.referenceLast4}` : '—'}</td>
-                      <td className="py-2 text-right">{formatRupees(p.amount)}</td>
+                      <td className="py-2 pr-2 sm:pr-4">{p.referenceLast4 ? `••••${p.referenceLast4}` : '—'}</td>
+                      <td className="py-2 text-right whitespace-nowrap">{formatRupees(p.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

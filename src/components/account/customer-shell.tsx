@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { LogOut } from 'lucide-react';
 import { PortalShell } from '@/components/shell/portal-shell';
 import { signOut } from '@/app/account/actions';
-import { CUSTOMER_BAR, CUSTOMER_MENU } from '@/lib/shell/menu';
+import { CUSTOMER_BAR, CUSTOMER_MENU } from '@/lib/shell/customer-menu';
 
 /** The customer menu round a page. No server-only parts and no customer data: the error page uses it too. */
 export function CustomerShell({ children }: { children: ReactNode }) {

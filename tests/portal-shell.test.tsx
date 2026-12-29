@@ -17,7 +17,8 @@ vi.mock('next/link', () => ({
 
 import { PortalShell } from '@/components/shell/portal-shell';
 import { ADMIN_NAV } from '@/lib/admin/nav';
-import { adminMenu, CUSTOMER_BAR, CUSTOMER_MENU, SELLER_BAR, SELLER_MENU, type MenuGroup } from '@/lib/shell/menu';
+import { CUSTOMER_BAR, CUSTOMER_MENU } from '@/lib/shell/customer-menu';
+import { adminMenu, SELLER_BAR, SELLER_MENU, type MenuGroup } from '@/lib/shell/menu';
 
 const leaves = (groups: MenuGroup[]) => groups.flatMap((g) => g.items.flatMap((i) => i.children ?? [i]));
 const labels = (groups: MenuGroup[]) => leaves(groups).map((i) => i.label);
@@ -388,13 +389,15 @@ describe('portal-shell-css', () => {
 
   const SOLID = 'var(--card-solid)';
   const PHOTO = 'color-mix(in srgb, var(--card-solid) 90%, transparent)';
+  /** On a phone a little less see-through: blue links over a dark part of the photo stay at 4.5:1. */
+  const PHOTO_PHONE = 'color-mix(in srgb, var(--card-solid) 92%, transparent)';
 
   it.each([
     ['computer', { width: 1280 }, 'sky', PHOTO, PHOTO],
     ['computer, navy', { width: 1280 }, 'navy', PHOTO, 'var(--menu-solid)'],
     ['computer, less transparency', { width: 1280, reduced: true }, 'sky', SOLID, SOLID],
     ['computer, less transparency, navy', { width: 1280, reduced: true }, 'navy', SOLID, '#161c52'],
-    ['phone', { width: 360 }, 'sky', PHOTO, 'var(--menu-solid)'],
+    ['phone', { width: 360 }, 'sky', PHOTO_PHONE, 'var(--menu-solid)'],
     ['phone, less transparency', { width: 360, reduced: true }, 'sky', SOLID, SOLID],
     ['phone, less transparency, navy', { width: 360, reduced: true }, 'navy', SOLID, '#161c52'],
   ] as const)('on a photo page, %s: card and menu fills', (_name, env, palette, card, menuFill) => {

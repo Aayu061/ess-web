@@ -65,7 +65,14 @@ export async function AmcListScreen() {
   }
   return (
     <div className="flex flex-col gap-4">
-      {current.length > 0 && list(current, 'p-card p-panel')}
+      {current.length > 0 && (
+        <section aria-labelledby="amc-current">
+          <h2 id="amc-current" className="sr-only">
+            Current contracts
+          </h2>
+          {list(current, 'p-card p-panel')}
+        </section>
+      )}
       {old.length > 0 && (
         <Panel id="amc-old" title="Previous contracts">
           {list(old, 'p-panel rounded-2xl border border-line')}
