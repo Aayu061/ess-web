@@ -14,7 +14,6 @@ import { ContentEditor } from './content-editors/shell';
 import { PysUnreachable } from './pys-link';
 
 const LIST = '/admin/content';
-const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
 
 const listBlocks = () => adminRequest<{ blocks: AdminContentSummary[] }>('GET', '/content');
 
