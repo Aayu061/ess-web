@@ -136,7 +136,8 @@ describe('LineChart', () => {
     const month = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10));
     const { container } = render(<LineChart series={[{ name: 'Service', values: month.map(() => 1) }]} days={month} label="Requests by day" />);
     const names = [...container.querySelectorAll('.p-xaxis span')].map((s) => s.textContent);
-    expect(names.length).toBeLessThanOrEqual(6);
+    // Four dates fit side by side on a 360px phone; six touch each other.
+    expect(names.length).toBeLessThanOrEqual(4);
     expect(names.at(-1)).toBe('29 Dec');
     noNaN(container);
   });
