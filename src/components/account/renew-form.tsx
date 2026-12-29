@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Field, Textarea } from '@/components/ui/field';
 import { buttonStyles } from '@/components/ui/button';
-import { renewAmc, type PortalFormState } from '@/app/(site)/account/actions';
+import { renewAmc, type PortalFormState } from '@/app/account/actions';
 
 /** "Renew this AMC": sends a renewal request to staff (no online payment). Shows the reference when sent. */
 export function RenewForm({ contractId, contractNumber }: { contractId: string; contractNumber: string }) {

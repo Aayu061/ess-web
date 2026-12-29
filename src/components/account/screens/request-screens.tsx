@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { AccountTabs, BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { cn } from '@/lib/cn';
 import { billStatusBadge, formatDate, formatDateTime, formatRupees, formatTime, requestTypeLabel, visitStateBadge } from '@/lib/portal-format';
@@ -28,7 +28,6 @@ export async function RequestsScreen({ filter }: { filter: RequestFilter }) {
   const { requests } = r.data;
   return (
     <>
-      <AccountTabs current="requests" />
       <h2 className="mb-4 text-2xl">Service history</h2>
       <nav aria-label="Show requests" className="mb-5">
         <ul className="flex flex-wrap gap-2">
@@ -102,7 +101,6 @@ export async function RequestDetailScreen({ number }: { number: string }) {
 
   return (
     <>
-      <AccountTabs current="requests" />
       <BackLink href={accountHref.requests()}>All requests</BackLink>
       <div className="flex flex-col gap-6">
         <section aria-labelledby="req-title" className="glass rounded-3xl p-5 text-ink sm:p-6">

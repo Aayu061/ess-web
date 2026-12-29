@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Lightbulb } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { buttonStyles } from '@/components/ui/button';
-import { AccountTabs, BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import {
   acTitle,
@@ -31,7 +31,6 @@ export async function AcsScreen() {
   const { acs } = r.data;
   return (
     <>
-      <AccountTabs current="acs" />
       <h2 className="mb-4 text-2xl">My ACs</h2>
       {acs.length === 0 ? (
         <EmptyState title="No ACs on record yet" action={{ href: '/book', label: 'Book a service' }}>
@@ -91,7 +90,6 @@ export async function AcDetailScreen({ id }: { id: string }) {
 
   return (
     <>
-      <AccountTabs current="acs" />
       <BackLink href={accountHref.acs()}>All my ACs</BackLink>
       <div className="flex flex-col gap-6">
         <section aria-labelledby="ac-title" className="glass rounded-3xl p-5 text-ink sm:p-6">

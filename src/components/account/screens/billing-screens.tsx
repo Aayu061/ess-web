@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Smartphone } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { buttonStyles } from '@/components/ui/button';
-import { AccountTabs, BackLink, EmptyState, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, EmptyState, PortalFallback, linkClass } from '@/components/account/portal-ui';
 import { PrintButton } from '@/components/account/print-button';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { billStatusBadge, formatDate, formatRupees, paymentMethodLabel } from '@/lib/portal-format';
@@ -21,7 +21,6 @@ export async function BillingScreen() {
   const { totals, bills } = r.data;
   return (
     <>
-      <AccountTabs current="billing" />
       <h2 className="mb-4 text-2xl">Billing</h2>
       <section aria-labelledby="bill-totals" className="mb-6">
         <h3 id="bill-totals" className="sr-only">
@@ -85,7 +84,6 @@ export async function BillScreen({ number }: { number: string }) {
 
   return (
     <>
-      <AccountTabs current="billing" />
       <BackLink href={accountHref.billing()}>All bills</BackLink>
       <article aria-labelledby="inv-title" className="print-sheet glass flex flex-col gap-6 rounded-3xl p-5 text-ink sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 
-vi.mock('@/app/(site)/account/actions', () => ({ signOut: vi.fn() }));
+vi.mock('@/app/account/actions', () => ({ signOut: vi.fn() }));
 
 import { AccountView, amcVisitsText } from '@/components/account/account-view';
 import type { AccountOverview } from '@/lib/account';

@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { AlertTriangle, CalendarDays, ClipboardList, IndianRupee, ShieldCheck } from 'lucide-react';
 import { buttonStyles } from '@/components/ui/button';
 import { AccountView } from '@/components/account/account-view';
-import { AccountError, AccountTabs, ComingSoon, PortalFallback, linkClass } from '@/components/account/portal-ui';
-import { signOut } from '@/app/(site)/account/actions';
+import { AccountError, ComingSoon, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { signOut } from '@/app/account/actions';
 import { getAccountState, portalGet } from '@/lib/account';
 import { formatDateTime, formatRupees, visitsLeftText } from '@/lib/portal-format';
 import { COMPLAINT_SERVICE_CODE, accountHref, alertHref } from '@/lib/portal-links';
@@ -53,7 +53,6 @@ export async function OverviewScreen() {
 
   return (
     <>
-      <AccountTabs current="overview" />
       <div className="flex flex-col gap-8">
         <section aria-labelledby="acct-hello" className="glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-ink">
           <div className="min-w-0">

@@ -27,7 +27,7 @@ vi.mock('@/lib/pys/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pys/client')>()),
   pysRequest: (...a: unknown[]) => pysRequest(...a),
 }));
-vi.mock('@/app/(site)/account/actions', () => ({
+vi.mock('@/app/account/actions', () => ({
   requestCode: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -105,7 +105,7 @@ describe.each(SCREENS)('%s screen: shared states', (_name, path, screenFn) => {
     await show(screenFn());
     expect(screen.getByRole('heading', { name: 'Sign in to your account' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toMatch(/signed out/);
-    const { forgetEndedSession } = await import('@/app/(site)/account/actions');
+    const { forgetEndedSession } = await import('@/app/account/actions');
     expect(forgetEndedSession).toHaveBeenCalled();
   });
 
@@ -143,18 +143,6 @@ describe.each([
     if (!bad[_name]) return;
     await expect(bad[_name]()).rejects.toBeInstanceOf(NotFound);
     expect(pysRequest).not.toHaveBeenCalled();
-  });
-});
-
-describe('account tab bar', () => {
-  it('names the current tab with aria-current', async () => {
-    pys({ '/portal/acs': fx.acs() });
-    await show(AcsScreen());
-    const nav = screen.getByRole('navigation', { name: 'Your account' });
-    const links = within(nav).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Overview', 'My ACs', 'AMC', 'Service history', 'Billing', 'Profile']);
-    expect(within(nav).getByRole('link', { name: 'My ACs' }).getAttribute('aria-current')).toBe('page');
-    expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
   });
 });
 

@@ -46,11 +46,18 @@ function saveRail(rail: boolean) {
 }
 
 /** The room photo behind the glass (customer pages), served in the size the screen needs. */
-function ShellPhoto() {
+export function ShellPhoto() {
   return (
     <div className="p-photo" aria-hidden="true">
       {(['day', 'night'] as const).map((theme) => {
-        const common = { alt: '', sizes: '100vw', quality: 70 };
+        // The photo is the largest thing on the page, so the day one (the default look) loads first; the night one
+        // stays lazy so nobody downloads both by day.
+        const common = {
+          alt: '',
+          sizes: '100vw',
+          quality: 70,
+          ...(theme === 'day' ? { loading: 'eager' as const, fetchPriority: 'high' as const } : {}),
+        };
         const { props: wide } = getImageProps({ ...common, src: `/hero/${theme}.png`, width: 1672, height: 941 });
         const {
           props: { srcSet: tall, ...rest },
