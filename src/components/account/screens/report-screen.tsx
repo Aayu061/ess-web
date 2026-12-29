@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AccountTabs, BackLink, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
 import { PrintButton } from '@/components/account/print-button';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { formatDate, formatShortDate, formatTime, kgText, readable, serviceTypeLabel } from '@/lib/portal-format';
@@ -55,7 +55,6 @@ export async function ReportScreen({ number }: { number: string }) {
 
   return (
     <>
-      <AccountTabs current="requests" />
       <BackLink href={rep.requestNumber ? accountHref.request(rep.requestNumber) : accountHref.requests()}>
         {rep.requestNumber ? `Request ${rep.requestNumber}` : 'Service history'}
       </BackLink>

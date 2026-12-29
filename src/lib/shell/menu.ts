@@ -103,7 +103,7 @@ export const CUSTOMER_MENU: MenuGroup[] = [
   },
   { title: 'Payments', items: [customerBills] },
   { title: 'Your details', items: [item('/account/profile', 'Profile', 'user')] },
-  { title: 'Help', items: [item('/track', 'Track a request', 'pin'), item('/contact', 'Contact ESS', 'phone'), item('/', 'ESS website', 'globe')] },
+  { title: 'Help', items: [item('/track', 'Track a request', 'pin'), item('/contact', 'Contact ESS', 'phone'), item('/', 'ESS website', 'globe'), item('/legal/privacy', 'Privacy notice', 'text')] },
 ];
 
 export const CUSTOMER_BAR: MenuItem[] = [customerHome, customerAcs, item('/book', 'Book', 'calendar'), customerBills];

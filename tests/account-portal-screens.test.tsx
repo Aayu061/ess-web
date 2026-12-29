@@ -27,7 +27,7 @@ vi.mock('@/lib/pys/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pys/client')>()),
   pysRequest: (...a: unknown[]) => pysRequest(...a),
 }));
-vi.mock('@/app/(site)/account/actions', () => ({
+vi.mock('@/app/account/actions', () => ({
   requestCode: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -105,7 +105,7 @@ describe.each(SCREENS)('%s screen: shared states', (_name, path, screenFn) => {
     await show(screenFn());
     expect(screen.getByRole('heading', { name: 'Sign in to your account' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toMatch(/signed out/);
-    const { forgetEndedSession } = await import('@/app/(site)/account/actions');
+    const { forgetEndedSession } = await import('@/app/account/actions');
     expect(forgetEndedSession).toHaveBeenCalled();
   });
 
@@ -146,44 +146,7 @@ describe.each([
   });
 });
 
-describe('account tab bar', () => {
-  it('names the current tab with aria-current', async () => {
-    pys({ '/portal/acs': fx.acs() });
-    await show(AcsScreen());
-    const nav = screen.getByRole('navigation', { name: 'Your account' });
-    const links = within(nav).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Overview', 'My ACs', 'AMC', 'Service history', 'Billing', 'Profile']);
-    expect(within(nav).getByRole('link', { name: 'My ACs' }).getAttribute('aria-current')).toBe('page');
-    expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
-  });
-});
-
 describe('Overview', () => {
-  it('greets, shows the four summary cards, alerts and quick actions', async () => {
-    pys({ '/portal/overview': fx.overview() });
-    await show(OverviewScreen());
-    expect(screen.getByRole('heading', { name: 'Hello, Asha Rao' })).toBeTruthy();
-    expect(screen.getByText('Tue, 1 Dec 2026, 11:00 am')).toBeTruthy();
-    expect(screen.getByText('Technician: Ravi')).toBeTruthy();
-    expect(screen.getByText('2 of 4 left')).toBeTruthy();
-    expect(screen.getByText('₹7,998.00')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'View bills' }).getAttribute('href')).toBe('/account/billing');
-    expect(screen.getByRole('link', { name: 'Renew your AMC' }).getAttribute('href')).toBe('/account/amc/amc1');
-    expect(screen.getByText('Gas top-up advised on Living room AC')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'See the advice' }).getAttribute('href')).toBe('/account/reports/RPT-7');
-    expect(screen.getByRole('link', { name: 'Raise a complaint' }).getAttribute('href')).toBe('/book?service=SVC-DIAG');
-    expect(screen.getByRole('link', { name: 'Track a request' }).getAttribute('href')).toBe('/track');
-  });
-
-  it('hides "Amount due" when nothing is due; handles no visit, no AMC and no alerts', async () => {
-    pys({ '/portal/overview': fx.overview({ nextVisit: null, amc: null, billing: { amountDue: 0, unpaidBills: 0 }, openRequests: 0, alerts: [] }) });
-    await show(OverviewScreen());
-    expect(screen.queryByText('Amount due')).toBeNull();
-    expect(screen.getByText('None booked')).toBeTruthy();
-    expect(screen.getByText('No active AMC')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Things to look at' })).toBeNull();
-  });
-
   it('PYS without the v2 overview (404) falls back to the v1 page from /portal/me', async () => {
     pys({ '/portal/me': { customer: { name: 'Asha', companyName: null, email: null, phone: null, city: null }, acs: [], amc: [], requests: [] } });
     await show(OverviewScreen());

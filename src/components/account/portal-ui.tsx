@@ -1,53 +1,19 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { PageBanner, type Crumb } from '@/components/site/page-banner';
-import { Container } from '@/components/site/container';
+import { Suspense, type ReactNode } from 'react';
+import { ChevronRight, LogOut } from 'lucide-react';
+import type { Crumb } from '@/components/site/page-banner';
+import { PortalShell, ShellPhoto } from '@/components/shell/portal-shell';
 import { buttonStyles } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SignInForm } from '@/components/account/sign-in-form';
 import { ForgetEndedSession } from '@/components/account/forget-ended-session';
+import { signOut } from '@/app/account/actions';
 import { cn } from '@/lib/cn';
-import type { PortalResult } from '@/lib/account';
-import { accountHref } from '@/lib/portal-links';
+import { accountToken, type PortalResult } from '@/lib/account';
+import { CUSTOMER_BAR, CUSTOMER_MENU } from '@/lib/shell/menu';
 
 /** S11b: shared building blocks of the signed-in account pages (server components; no customer data in scripts). */
-
-export type AccountTab = 'overview' | 'acs' | 'amc' | 'requests' | 'billing' | 'profile';
-const TABS: ReadonlyArray<{ id: AccountTab; label: string; href: string }> = [
-  { id: 'overview', label: 'Overview', href: accountHref.overview() },
-  { id: 'acs', label: 'My ACs', href: accountHref.acs() },
-  { id: 'amc', label: 'AMC', href: accountHref.amcList() },
-  { id: 'requests', label: 'Service history', href: accountHref.requests() },
-  { id: 'billing', label: 'Billing', href: accountHref.billing() },
-  { id: 'profile', label: 'Profile', href: accountHref.profile() },
-];
-
-/** The account tab bar: a row of chips that scrolls sideways on phones (the page itself never does). */
-export function AccountTabs({ current }: { current: AccountTab }) {
-  return (
-    <nav aria-label="Your account" className="no-print -mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <ul className="flex w-max gap-2 py-1">
-        {TABS.map((t) => {
-          const active = t.id === current;
-          return (
-            <li key={t.id}>
-              <Link
-                href={t.href}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'inline-flex min-h-11 items-center rounded-full border px-4 text-base whitespace-nowrap transition-colors duration-150',
-                  active ? 'border-cyan bg-cyan-wash font-semibold text-navy' : 'border-line bg-paper text-navy hover:border-cyan',
-                )}
-              >
-                {t.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
 
 /** A titled glass card. `id` labels the region for screen readers. */
 export function Panel({ id, title, children, className, action }: { id: string; title: string; children: ReactNode; className?: string; action?: ReactNode }) {
@@ -100,10 +66,10 @@ export const linkClass = 'font-semibold text-cool underline-offset-4 hover:under
 /** Shown while customer accounts are switched off in PYS (PORTAL_ENABLED), exactly as before S11. */
 export function ComingSoon() {
   return (
-    <div className="glass max-w-2xl rounded-3xl p-6 text-ink sm:p-8">
+    <div className="p-card max-w-2xl p-6 text-ink sm:p-8">
       <h2 className="text-2xl">Customer login is coming soon</h2>
       <p className="mt-3 text-muted">Until then you can track any request with its tracking code and mobile number.</p>
-      <Link href="/track" className={`${buttonStyles({ size: 'md' })} mt-5`}>
+      <Link href="/track" className="p-btn mt-5">
         Track a request
       </Link>
     </div>
@@ -113,7 +79,7 @@ export function ComingSoon() {
 /** PYS could not answer (it may be waking up on its free server) or something else went wrong. */
 export function AccountError() {
   return (
-    <div role="alert" className="glass max-w-xl rounded-3xl p-6 text-ink">
+    <div role="alert" className="p-card max-w-xl p-6 text-ink">
       <p className="font-semibold">We could not load your account right now.</p>
       <p className="mt-2 text-muted">
         Our system may be waking up, which can take up to a minute. Please refresh the page, or{' '}
@@ -129,16 +95,23 @@ export function AccountError() {
 /** Below the sign-in form: who accounts are for. */
 export function AccountFootnote() {
   return (
-    <p className="mt-8 text-sm text-muted">
+    <p className="p-card mt-4 max-w-xl px-5 py-4 text-sm text-muted">
       Website accounts are for our AMC and regular customers. Not set up yet? Ask us when we next visit, or{' '}
       <Link href="/contact" className={linkClass}>
         contact us
+      </Link>
+      . Read our{' '}
+      <Link href="/legal/privacy" className={linkClass}>
+        privacy notice
+      </Link>{' '}
+      and{' '}
+      <Link href="/legal/terms" className={linkClass}>
+        terms
       </Link>
       .
     </p>
   );
 }
-
 /** Everything an account page shows when it has no data to show: sign-in, coming soon or the error box. */
 export function PortalFallback({ result }: { result: Exclude<PortalResult<unknown>, { kind: 'ok' }> }) {
   if (result.kind === 'off') return <ComingSoon />;
@@ -162,12 +135,7 @@ export function PortalFallback({ result }: { result: Exclude<PortalResult<unknow
 /** The shape of an account page while PYS answers. */
 export function AccountSkeleton() {
   return (
-    <div aria-busy="true" role="status" aria-label="Loading your account">
-      <div className="mb-6 flex gap-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-11 w-28 rounded-full" />
-        ))}
-      </div>
+    <div aria-busy="true" role="status" aria-label="Loading your account" className="p-card p-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <Skeleton className="h-36 rounded-3xl" />
         <Skeleton className="h-36 rounded-3xl" />
@@ -193,12 +161,110 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-/** Every account page: the banner (static, shown at once) and the page's content below it. */
-export function AccountFrame({ title, crumbs = [], children }: { title: string; crumbs?: Crumb[]; children: ReactNode }) {
+const COLUMN = 'mx-auto w-full max-w-[1200px]';
+
+/** The page's h1 and where it sits, on a card (no text straight on the room photo). The home has only a hidden h1. */
+function FrameHead({ title, crumbs }: { title: string; crumbs: Crumb[] }) {
+  if (crumbs.length === 0) return <h1 className="sr-only">{title}</h1>;
+  const trail = [{ href: '/account', label: 'Your account' }, ...crumbs];
   return (
+    <div className="p-card no-print mb-4 px-5 py-4">
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <ol className="flex flex-wrap items-center gap-1">
+          {trail.map((c, i) => (
+            <li key={c.href} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight aria-hidden="true" size={14} />}
+              {i === trail.length - 1 ? (
+                <span aria-current="page" className="text-ink">
+                  {c.label}
+                </span>
+              ) : (
+                <Link href={c.href} className="inline-flex min-h-11 items-center hover:text-cool hover:underline">
+                  {c.label}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <h1 className="mt-1 text-2xl sm:text-3xl">{title}</h1>
+    </div>
+  );
+}
+
+/**
+ * Signed out: the same look, a way to the website, no account menu. `waiting` is while the sign-in cookie is being
+ * read: no header then, or a signed-in customer would see it for a moment before the menu.
+ */
+export function BareFrame({ children, waiting }: { children: ReactNode; waiting?: boolean }) {
+  return (
+    <div className="portal" data-photo="">
+      <ShellPhoto />
+      {!waiting && (
+        <header className="no-print px-3.5 pt-3.5">
+          <Link href="/" className="p-card inline-flex min-h-11 items-center gap-2 py-1.5 pr-4 pl-2 font-extrabold">
+            <Image src="/brand/ess-icon-192.png" alt="" width={34} height={34} className="rounded-full bg-white" />
+            Extreme Sales &amp; Services
+          </Link>
+        </header>
+      )}
+      <main id="main" className="px-3.5 py-6 sm:px-6">
+        <div className={COLUMN}>{children}</div>
+      </main>
+    </div>
+  );
+}
+
+interface FrameProps {
+  title: string;
+  crumbs?: Crumb[];
+  children: ReactNode;
+}
+
+/** With the sign-in cookie: the customer menu round the page. Without it: no menu. */
+export async function AccountShell({ title, crumbs = [], children }: FrameProps) {
+  const page = (
     <>
-      <PageBanner title={title} crumbs={[{ href: '/account', label: 'Your account' }, ...crumbs]} />
-      <Container className="py-8 sm:py-12">{children}</Container>
+      <FrameHead title={title} crumbs={crumbs} />
+      {children}
     </>
+  );
+  if (!(await accountToken())) return <BareFrame>{page}</BareFrame>;
+  return (
+    <PortalShell
+      area="customer"
+      photo
+      title="Your account"
+      groups={CUSTOMER_MENU}
+      bar={CUSTOMER_BAR}
+      signOut={
+        <form action={signOut}>
+          <button type="submit">
+            <LogOut aria-hidden="true" size={20} />
+            Sign out
+          </button>
+        </form>
+      }
+    >
+      <div className={COLUMN}>{page}</div>
+    </PortalShell>
+  );
+}
+
+/** Every account page. */
+export function AccountFrame({ title, crumbs = [], children }: FrameProps) {
+  return (
+    <Suspense
+      fallback={
+        <BareFrame waiting>
+          <FrameHead title={title} crumbs={crumbs} />
+          <AccountSkeleton />
+        </BareFrame>
+      }
+    >
+      <AccountShell title={title} crumbs={crumbs}>
+        {children}
+      </AccountShell>
+    </Suspense>
   );
 }

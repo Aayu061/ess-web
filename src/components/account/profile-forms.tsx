@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Field, Textarea } from '@/components/ui/field';
 import { buttonStyles } from '@/components/ui/button';
-import { requestProfileChange, signOutAll, type PortalFormState } from '@/app/(site)/account/actions';
+import { requestProfileChange, signOutAll, type PortalFormState } from '@/app/account/actions';
 
 /** "Request a change": customers cannot edit their details; this sends a message to staff (5 a day at most). */
 export function ChangeRequestForm() {

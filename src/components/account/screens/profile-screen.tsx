@@ -1,7 +1,7 @@
-import { AccountTabs, InfoList, Panel, PortalFallback } from '@/components/account/portal-ui';
+import { InfoList, Panel, PortalFallback } from '@/components/account/portal-ui';
 import { ChangeRequestForm, SignOutAllForm } from '@/components/account/profile-forms';
 import { buttonStyles } from '@/components/ui/button';
-import { signOut } from '@/app/(site)/account/actions';
+import { signOut } from '@/app/account/actions';
 import { portalGet } from '@/lib/account';
 import type { PortalOverview } from '@/lib/portal-types';
 
@@ -12,7 +12,6 @@ export async function ProfileScreen() {
   const c = r.data.customer;
   return (
     <>
-      <AccountTabs current="profile" />
       <div className="flex flex-col gap-6">
         <Panel id="profile-details" title="Your details">
           <InfoList

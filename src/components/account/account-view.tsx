@@ -3,7 +3,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { buttonStyles } from '@/components/ui/button';
 import { acTitle, formatDate, formatTime, requestTypeLabel, statusLabel } from '@/lib/portal-format';
 import type { AccountOverview } from '@/lib/account';
-import { signOut } from '@/app/(site)/account/actions';
+import { signOut } from '@/app/account/actions';
 
 const dash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : String(v));
 

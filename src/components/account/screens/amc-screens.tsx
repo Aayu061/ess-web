@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Check, Minus } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { AccountTabs, BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
 import { RenewForm } from '@/components/account/renew-form';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { acCountText, amcStatusBadge, formatDate, formatMonth, formatRupees, formatTime, humanize, serviceTypeLabel, visitStateBadge, visitsLeftText } from '@/lib/portal-format';
@@ -45,7 +45,6 @@ export async function AmcListScreen() {
 
   return (
     <>
-      <AccountTabs current="amc" />
       <h2 className="mb-4 text-2xl">Your AMC contracts</h2>
       {contracts.length === 0 ? (
         <EmptyState title="No AMC contract yet" action={{ href: '/amc', label: 'See AMC plans' }}>
@@ -91,7 +90,6 @@ export async function AmcDetailScreen({ id }: { id: string }) {
 
   return (
     <>
-      <AccountTabs current="amc" />
       <BackLink href={accountHref.amcList()}>All AMC contracts</BackLink>
       <div className="flex flex-col gap-6">
         <section aria-labelledby="amc-title" className="glass rounded-3xl p-5 text-ink sm:p-6">

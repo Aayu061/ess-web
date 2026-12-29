@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 const requestCode = vi.fn();
 const signIn = vi.fn();
-vi.mock('@/app/(site)/account/actions', () => ({
+vi.mock('@/app/account/actions', () => ({
   requestCode: (...args: unknown[]) => requestCode(...args),
   signIn: (...args: unknown[]) => signIn(...args),
 }));
