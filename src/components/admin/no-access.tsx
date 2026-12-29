@@ -9,7 +9,7 @@ import { Button, buttonStyles } from '@/components/ui/button';
  */
 export function NoAccess({ hasRole, reason }: { hasRole: boolean; reason?: string }) {
   return (
-    <div className="glass-strong mx-auto max-w-xl rounded-[30px] p-6 text-ink sm:p-8">
+    <div className="p-card mx-auto max-w-xl rounded-[30px] p-6 text-ink sm:p-8">
       <h1 className="text-2xl font-bold">You don&apos;t have access to this</h1>
       <p className="mt-2 text-muted">
         {reason ??

@@ -37,7 +37,7 @@ export async function AdminPanel({ children }: { children: React.ReactNode }) {
     // PYS asleep or unreachable: say so plainly instead of the site's general error page.
     const here = safeAdminNext((await headers()).get(ADMIN_PATH_HEADER)) ?? '/admin';
     return (
-      <div className="portal">
+      <div className="portal" data-area="admin">
         <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
           <div className="w-full max-w-xl">
             <PysUnreachable retryHref={here} />
@@ -50,7 +50,7 @@ export async function AdminPanel({ children }: { children: React.ReactNode }) {
   const me = result.data;
   if (!me) {
     return (
-      <div className="portal">
+      <div className="portal" data-area="admin">
         <main id="main" className="flex min-h-dvh items-center justify-center px-4 py-12">
           <NoAccess hasRole={false} />
         </main>
