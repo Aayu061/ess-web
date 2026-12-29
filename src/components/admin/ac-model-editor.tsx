@@ -42,6 +42,7 @@ function ModelForm({
   const [typing, setTyping] = useState(brands.length === 0);
   const [local, setLocal] = useState<AcActionState['fields']>({});
   const heading = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const fields = { ...state.fields, ...local };
   const set = (over: Partial<AcModelValues>) => {
@@ -52,7 +53,11 @@ function ModelForm({
   function submit(e: FormEvent) {
     e.preventDefault();
     const checked = checkAcModel(values);
-    if (!checked.ok) return setLocal(checked.fields);
+    if (!checked.ok) {
+      setLocal(checked.fields);
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
     onSave(values);
   }
 
@@ -60,7 +65,7 @@ function ModelForm({
   const aria = (ids: { describedBy: string | undefined; invalid: boolean }) => ({ 'aria-describedby': ids.describedBy, 'aria-invalid': ids.invalid || undefined });
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="ac-form-heading" className="glass-strong rounded-[24px] p-4 sm:p-5">
+    <form ref={formRef} onSubmit={submit} noValidate aria-labelledby="ac-form-heading" className="glass-strong rounded-[24px] p-4 sm:p-5">
       <h2 id="ac-form-heading" ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
         {before ? 'Edit model' : 'Add a model'}
       </h2>
@@ -176,12 +181,21 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
   const [brand, setBrand] = useState('');
   const [form, setForm] = useState<Open | null>(null);
   const [formState, setFormState] = useState<AcActionState>({});
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; problem?: true } | null>(null);
   const [rowNote, setRowNote] = useState<{ id: string; text: string; problem: boolean } | null>(null);
   const [busy, startBusy] = useTransition();
   const inFlight = useRef(false);
   const opened = useRef(0);
   const notice = useRef<HTMLParagraphElement>(null);
+  // The button that opened the form or changed a row: the keyboard goes back to it afterwards.
+  const pressed = useRef<HTMLElement | null>(null);
+  const backAfterSave = useRef(false);
+  useEffect(() => {
+    if (busy || !backAfterSave.current) return;
+    backAfterSave.current = false;
+    // A button that is switched off loses the focus. Not when the person has moved on to something else.
+    if (document.activeElement === document.body) pressed.current?.focus();
+  }, [busy]);
 
   const { brands } = acModelFacets(rows);
   const wanted = bareAcText(q);
@@ -214,11 +228,17 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
     });
   }
 
-  function openForm(before: AcModel | null) {
+  function openForm(before: AcModel | null, button: HTMLElement) {
+    pressed.current = button;
     setDone(null);
     setRowNote(null);
     setFormState({});
     setForm({ before, key: ++opened.current });
+  }
+
+  function cancel() {
+    setForm(null);
+    requestAnimationFrame(() => pressed.current?.focus());
   }
 
   function save(values: AcModelValues) {
@@ -229,7 +249,7 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       (state) => {
         if (state.ok) {
           setForm(null);
-          setDone(MSG.saved);
+          setDone({ text: state.models?.find((m) => m.id === before?.id)?.hidden ? MSG.savedHidden : MSG.saved });
           requestAnimationFrame(() => notice.current?.focus());
           return;
         }
@@ -240,10 +260,16 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
     );
   }
 
-  function toggle(m: AcModel) {
+  function toggle(m: AcModel, button: HTMLElement) {
+    pressed.current = button;
+    backAfterSave.current = true;
     run(
       () => setAcModelHidden(m.id, !m.hidden),
-      (state) => setRowNote({ id: m.id, problem: !state.ok, text: state.ok ? (m.hidden ? MSG.saved : MSG.savedHidden) : (state.error ?? MSG.notSaved) }),
+      (state) => {
+        // The row is gone, and with it the place for a message beside it.
+        if (state.models && !state.models.some((row) => row.id === m.id)) return setDone({ text: state.error ?? MSG.gone, problem: true });
+        setRowNote({ id: m.id, problem: !state.ok, text: state.ok ? (m.hidden ? MSG.saved : MSG.savedHidden) : (state.error ?? MSG.notSaved) });
+      },
     );
   }
 
@@ -252,7 +278,7 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[clamp(28px,4vw,40px)] font-bold">AC models ({rows.length})</h1>
         {canEdit && (
-          <Button size="sm" disabled={busy} onClick={() => openForm(null)}>
+          <Button size="sm" disabled={busy} onClick={(e) => openForm(null, e.currentTarget)}>
             Add a model
           </Button>
         )}
@@ -260,10 +286,15 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
       <p className="max-w-3xl text-muted">
         The AC models on the website&apos;s New ACs page.{canEdit ? ' A change shows there at once.' : ' Only an ESS Admin can change them.'}
       </p>
-      <p ref={notice} role="status" tabIndex={-1} className={cn('font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', !done && 'sr-only')}>
-        {done}
+      <p ref={notice} role="status" tabIndex={-1} className={cn('font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool', (!done || done.problem) && 'sr-only')}>
+        {done?.problem ? null : done?.text}
       </p>
-      {form && <ModelForm key={form.key} before={form.before} brands={brands} busy={busy} state={formState} onSave={save} onCancel={() => setForm(null)} />}
+      {done?.problem && (
+        <p role="alert" className="font-semibold text-heat-text">
+          {done.text}
+        </p>
+      )}
+      {form && <ModelForm key={form.key} before={form.before} brands={brands} busy={busy} state={formState} onSave={save} onCancel={cancel} />}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
         <Field label="Search by model number">{({ id }) => <Input id={id} type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
@@ -319,10 +350,10 @@ export function AcModelEditor({ models, canEdit }: { models: readonly AcModel[];
                   {canEdit && (
                     <td className={cn(cell, 'max-xl:col-span-full max-xl:pt-3')}>
                       <div className="flex flex-wrap gap-2 xl:flex-nowrap">
-                        <Button variant="glass" size="sm" disabled={busy} aria-label={`Edit ${nameOf(m)}`} onClick={() => openForm(m)}>
+                        <Button variant="glass" size="sm" disabled={busy} aria-label={`Edit ${nameOf(m)}`} onClick={(e) => openForm(m, e.currentTarget)}>
                           Edit
                         </Button>
-                        <Button variant="glass" size="sm" disabled={busy} aria-label={`${m.hidden ? 'Show' : 'Hide'} ${nameOf(m)}`} onClick={() => toggle(m)}>
+                        <Button variant="glass" size="sm" disabled={busy} aria-label={`${m.hidden ? 'Show' : 'Hide'} ${nameOf(m)}`} onClick={(e) => toggle(m, e.currentTarget)}>
                           {m.hidden ? 'Show' : 'Hide'}
                         </Button>
                       </div>

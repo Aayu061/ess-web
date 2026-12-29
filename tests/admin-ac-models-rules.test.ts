@@ -159,6 +159,18 @@ describe('hide and show', () => {
 
 describe('the size limit', () => {
   const many = Array.from({ length: 700 }, (_, i) => row({ id: `r${i}`, model: `Model number ${i}` }));
+  it('allows exactly 64 KB, counted in bytes, and refuses one more', () => {
+    const bytes = (rows: unknown[]) => Buffer.byteLength(JSON.stringify({ models: rows }), 'utf8');
+    const change = (extra: number) => {
+      // Letters of two bytes, so that counting characters would give another answer.
+      const filler = { note: '\u00e9'.repeat(1000) + 'x'.repeat(extra) };
+      return setAcModelRowHidden([row({ id: 'a' }), filler], 'a', true);
+    };
+    const room = 64 * 1024 - bytes(rowsOf(change(0)));
+    expect(bytes(rowsOf(change(room)))).toBe(64 * 1024);
+    expect(change(room + 1)).toEqual({ ok: false, error: M.full });
+  });
+
   it('refuses kindly before PYS refuses the block', () => {
     expect(addAcModel(many, values({ model: 'one more' }))).toEqual({ ok: false, error: M.full });
   });

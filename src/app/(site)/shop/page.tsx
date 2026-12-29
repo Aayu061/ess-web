@@ -18,7 +18,7 @@ export const metadata: Metadata = SHOP_OPEN
     }
   : {
       title: 'New ACs',
-      description: 'New split and window ACs in Mumbai, Thane and Navi Mumbai. Choose a model and ask us for a price. We sell it, deliver it and install it.',
+      description: 'New ACs in Mumbai, Thane and Navi Mumbai. Choose a model and ask us for a price. We sell it, deliver it and install it.',
       alternates: { canonical: '/shop' },
     };
 

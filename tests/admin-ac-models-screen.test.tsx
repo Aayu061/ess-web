@@ -197,6 +197,43 @@ describe('the page', () => {
     expect(published[1].hidden).toBeUndefined();
   });
 
+  it('says so at the top when the row to hide is gone', async () => {
+    await open();
+    published = [B];
+    press('Hide Voltas SAC-1, 1 ton, 3 star');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(M.gone));
+    expect(heading()).toBe('AC models (1)');
+  });
+
+  it('says that an edited hidden AC is still hidden', async () => {
+    await open();
+    press('Edit Akabishi RWM 2, 1.5 ton');
+    type(/^Ton/, '2');
+    press('Save');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(M.savedHidden));
+    expect(published[1]).toMatchObject({ ton: 2, hidden: true });
+  });
+
+  it('keeps the keyboard in place after Cancel, Hide and a failed check', async () => {
+    await open();
+    const press2 = (name: string) => {
+      screen.getByRole('button', { name }).focus();
+      press(name);
+    };
+    press2('Edit Voltas SAC-1, 1 ton, 3 star');
+    press2('Cancel');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Voltas SAC-1, 1 ton, 3 star' })));
+    press2('Add a model');
+    press2('Save');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Brand \(/)));
+    press2('Cancel');
+    // A browser drops the focus of a button that is switched off; jsdom does not.
+    screen.getByRole('button', { name: 'Hide Voltas SAC-1, 1 ton, 3 star' }).focus();
+    press('Hide Voltas SAC-1, 1 ton, 3 star');
+    (document.activeElement as HTMLElement).blur();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show Voltas SAC-1, 1 ton, 3 star' })));
+  });
+
   it('allows one change at a time', async () => {
     await open();
     let finish!: () => void;
