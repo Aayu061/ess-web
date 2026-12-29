@@ -12,6 +12,7 @@ export const AC_PRICE_MESSAGES = {
   lineAmount: 'Enter an amount in rupees, e.g. 500, or -500 to take off.',
   percent: 'Enter a percent from 0 to 100, e.g. 18.',
   name: 'Enter a name for this line.',
+  incomplete: 'Complete or correct the lines above to see the total.',
   belowZero: 'The total is below zero. Check the minus amounts.',
   copied: 'Copied. Paste it in the message to the customer.',
   copyFailed: "This browser didn't let us copy. The text is selected: copy it yourself.",

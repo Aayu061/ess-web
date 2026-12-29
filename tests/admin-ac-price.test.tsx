@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const getMe = vi.fn<() => Promise<unknown>>();
@@ -53,6 +53,12 @@ describe('the sums', () => {
     expect(line.gst).toBe(1_800);
     expect(customerPays([ac, line])).toBe(3_345_100);
     expect(customerText(ac, [line])).toContain('Total to pay: ₹33,451 (rounded to whole rupees)');
+  });
+
+  it('rounds to the nearest, up and down', () => {
+    // 1.00 / 1.18 = 0.8475 (up to 0.85); 1.01 / 1.18 = 0.8559 (up to 0.86); 1.02 / 1.18 = 0.8644 (down to 0.86)
+    expect([100, 101, 102].map((t) => lineWithGstInside('AC', t, 1800).base)).toEqual([85, 86, 86]);
+    expect([10_049, 10_050].map((t) => customerPays([lineWithGstInside('AC', t, 1800)]))).toEqual([10_000, 10_100]);
   });
 
   it('a minus line is the exact mirror of a plus line', () => {
@@ -187,6 +193,43 @@ describe('the page', () => {
     type('Installation, price before GST', 'abc');
     expect(screen.getByText(M.amount)).toBeTruthy();
     expect(copyButton().disabled).toBe(true);
+  });
+
+  it('a wrong GST % of installation, and a half-filled or wrong line, stop the total and say why', async () => {
+    await open();
+    type(AC, '30000');
+    expect(screen.queryByText(M.incomplete)).toBeNull();
+    type('Installation, GST %', 'x');
+    expect(screen.getByText(M.percent)).toBeTruthy();
+    expect(pays()).toBe('–');
+    type('Installation, GST %', '18');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    type('Line 1, name', 'Pipe kit');
+    expect(pays()).toBe('–');
+    expect(screen.getByText(M.incomplete)).toBeTruthy();
+    // An iPhone's number keys have no minus.
+    expect(box('Pipe kit, price before GST').inputMode).toBe('text');
+    type('Pipe kit, price before GST', '5x');
+    expect(screen.getByText(M.lineAmount)).toBeTruthy();
+    type('Pipe kit, price before GST', '1000');
+    type('Pipe kit, GST %', '101');
+    expect(screen.getByText(M.percent)).toBeTruthy();
+    expect(copyButton().disabled).toBe(true);
+    type('Pipe kit, GST %', '18');
+    expect(pays()).toBe('₹32,950');
+    expect(screen.queryByText(M.incomplete)).toBeNull();
+  });
+
+  it.each(['works', 'fails'])('a change while the copy is running: no message about the old text (copy %s)', async (how) => {
+    let finish!: () => void;
+    writeText.mockReturnValue(new Promise((ok, no) => (finish = () => (how === 'works' ? ok() : no(new Error('no'))))));
+    await open();
+    type(AC, '30000');
+    fireEvent.click(copyButton());
+    type('Installation, price before GST', '2000');
+    await act(async () => finish());
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.queryByLabelText('Text for the customer')).toBeNull();
   });
 
   it('a total below zero cannot be copied', async () => {

@@ -34,7 +34,7 @@ function CellLabel({ children }: { children: string }) {
 }
 
 /** A box in the table. Its name says which line it belongs to; the error stands under it. */
-function CellInput({ label, value, onChange, error, decimal = true, ...rest }: { label: string; value: string; onChange: (v: string) => void; error?: string; decimal?: boolean; 'data-line'?: number }) {
+function CellInput({ label, value, onChange, error, keys = 'decimal', ...rest }: { label: string; value: string; onChange: (v: string) => void; error?: string; keys?: 'decimal' | 'text'; 'data-line'?: number }) {
   const errorId = useId();
   return (
     <>
@@ -44,8 +44,8 @@ function CellInput({ label, value, onChange, error, decimal = true, ...rest }: {
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         autoComplete="off"
-        inputMode={decimal ? 'decimal' : undefined}
-        maxLength={decimal ? 20 : 80}
+        inputMode={keys}
+        maxLength={80}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -86,6 +86,7 @@ export function AcPriceCalculator() {
   const [rows, setRows] = useState<Row[]>([]);
   const [note, setNote] = useState<{ text: string; manual?: string } | null>(null);
   const nextId = useRef(1);
+  const changes = useRef(0);
   const table = useRef<HTMLTableElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const manualBox = useRef<HTMLTextAreaElement>(null);
@@ -103,6 +104,7 @@ export function AcPriceCalculator() {
 
   /** Every change takes away "Copied": the copied text is no longer what the page shows. */
   function change(apply: () => void) {
+    changes.current++;
     setNote(null);
     apply();
   }
@@ -146,12 +148,11 @@ export function AcPriceCalculator() {
   async function copy() {
     if (!ready) return;
     const text = customerText(ac, others);
-    try {
-      await navigator.clipboard.writeText(text);
-      setNote({ text: MSG.copied });
-    } catch {
-      setNote({ text: MSG.copyFailed, manual: text });
-    }
+    const before = changes.current;
+    const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    // Changed while copying: the copied text is already old, so nothing is said about it.
+    if (before !== changes.current) return;
+    setNote(copied ? { text: MSG.copied } : { text: MSG.copyFailed, manual: text });
   }
 
   const rowStyles = 'border-line max-lg:mb-3 max-lg:grid max-lg:grid-cols-2 max-lg:gap-3 max-lg:rounded-[24px] max-lg:border max-lg:bg-surface/85 max-lg:p-4 lg:border-t';
@@ -283,7 +284,7 @@ export function AcPriceCalculator() {
                   <tr key={row.id} className={rowStyles}>
                     <td className={cn(cell, 'max-lg:col-span-full')}>
                       <CellLabel>Name</CellLabel>
-                      <CellInput data-line={row.id} decimal={false} label={`Line ${i + 1}, name`} value={row.name} error={nameError} onChange={(name) => setRow(row.id, { name })} />
+                      <CellInput data-line={row.id} keys="text" label={`Line ${i + 1}, name`} value={row.name} error={nameError} onChange={(name) => setRow(row.id, { name })} />
                       <button
                         type="button"
                         aria-label={`Remove ${which}`}
@@ -298,7 +299,8 @@ export function AcPriceCalculator() {
                     </td>
                     <td className={cell}>
                       <CellLabel>Price before GST</CellLabel>
-                      <CellInput label={`${which}, price before GST`} value={row.price} error={priceError} onChange={(price) => setRow(row.id, { price })} />
+                      {/* The number keys of an iPhone have no minus. */}
+                      <CellInput keys="text" label={`${which}, price before GST`} value={row.price} error={priceError} onChange={(price) => setRow(row.id, { price })} />
                     </td>
                     <td className={cell}>
                       <CellLabel>GST %</CellLabel>
@@ -335,6 +337,7 @@ export function AcPriceCalculator() {
           <span className="text-lg font-semibold">Customer pays</span>
           <span className="text-4xl font-bold tabular-nums">{pays === null || belowZero ? '–' : paiseText(pays)}</span>
         </p>
+        {acPaise && !complete && <p className="text-muted">{MSG.incomplete}</p>}
         {belowZero && (
           <p role="alert" className="font-semibold text-heat-text">
             {MSG.belowZero}
