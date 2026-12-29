@@ -22,8 +22,8 @@ export function LineChart({ series, days, label }: { series: { name: string; val
   const y = (v: number) => HIGH - (v / top) * HIGH;
   const path = (values: number[]) => days.map((_, i) => `${i ? 'L' : 'M'}${x(i)} ${y(values[i] ?? 0)}`).join(' ');
 
-  // Up to 7 day names, or about 5 dates for a longer time, always ending on the last day.
-  const step = days.length <= 7 ? 1 : Math.ceil(days.length / 5);
+  // Up to 7 day names, or up to 4 dates for a longer time, always ending on the last day.
+  const step = days.length <= 7 ? 1 : Math.ceil(days.length / 4);
   const format = days.length <= 7 ? weekDay : shortDay;
   const named = days.map((day, i) => ({ day, i })).filter(({ i }) => (last - i) % step === 0);
 
