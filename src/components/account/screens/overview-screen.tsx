@@ -40,7 +40,7 @@ const stepAt = (step: number) => (step >= 6 ? 3 : step >= 3 ? 2 : step - 1);
 function VisitSteps({ status }: { status: PortalCustomerStatus }) {
   const now = stepAt(status.step);
   return (
-    <ol className="p-track" aria-label="Where your visit is">
+    <ol className="p-visit-steps" aria-label="Where your visit is">
       {STEPS.map((label, i) => (
         <li key={label} data-done={i <= now || undefined} aria-current={i === now ? 'step' : undefined}>
           {label}
@@ -54,7 +54,7 @@ const dayPart = (date: string, part: 'day' | 'month') =>
   new Intl.DateTimeFormat('en-IN', { [part]: part === 'day' ? 'numeric' : 'short', timeZone: 'Asia/Kolkata' }).format(new Date(`${date}T00:00:00+05:30`));
 
 function Greeting({ data, isNew, status, phone }: { data: PortalOverview; isNew: boolean; status: PortalCustomerStatus | null; phone: string }) {
-  const { customer, nextVisit } = data;
+  const { customer, nextVisit, openRequests } = data;
   return (
     <section className="p-card p-panel" data-span="7">
       <h2 className="text-2xl sm:text-3xl">Hello, {customer.name}</h2>
@@ -83,6 +83,18 @@ function Greeting({ data, isNew, status, phone }: { data: PortalOverview; isNew:
               <Phone aria-hidden="true" size={20} />
               Call ESS
             </a>
+          </div>
+        </>
+      ) : openRequests > 0 ? (
+        // Already asked: say so first, so nobody books the same thing twice.
+        <>
+          <p className="p-muted">
+            {openRequests === 1 ? 'We have your request.' : `We have your ${openRequests} open requests.`} No visit is booked yet.
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <Link href={accountHref.requests('open')} className="p-btn">
+              {openRequests === 1 ? 'See your request' : 'See your requests'}
+            </Link>
           </div>
         </>
       ) : (
@@ -115,7 +127,7 @@ function AmcPanel({ amc }: { amc: PortalOverview['amc'] }) {
       <Panel title="Your AMC" span={6}>
         <Nothing
           icon={<ShieldCheck size={20} />}
-          title="No AMC yet"
+          title="No active AMC"
           text="Planned visits through the year for your ACs."
           action={
             <Link href="/amc" className="p-btn-quiet">
@@ -188,7 +200,7 @@ function AcsPanel({ result }: { result: PortalResult<PortalAcs> }) {
             const serviced = formatDate(ac.lastServiceDate);
             return (
               <li key={ac.id}>
-                <Link href={accountHref.ac(ac.id)} className="p-link inline-flex min-h-11 items-center">
+                <Link href={accountHref.ac(ac.id)} aria-label={`${ac.room ?? ac.label}, ${acTitle(ac)}`} className="p-link inline-flex min-h-11 items-center">
                   {ac.room ?? ac.label}
                 </Link>
                 <p>{acTitle(ac)}</p>
@@ -211,6 +223,7 @@ function HistoryPanel({ result }: { result: PortalResult<PortalRequests> }) {
     <Panel title="Service history" action={done ? <Link href={accountHref.requests()}>See all</Link> : undefined}>
       {done ? (
         <TodoList
+          quiet
           items={done.map((r) => ({
             icon: <CircleCheck size={20} />,
             tone: 'good',

@@ -69,7 +69,7 @@ describe('account home', () => {
     expect(screen.getAllByRole('link', { name: /^Book a service/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('heading', { name: 'Things to look at' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Service history' })).toBeNull();
-    expect(screen.getByText('No AMC yet')).toBeTruthy();
+    expect(screen.getByText('No active AMC')).toBeTruthy();
     expect(screen.getByText('Nothing to pay')).toBeTruthy();
     expect(screen.getByText('No ACs here yet')).toBeTruthy();
   });
@@ -90,6 +90,36 @@ describe('account home', () => {
     const steps = within(screen.getByRole('list', { name: 'Where your visit is' }));
     expect(steps.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Request received', 'Approved', 'Visit booked', 'Work done']);
     expect(steps.getByText('Visit booked').closest('li')!.getAttribute('aria-current')).toBe('step');
+  });
+
+  it.each([
+    [1, 'Request received'],
+    [2, 'Approved'],
+    [3, 'Visit booked'],
+    [5, 'Visit booked'],
+    [6, 'Work done'],
+  ])('steps: PYS step %i is "%s"', async (step, label) => {
+    const request = fx.requests().requests[0];
+    await home({ [REQUESTS]: fx.requests([{ ...request, status: { ...request.status, step } }]) });
+    const now = screen.getAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'step');
+    expect(now.map((li) => li.textContent)).toEqual([label]);
+  });
+
+  it('steps: a cancelled request has none', async () => {
+    const request = fx.requests().requests[0];
+    await home({ [REQUESTS]: fx.requests([{ ...request, status: { ...request.status, tone: 'danger' } }]) });
+    expect(screen.queryByRole('list', { name: 'Where your visit is' })).toBeNull();
+  });
+
+  it('open request without a visit: says so and leads to it, not to a second booking', async () => {
+    await home({ [OVERVIEW]: fx.overview({ ...quiet, openRequests: 1 }) });
+    const card = panel('Hello, Asha Rao');
+    expect(card.getByText('We have your request. No visit is booked yet.')).toBeTruthy();
+    expect(card.getByRole('link', { name: 'See your request' }).getAttribute('href')).toBe('/account/requests?filter=open');
+    expect(card.queryByRole('link', { name: 'Book a service' })).toBeNull();
+    cleanup();
+    await home({ [OVERVIEW]: fx.overview({ ...quiet, openRequests: 2 }) });
+    expect(link('See your requests')).toBe('/account/requests?filter=open');
   });
 
   it.each([
@@ -153,6 +183,7 @@ describe('account home', () => {
     expect(panel('Service history').getAllByRole('link', { name: 'See report' }).map((a) => a.getAttribute('href'))).toEqual(
       ['SR-1', 'SR-2', 'SR-3'].map((n) => `/account/requests/${n}`),
     );
+    expect(panel('Service history').getAllByRole('link', { name: 'See report' }).map((a) => a.className)).toEqual(Array(3).fill('p-btn-quiet'));
   });
 
   it('/portal/acs fails: that panel says it could not load, the rest of the page shows', async () => {

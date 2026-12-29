@@ -100,6 +100,14 @@ export function AccountFootnote() {
       <Link href="/contact" className={linkClass}>
         contact us
       </Link>
+      . Read our{' '}
+      <Link href="/legal/privacy" className={linkClass}>
+        privacy notice
+      </Link>{' '}
+      and{' '}
+      <Link href="/legal/terms" className={linkClass}>
+        terms
+      </Link>
       .
     </p>
   );
@@ -171,7 +179,7 @@ function FrameHead({ title, crumbs }: { title: string; crumbs: Crumb[] }) {
                   {c.label}
                 </span>
               ) : (
-                <Link href={c.href} className="hover:text-cool hover:underline">
+                <Link href={c.href} className="inline-flex min-h-11 items-center hover:text-cool hover:underline">
                   {c.label}
                 </Link>
               )}
@@ -184,17 +192,22 @@ function FrameHead({ title, crumbs }: { title: string; crumbs: Crumb[] }) {
   );
 }
 
-/** Signed out (and while the sign-in cookie is being read): the same look, a way to the website, no account menu. */
-export function BareFrame({ children }: { children: ReactNode }) {
+/**
+ * Signed out: the same look, a way to the website, no account menu. `waiting` is while the sign-in cookie is being
+ * read: no header then, or a signed-in customer would see it for a moment before the menu.
+ */
+export function BareFrame({ children, waiting }: { children: ReactNode; waiting?: boolean }) {
   return (
     <div className="portal" data-photo="">
       <ShellPhoto />
-      <header className="no-print px-3.5 pt-3.5">
-        <Link href="/" className="p-card inline-flex min-h-11 items-center gap-2 py-1.5 pr-4 pl-2 font-extrabold">
-          <Image src="/brand/ess-icon-192.png" alt="" width={34} height={34} className="rounded-full bg-white" />
-          Extreme Sales &amp; Services
-        </Link>
-      </header>
+      {!waiting && (
+        <header className="no-print px-3.5 pt-3.5">
+          <Link href="/" className="p-card inline-flex min-h-11 items-center gap-2 py-1.5 pr-4 pl-2 font-extrabold">
+            <Image src="/brand/ess-icon-192.png" alt="" width={34} height={34} className="rounded-full bg-white" />
+            Extreme Sales &amp; Services
+          </Link>
+        </header>
+      )}
       <main id="main" className="px-3.5 py-6 sm:px-6">
         <div className={COLUMN}>{children}</div>
       </main>
@@ -243,7 +256,7 @@ export function AccountFrame({ title, crumbs = [], children }: FrameProps) {
   return (
     <Suspense
       fallback={
-        <BareFrame>
+        <BareFrame waiting>
           <FrameHead title={title} crumbs={crumbs} />
           <AccountSkeleton />
         </BareFrame>

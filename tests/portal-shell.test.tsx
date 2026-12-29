@@ -94,7 +94,7 @@ describe('menus', () => {
       ['Your home', ['Home', 'My ACs', 'Service history', 'AMC']],
       ['Payments', ['Bills']],
       ['Your details', ['Profile']],
-      ['Help', ['Track a request', 'Contact ESS', 'ESS website']],
+      ['Help', ['Track a request', 'Contact ESS', 'ESS website', 'Privacy notice']],
     ]);
     expect(CUSTOMER_BAR.map((i) => [i.label, i.href])).toEqual([
       ['Home', '/account'],

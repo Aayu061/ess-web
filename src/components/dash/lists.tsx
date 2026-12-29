@@ -16,13 +16,14 @@ interface Todo {
   tone?: Tone;
 }
 
-export function TodoList({ items, plainLinks }: { items: Todo[]; plainLinks?: boolean }) {
+/** `quiet`: no filled first button, for a list where nothing has to be done. */
+export function TodoList({ items, plainLinks, quiet }: { items: Todo[]; plainLinks?: boolean; quiet?: boolean }) {
   const id = useId();
   return (
     <ul className="p-todo">
       {items.map((item, i) => {
         const titleId = `${id}-${i}`;
-        const props = { href: item.href, className: i === 0 ? 'p-btn' : 'p-btn-quiet', 'aria-describedby': titleId };
+        const props = { href: item.href, className: i === 0 && !quiet ? 'p-btn' : 'p-btn-quiet', 'aria-describedby': titleId };
         return (
           <li key={titleId}>
             <span className="p-icon" data-tone={item.tone} aria-hidden="true">
