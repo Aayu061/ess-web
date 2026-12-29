@@ -240,6 +240,7 @@ export function SideMenu(props: SideMenuProps) {
                           type="button"
                           className="p-item p-fold"
                           aria-expanded={open}
+                          aria-disabled={held || undefined}
                           onClick={() => {
                             if (!held) setShut((s) => (s.includes(i.label) ? s.filter((l) => l !== i.label) : [...s, i.label]));
                           }}
