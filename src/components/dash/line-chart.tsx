@@ -31,6 +31,8 @@ export function LineChart({ series, days, label }: { series: { name: string; val
   const shown = at === null || last < 0 ? null : Math.min(at, last);
 
   function onKeyDown(e: KeyboardEvent) {
+    // Alt and an arrow is the browser's own Back and Forward.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const from = shown ?? last;
     const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: last }[e.key];
     if (e.key === 'Escape') return setAt(null);
@@ -70,6 +72,8 @@ export function LineChart({ series, days, label }: { series: { name: string; val
         onKeyDown={onKeyDown}
         onPointerDown={onPointer}
         onPointerMove={onPointer}
+        // On a phone: the finger turned out to be scrolling the page.
+        onPointerCancel={() => setAt(null)}
         onPointerLeave={(e) => e.pointerType !== 'touch' && setAt(null)}
       >
         <svg viewBox={`0 0 100 ${HIGH}`} preserveAspectRatio="none" aria-hidden="true">

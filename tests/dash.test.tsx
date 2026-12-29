@@ -161,6 +161,25 @@ describe('LineChart', () => {
     expect(reading()).toBe('');
   });
 
+  it('a page scroll that starts on the chart takes the reading away', () => {
+    render(<LineChart series={SERIES} days={DAYS} label="Requests by day" />);
+    const plot = chart();
+    plot.getBoundingClientRect = () => ({ left: 100, width: 600 }) as DOMRect;
+    fireEvent(plot, new MouseEvent('pointerdown', { bubbles: true, clientX: 300 }));
+    expect(reading()).toContain('25 Dec');
+    fireEvent(plot, new MouseEvent('pointercancel', { bubbles: true }));
+    expect(reading()).toBe('');
+  });
+
+  it('leaves the keys of the browser alone (Alt and the left arrow goes back)', () => {
+    render(<LineChart series={SERIES} days={DAYS} label="Requests by day" />);
+    fireEvent.focus(chart());
+    // fireEvent gives false when the page has taken the key for itself.
+    expect(fireEvent.keyDown(chart(), { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(reading()).toContain('29 Dec');
+    expect(fireEvent.keyDown(chart(), { key: 'ArrowLeft' })).toBe(false);
+  });
+
   it('reads the day under the pointer, and stops when it leaves', () => {
     render(<LineChart series={SERIES} days={DAYS} label="Requests by day" />);
     const plot = chart();
