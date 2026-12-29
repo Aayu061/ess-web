@@ -2328,11 +2328,45 @@ function sellerEnquiryIssues(action, body) {
   return { details, note };
 }
 
+/** GET /seller/insights, like PYS sellerInsights.service.ts, from this mock's own lines (it keeps no activity log). */
+function sellerInsights(sellerId) {
+  const istDay = (at) => new Date(Date.parse(at) + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 30 }, (_, i) => istDay(ago((29 - i) * 24)));
+  const thisMonth = days[29].slice(0, 7);
+  const [year, month] = thisMonth.split('-').map(Number);
+  const lastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+  const enquiries = days.map(() => 0);
+  const monthCount = { now: 0, before: 0 };
+  const answered = { onTime: 0, total: 0 };
+  const asked = new Map();
+  for (const { line } of handedOver(sellerId, Object.values(SELLER_TABS).flat())) {
+    const day = istDay(line.sellerNotifiedAt);
+    if (day.startsWith(thisMonth)) monthCount.now += 1;
+    else if (day.startsWith(lastMonth)) monthCount.before += 1;
+    const index = days.indexOf(day);
+    if (index < 0) continue;
+    enquiries[index] += 1;
+    const id = line.productId ?? line.name;
+    const entry = asked.get(id) ?? { id, name: productById(line.productId)?.name ?? line.name, photoUrl: productById(line.productId)?.imageUrl ?? null, count: 0 };
+    entry.count += 1;
+    asked.set(id, entry);
+    // The mock's rule for "in time": priced within two days of the hand-over.
+    if (line.quote) {
+      answered.total += 1;
+      if (Date.parse(line.quote.at) - Date.parse(line.sellerNotifiedAt) < 48 * 3600_000) answered.onTime += 1;
+    } else if (line.status === 'QUOTE_PENDING' && ['OVERDUE', 'ESCALATE'].includes(lineDue(line).flag)) answered.total += 1;
+  }
+  const topProducts = [...asked.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
+  return { days, enquiries, month: monthCount, answered: answered.total ? answered : null, topProducts };
+}
+
 function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
   const write = method === 'POST' ? /^\/enquiries\/([^/]+)\/(quote|close)$/.exec(path) : null;
-  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview'))) return null;
+  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview' || path === '/insights'))) return null;
   if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
   const sellerId = actor.seller.id;
+
+  if (path === '/insights') return { data: sellerInsights(sellerId) };
 
   if (path === '/overview') {
     const flags = handedOver(sellerId, SELLER_TABS.waiting).map(({ line }) => lineDue(line).flag);

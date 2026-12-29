@@ -150,13 +150,11 @@ export function SellerPasswordForm() {
   );
 }
 
-/** A plain form post to /seller/sign-out (like the admin one). */
-export function SellerSignOutForm({ className }: { className?: string }) {
+/** A plain form post to /seller/sign-out (like the admin one). The menu styles the button. */
+export function SellerSignOutForm({ children }: { children: ReactNode }) {
   return (
-    <form method="post" action="/seller/sign-out" className={className}>
-      <Button type="submit" variant="quiet" className="min-h-11 px-0">
-        Sign out
-      </Button>
+    <form method="post" action="/seller/sign-out">
+      <button type="submit">{children}</button>
     </form>
   );
 }

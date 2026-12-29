@@ -773,7 +773,7 @@ describe('what the product page shows', () => {
     pys({});
     await show(SellerHomePage());
     expect(document.body.textContent).not.toMatch(/coming soon/i);
-    expect(screen.getByRole('link', { name: 'Your products' }).getAttribute('href')).toBe('/seller/products');
+    expect(screen.getByRole('link', { name: 'See all ACs' }).getAttribute('href')).toBe('/seller/products');
   });
 
   it('a photo that could not be checked is said plainly', async () => {

@@ -1,16 +1,15 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
-import { linkStyles } from '@/components/seller/listings-view';
-import { ButtonLink } from '@/components/ui/button';
+import { SellerHomeView } from '@/components/seller/home-view';
 import { SELLER_ACTIVITY_PATH } from '@/lib/seller/activity';
 import { SELLER_COMPANY_PATH } from '@/lib/seller/company';
-import { SELLER_ENQUIRIES_PATH, waitingEnquiriesText } from '@/lib/seller/enquiries';
+import type { SellerEnquiryPage } from '@/lib/seller/enquiries';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
-import { SELLER_PRODUCTS_PATH } from '@/lib/seller/listings';
 import { NOT_AVAILABLE, SELLER_NOT_ACTIVE, SELLER_SUSPENDED } from '@/lib/seller/messages';
-import { SELLER_MESSAGES_PATH } from '@/lib/seller/messages-page';
-import { getSellerOverview, listingsText, unreadText } from '@/lib/seller/overview';
+import { getSellerInsights } from '@/lib/seller/insights';
+import { SELLER_MESSAGES_PATH, type SellerNotificationPage } from '@/lib/seller/messages-page';
+import { getSellerOverview } from '@/lib/seller/overview';
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest, type SellerMe } from '@/lib/seller/pys-seller';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -44,40 +43,21 @@ function MessageView({ children }: { children: string }) {
   return (
     <>
       <h1 className="text-2xl font-bold text-ink">Seller area</h1>
-      <Alert>{children}</Alert>
+      <div className="p-card p-2">
+        <Alert>{children}</Alert>
+      </div>
     </>
   );
 }
 
-/** A count, as a link when its page has something to offer. A full page load, as every way into the seller pages. */
-function Count({ text, href }: { text: string; href?: string }) {
-  return (
-    <p className="text-ink">
-      {href ? (
-        <a href={href} className={linkStyles}>
-          {text}
-        </a>
-      ) : (
-        text
-      )}
-    </p>
-  );
-}
-
-/**
- * The counts from /overview. Each line is left out when PYS does not send it (an older PYS, or a passing failure). A
- * seller that is not active can only look: its listing and enquiry counts are not links.
- */
-async function countLines(active: boolean) {
-  const overview = await getSellerOverview();
-  const { enquiries, listings, unread } = overview ?? {};
-  return (
-    <>
-      {listings && typeof listings.live === 'number' && <Count text={listingsText(listings)} href={active ? SELLER_PRODUCTS_PATH : undefined} />}
-      {enquiries && typeof enquiries.waiting === 'number' && <Count text={waitingEnquiriesText(enquiries)} href={active ? SELLER_ENQUIRIES_PATH : undefined} />}
-      {typeof unread === 'number' && <Count text={unread > 0 ? unreadText(unread) : 'No unread messages'} href={active ? SELLER_MESSAGES_PATH : undefined} />}
-    </>
-  );
+/** A list read for Home: null on any failure, so its panel says it could not load. A redirect (and Next's own signals) goes on. */
+async function orNull<T>(path: string): Promise<T | null> {
+  try {
+    return await sellerRequest<T>('GET', path);
+  } catch (err) {
+    unstable_rethrow(err);
+    return null;
+  }
 }
 
 export default async function SellerHomePage() {
@@ -87,12 +67,11 @@ export default async function SellerHomePage() {
 
   const { me } = result;
   if (me.mustChangePassword) redirect(SELLER_PASSWORD_STEP);
-  // A seller that is not ACTIVE (suspended, waiting for review, refused): the banner, the counts and the pages it can read.
+  // A seller that is not ACTIVE (suspended, waiting for review, refused): the banner and the pages it can read, no numbers.
   if (me.seller.status !== 'ACTIVE') {
     return (
       <>
         <MessageView>{me.seller.status === 'SUSPENDED' ? SELLER_SUSPENDED : SELLER_NOT_ACTIVE}</MessageView>
-        {await countLines(false)}
         <ul className="flex flex-wrap gap-x-6">
           {[
             { href: SELLER_MESSAGES_PATH, label: 'Messages' },
@@ -100,7 +79,7 @@ export default async function SellerHomePage() {
             { href: SELLER_COMPANY_PATH, label: 'Company details' },
           ].map((l) => (
             <li key={l.href}>
-              <a href={l.href} className={linkStyles}>
+              <a href={l.href} className="p-link-page inline-flex min-h-11 items-center">
                 {l.label}
               </a>
             </li>
@@ -110,20 +89,22 @@ export default async function SellerHomePage() {
     );
   }
 
+  const [overview, insights, waiting, messages] = await Promise.all([
+    getSellerOverview(),
+    getSellerInsights(),
+    orNull<SellerEnquiryPage>('/enquiries?tab=waiting&page=1'),
+    orNull<SellerNotificationPage>('/notifications?page=1'),
+  ]);
+
   return (
-    <>
-      <header>
-        <p className="text-sm font-semibold text-muted">{me.seller.code}</p>
-        <h1 className="text-2xl font-bold wrap-anywhere text-ink">{me.seller.name}</h1>
-        <p className="mt-1 text-muted">You are signed in as {me.role === 'OWNER' ? 'owner' : 'member'}.</p>
+    <div className="p-seller-home">
+      <header className="mb-4">
+        <h1 className="text-[clamp(28px,4vw,40px)] font-bold wrap-anywhere text-ink">Hello, {me.seller.name}</h1>
+        <p className="mt-1 text-muted">
+          {me.seller.code}. You are signed in as {me.role === 'OWNER' ? 'owner' : 'member'}.
+        </p>
       </header>
-      <p className="text-ink">Add listings, change your products, and keep your stock up to date.</p>
-      {await countLines(true)}
-      <div>
-        <ButtonLink href={SELLER_PRODUCTS_PATH} size="sm">
-          Your products
-        </ButtonLink>
-      </div>
-    </>
+      <SellerHomeView overview={overview} insights={insights} waiting={waiting?.enquiries ?? null} messages={messages?.messages ?? null} />
+    </div>
   );
 }

@@ -1665,6 +1665,21 @@
   }
 }
 
+/* ---- Seller pages only. The pages that are not the Home keep their narrow column for now. ---- */
+@layer components {
+  .portal .p-seller,
+  .portal .p-seller-home {
+    display: flex;
+    flex-direction: column;
+  }
+  .portal .p-seller {
+    gap: 24px;
+  }
+  .portal .p-seller > :not(.p-seller-home) {
+    max-width: 42rem;
+  }
+}
+
 /* Printing stays black on white whatever was chosen. !important because the palette rules above are more specific. */
 @media print {
   .portal {
