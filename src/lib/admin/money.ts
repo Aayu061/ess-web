@@ -20,8 +20,8 @@ export const PRICE_MESSAGES = {
  */
 const RUPEES = /^(?:₹|rs\.?|inr)?\s*(\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?\s*(?:\/-)?$/i;
 
-/** The amount as a number of rupees, or null when it isn't one (including 0 and above the limit). */
-function read(input: string): number | null {
+/** The amount as a number of rupees (0 and more than the limit too), or null when it isn't one. */
+export function readRupees(input: string): number | null {
   const m = RUPEES.exec((input ?? '').trim());
   if (!m) return null;
   const whole = m[1].replace(/,/g, '');
@@ -34,7 +34,7 @@ function read(input: string): number | null {
  * over 1 crore → null.
  */
 export function parseRupees(input: string): number | null {
-  const n = read(input);
+  const n = readRupees(input);
   if (n === null || n <= 0 || n > MAX_PRICE) return null;
   return Math.round(n * 100) / 100;
 }
@@ -42,6 +42,6 @@ export function parseRupees(input: string): number | null {
 /** What is wrong with a typed price, in plain words, or null when it is fine. */
 export function priceError(input: string): string | null {
   if (parseRupees(input) !== null) return null;
-  const n = read(input);
+  const n = readRupees(input);
   return n !== null && n > MAX_PRICE ? PRICE_MESSAGES.tooHigh : PRICE_MESSAGES.invalid;
 }
