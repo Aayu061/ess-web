@@ -49,7 +49,10 @@ export function RequestChartPanels({ days, requests, kinds }: Pick<AdminInsights
       </Panel>
       <Panel title="What customers ask for" span={4}>
         {parts.some((p) => p.value > 0) ? (
-          <Donut parts={parts} centre={`in ${range} days`} />
+          <>
+            <Donut parts={parts} centre={`in ${range} days`} />
+            <p className="p-muted">One request can count in two kinds.</p>
+          </>
         ) : (
           <Nothing icon={<PieChart size={20} />} title="Nothing to show yet" text="Fills in from real requests." />
         )}

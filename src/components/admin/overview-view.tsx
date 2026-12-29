@@ -50,7 +50,8 @@ export async function OverviewCards() {
     );
   }
   const { requests, products } = overview.data;
-  const toApprove = requests.pendingReview + (await changeRequestsFor(overview.data));
+  const changes = await changeRequestsFor(overview.data);
+  const toApprove = requests.pendingReview + changes;
   const dealers = requests.sellerInterestPending;
   const hidden = Math.max(0, products.total - products.published);
   const late = needPrice?.late ?? 0;
@@ -81,7 +82,7 @@ export async function OverviewCards() {
         note={dealers > 0 ? `${dealers === 1 ? '1 of them is' : `${dealers} of them are`} dealer interest` : toApprove === 0 ? 'Nothing waiting' : 'Waiting for you'}
         tone={toApprove > 0 ? 'warn' : 'good'}
         icon={<ListChecks size={22} />}
-        href="/admin/requests?status=PENDING_REVIEW"
+        href={requests.pendingReview === 0 && changes > 0 ? CHANGE_REQUESTS_PATH : '/admin/requests?status=PENDING_REVIEW'}
       />
       <StatCard
         label="Products shown"
@@ -130,6 +131,8 @@ export async function DoFirst() {
   }
   if (overview.ok) {
     const escalate = overview.data.enquiries?.escalate ?? 0;
+    // PYS counts every seller's late lines here; ESS's own are already in the row above.
+    const sellersLate = needPrice ? Math.max(0, (overview.data.enquiries?.overdue ?? 0) - needPrice.late) : 0;
     const { pendingReview } = overview.data.requests;
     const changes = await changeRequestsFor(overview.data);
     if (escalate > 0) {
@@ -137,6 +140,16 @@ export async function DoFirst() {
         icon: <AirVent size={20} />,
         title: `${plural(escalate, 'enquiry', 'enquiries')} to escalate`,
         text: 'No price from the seller in time',
+        href: '/admin/enquiries',
+        action: 'Open',
+        tone: 'hot',
+      });
+    }
+    if (sellersLate > 0) {
+      items.push({
+        icon: <Clock size={20} />,
+        title: `${plural(sellersLate, 'seller enquiry is', 'seller enquiries are')} late`,
+        text: 'Send the details or ask the seller for a price',
         href: '/admin/enquiries',
         action: 'Open',
         tone: 'hot',

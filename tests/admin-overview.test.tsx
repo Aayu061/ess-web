@@ -27,6 +27,7 @@ vi.mock('next/navigation', () => ({
 import { getAdminInsights } from '@/lib/admin/insights';
 import { PysError } from '@/lib/pys/client';
 import { DoFirst, EnquirySteps, MostAsked, OverviewCards, RecentActivity, RequestCharts } from '@/components/admin/overview-view';
+import { NeedPriceBadge, ToApproveBadge } from '@/components/admin/menu-badges';
 import AdminAuthLayout from '@/app/admin/(auth)/layout';
 
 const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10));
@@ -138,6 +139,17 @@ describe('the four cards', () => {
     expect(within(card('To approve')).getByText('2')).toBeTruthy();
   });
 
+  it('To approve opens the change requests when only those wait', async () => {
+    const none = { pendingReview: 0, last24Hours: 0, sellerInterestPending: 0 };
+    answers.set('/overview', overview({ requests: none, changeRequests: 3 }));
+    await show(OverviewCards());
+    expect(card('To approve').getAttribute('href')).toBe('/admin/sellers/changes');
+    cleanup();
+    answers.set('/overview', overview({ requests: none }));
+    await show(OverviewCards());
+    expect(card('To approve').getAttribute('href')).toBe('/admin/requests?status=PENDING_REVIEW');
+  });
+
   it('insights null: the old numbers show and the new one says "Could not load"', async () => {
     answers.set('/insights', new PysError(404, 'NOT_FOUND', 'Not found'));
     answers.set('/overview', overview({ enquiries: { overdue: 2, escalate: 0 } }));
@@ -212,6 +224,16 @@ describe('Do these first', () => {
     expect(links()).toEqual(['/admin/enquiries', '/admin/enquiries', '/admin/requests?status=PENDING_REVIEW', '/admin/sellers/changes']);
   });
 
+  it("late lines of other sellers have their own row; ESS's own late ones are not counted twice", async () => {
+    answers.set('/overview', overview({ enquiries: { overdue: 3, escalate: 0 } }));
+    await show(DoFirst());
+    expect(screen.getByText('2 seller enquiries are late')).toBeTruthy();
+    cleanup();
+    answers.set('/overview', overview({ enquiries: { overdue: 1, escalate: 0 } }));
+    await show(DoFirst());
+    expect(screen.queryByText(/^\d+ seller enquir/)).toBeNull();
+  });
+
   it('shows only pages this role can open', async () => {
     answers.set('/me', me('ESS_STAFF'));
     answers.set('/overview', overview({ changeRequests: 2 }));
@@ -226,6 +248,20 @@ describe('Do these first', () => {
     await show(DoFirst());
     expect(screen.queryByText('All done')).toBeNull();
     expect(screen.getByText('Could not load what to do')).toBeTruthy();
+  });
+});
+
+describe('the numbers in the menu', () => {
+  it('show what waits; nothing for zero or a failed read', async () => {
+    const { container } = await show(NeedPriceBadge());
+    expect(container.textContent).toBe('3 waiting');
+    cleanup();
+    expect((await show(ToApproveBadge())).container.textContent).toBe('2 waiting');
+    cleanup();
+    answers.set('/insights', insights({ needPrice: { total: 0, late: 0 } }));
+    answers.set('/overview', new PysError(503, 'PYS_UNREACHABLE', 'down'));
+    expect((await show(NeedPriceBadge())).container.textContent).toBe('');
+    expect((await show(ToApproveBadge())).container.textContent).toBe('');
   });
 });
 
