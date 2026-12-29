@@ -96,7 +96,7 @@ afterEach(() => {
 
 describe('Requests screen', () => {
   it('lists the requests with number, kind, name, received and status, each opening PYS', async () => {
-    answers.set('/leads?page=1&pageSize=25', {
+    answers.set('/leads?hideRejected=1&page=1&pageSize=25', {
       items: [lead(1, { kind: 'PRODUCT_ENQUIRY', status: 'APPROVED' }), lead(2, { kind: 'SELLER_INTEREST' })],
       total: 2,
       page: 1,
@@ -126,6 +126,8 @@ describe('Requests screen', () => {
     expect(container.textContent).not.toMatch(/98765432|@example\.com/);
     expectNoContactInAddresses(container);
     expect(screen.getByText('Showing 1–2 of 2')).toBeTruthy();
+    // Rejected requests were left out (hideRejected), and the filter says so.
+    expect((screen.getByLabelText('Status') as HTMLSelectElement).selectedOptions[0].textContent).toBe('All except rejected');
   });
 
   it('asks PYS with status, kind and page from the address and the search saved on the server', async () => {
@@ -146,7 +148,7 @@ describe('Requests screen', () => {
 
   it('never puts the search in a link or form address, and posts the form (works before the page script loads)', async () => {
     savedSearch = 'priya@example.com';
-    answers.set('/leads?search=priya%40example.com&page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
+    answers.set('/leads?hideRejected=1&search=priya%40example.com&page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
     const html = renderToString(await RequestsScreen({ searchParams: Promise.resolve({}) }));
     const addresses = addressesIn(html);
     expect(addresses.length).toBeGreaterThan(0);
@@ -157,30 +159,30 @@ describe('Requests screen', () => {
   });
 
   it('does not let the browser remember searches (they can be customer phones or emails)', async () => {
-    answers.set('/leads?page=1&pageSize=25', { items: [lead(1)], total: 1, page: 1, pageSize: 25 });
+    answers.set('/leads?hideRejected=1&page=1&pageSize=25', { items: [lead(1)], total: 1, page: 1, pageSize: 25 });
     await requests({});
     expect((screen.getByLabelText(/^Search/) as HTMLInputElement).getAttribute('autocomplete')).toBe('off');
   });
 
   it('ignores a search in the address (an old link), neither reading nor repeating it', async () => {
-    answers.set('/leads?kind=BASKET&page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
+    answers.set('/leads?kind=BASKET&hideRejected=1&page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
     const { container } = await requests({ kind: 'BASKET', search: '9876543210' });
-    expect(adminRequest).toHaveBeenCalledWith('GET', '/leads?kind=BASKET&page=1&pageSize=25');
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/leads?kind=BASKET&hideRejected=1&page=1&pageSize=25');
     expect((screen.getByLabelText(/^Search/) as HTMLInputElement).value).toBe('');
     expect(container.innerHTML).not.toContain('9876543210');
   });
 
   it('ignores filters PYS does not know instead of failing', async () => {
-    answers.set('/leads?page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
+    answers.set('/leads?hideRejected=1&page=1&pageSize=25', { items: [lead(1)], total: 30, page: 1, pageSize: 25 });
     await requests({ status: 'NOPE', page: '-3' });
-    expect(adminRequest).toHaveBeenCalledWith('GET', '/leads?page=1&pageSize=25');
+    expect(adminRequest).toHaveBeenCalledWith('GET', '/leads?hideRejected=1&page=1&pageSize=25');
     const pages = screen.getByRole('navigation', { name: 'Pages' });
     expect(within(pages).getByRole('link', { name: 'Next page' }).getAttribute('href')).toBe('/admin/requests?page=2');
   });
 
   it('says so in plain words when nothing matches, with Clear filters (which also forgets the search)', async () => {
     savedSearch = 'zzz';
-    answers.set('/leads?kind=CONTACT&search=zzz&page=1&pageSize=25', { items: [], total: 0, page: 1, pageSize: 25 });
+    answers.set('/leads?kind=CONTACT&hideRejected=1&search=zzz&page=1&pageSize=25', { items: [], total: 0, page: 1, pageSize: 25 });
     await requests({ kind: 'CONTACT' });
     expect(screen.getByText('No requests match these filters')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
@@ -191,14 +193,14 @@ describe('Requests screen', () => {
   });
 
   it('says there are no requests yet when there are none at all', async () => {
-    answers.set('/leads?page=1&pageSize=25', { items: [], total: 0, page: 1, pageSize: 25 });
+    answers.set('/leads?hideRejected=1&page=1&pageSize=25', { items: [], total: 0, page: 1, pageSize: 25 });
     await requests({});
     expect(screen.getByText('No requests yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 
   it('offers the first page when the page asked for is past the end', async () => {
-    answers.set('/leads?page=9&pageSize=25', { items: [], total: 3, page: 9, pageSize: 25 });
+    answers.set('/leads?hideRejected=1&page=9&pageSize=25', { items: [], total: 3, page: 9, pageSize: 25 });
     await requests({ page: '9' });
     expect(screen.getByRole('link', { name: 'Go to the first page' }).getAttribute('href')).toBe('/admin/requests');
   });
@@ -215,7 +217,7 @@ describe('Requests screen', () => {
 
   it('sends an expired session to sign in again, back to the same filters', async () => {
     adminPath = '/admin/requests?kind=BASKET';
-    answers.set('/leads?kind=BASKET&page=1&pageSize=25', new AdminAuthError());
+    answers.set('/leads?kind=BASKET&hideRejected=1&page=1&pageSize=25', new AdminAuthError());
     await expect(RequestsScreen({ searchParams: Promise.resolve({ kind: 'BASKET' }) })).rejects.toMatchObject({
       url: '/admin/login?expired=1&next=%2Fadmin%2Frequests%3Fkind%3DBASKET',
     });
@@ -259,7 +261,7 @@ describe('Overview', () => {
   });
 
   it('lists the 5 newest requests, with a link to all of them', async () => {
-    answers.set('/leads?page=1&pageSize=5', { items: [1, 2, 3, 4, 5].map((n) => lead(n)), total: 30, page: 1, pageSize: 5 });
+    answers.set('/leads?hideRejected=1&page=1&pageSize=5', { items: [1, 2, 3, 4, 5].map((n) => lead(n)), total: 30, page: 1, pageSize: 5 });
     const { container } = await show(NewestRequests());
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6);
     expect(screen.getByRole('link', { name: 'See all requests' }).getAttribute('href')).toBe('/admin/requests');
@@ -268,7 +270,7 @@ describe('Overview', () => {
 });
 
 describe('Create seller link on dealer requests (F7-03)', () => {
-  const list = (items: unknown[]) => answers.set('/leads?page=1&pageSize=25', { items, total: items.length, page: 1, pageSize: 25 });
+  const list = (items: unknown[]) => answers.set('/leads?hideRejected=1&page=1&pageSize=25', { items, total: items.length, page: 1, pageSize: 25 });
   const ME = (roles: string[]) => answers.set('/me', { roles, isPysAdmin: false, name: 'X', email: null });
   const links = (container: HTMLElement) => [...container.querySelectorAll('a')].filter((a) => /Create seller/.test(a.textContent ?? ''));
 

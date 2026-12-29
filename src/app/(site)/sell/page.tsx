@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { PageBanner } from '@/components/site/page-banner';
 import { Container } from '@/components/site/container';
 import { SellerForm } from '@/components/forms/seller-form';
+import { SELL_PAGE_OPEN } from '@/lib/shop-mode';
 
 export const metadata: Metadata = {
   title: 'Sell on ESS',
@@ -10,6 +12,8 @@ export const metadata: Metadata = {
 };
 
 export default function SellPage() {
+  // Second line behind the redirect in next.config.ts.
+  if (!SELL_PAGE_OPEN) redirect('/contact');
   return (
     <>
       <PageBanner

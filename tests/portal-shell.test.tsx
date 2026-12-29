@@ -77,10 +77,10 @@ describe('menus', () => {
     expect(labels(groups)).toContain('Website text');
   });
 
-  it('adminMenu for ESS_ADMIN holds all 11 ADMIN_NAV addresses exactly once', () => {
+  it('adminMenu for ESS_ADMIN holds every ADMIN_NAV address exactly once', () => {
     const hrefs = leaves(adminMenu(['ESS_ADMIN'])).map((i) => i.href);
     expect([...hrefs].sort()).toEqual(ADMIN_NAV.map((i) => i.href).sort());
-    expect(hrefs).toHaveLength(11);
+    expect(hrefs).toHaveLength(ADMIN_NAV.length);
     expect(adminMenu(['ESS_ADMIN']).map((g) => g.title)).toEqual(['Every day', 'Shop', 'Website', 'Team']);
   });
 
@@ -115,7 +115,7 @@ describe('PortalShell', () => {
 
   it('without plainLinks the links are next/link', () => {
     const { container } = shell();
-    expect(container.querySelectorAll('a[data-next-link]')).toHaveLength(11);
+    expect(container.querySelectorAll('a[data-next-link]')).toHaveLength(ADMIN_NAV.length);
   });
 
   it.each([
@@ -245,11 +245,11 @@ describe('PortalShell', () => {
     expect(document.documentElement.getAttribute('data-menu')).toBeNull();
   });
 
-  it('Find a page: "pri" leaves only Prices; "zzz" shows "No page with that name"', () => {
+  it('Find a page: "pri" leaves the two price pages; "zzz" shows "No page with that name"', () => {
     shell();
     const box = screen.getByRole('searchbox', { name: 'Find a page' });
     fireEvent.change(box, { target: { value: 'pri' } });
-    expect(within(menu()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Prices']);
+    expect(within(menu()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Price calculator', 'Prices']);
     expect(screen.queryByText('No page with that name')).toBeNull();
     fireEvent.change(box, { target: { value: 'zzz' } });
     expect(within(menu()).queryAllByRole('link')).toHaveLength(0);

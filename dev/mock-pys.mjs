@@ -398,7 +398,7 @@ function listLeads(q) {
   const term = search?.toLowerCase();
   const digits = search?.replace(/\D/g, '') ?? '';
   const rows = intakes
-    .filter((it) => !status || it.status === status)
+    .filter((it) => (status ? it.status === status : q.get('hideRejected') !== '1' || it.status !== 'REJECTED'))
     .filter((it) => !kind || it.kind === kind)
     .filter(
       (it) =>

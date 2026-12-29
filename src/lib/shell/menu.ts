@@ -48,7 +48,7 @@ const item = (href: string, label: string, icon: MenuIcon): MenuItem => ({ href,
 const ADMIN_GROUPS: readonly MenuGroup[] = [
   {
     title: 'Every day',
-    items: [item('/admin', 'Overview', 'home'), item('/admin/enquiries', 'AC enquiries', 'ac'), item('/admin/requests', 'Requests', 'inbox')],
+    items: [item('/admin', 'Overview', 'home'), item('/admin/enquiries', 'AC enquiries', 'ac'), item('/admin/requests', 'Requests', 'inbox'), item('/admin/price-calculator', 'Price calculator', 'rupee')],
   },
   {
     title: 'Shop',
@@ -57,6 +57,7 @@ const ADMIN_GROUPS: readonly MenuGroup[] = [
         ...item('/admin/products', 'Products', 'box'),
         children: [item('/admin/products', 'All products', 'box'), item('/admin/listings', 'Listings to check', 'check'), item('/admin/prices', 'Prices', 'rupee')],
       },
+      item('/admin/ac-models', 'AC models', 'ac'),
       item('/admin/sellers', 'Sellers', 'shop'),
     ],
   },

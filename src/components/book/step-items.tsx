@@ -5,6 +5,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react';
 import type { PricedLine } from '@/lib/basket-pricing';
 import type { AcType, LineAc } from '@/lib/basket';
 import { formatInr, gstBreakupText } from '@/lib/format';
+import { SHOP_NAV_LABEL, SHOP_OPEN } from '@/lib/shop-mode';
 
 const AC_OPTIONS: ReadonlyArray<{ value: AcType | ''; label: string }> = [
   { value: '', label: 'AC type' },
@@ -44,7 +45,7 @@ export function StepItems({
     return (
       <div className="text-center">
         <p className="text-xl font-extrabold">Your request is empty</p>
-        <p className="mt-2 text-muted">Add a service, an AMC plan or a new AC.</p>
+        <p className="mt-2 text-muted">{SHOP_OPEN ? 'Add a service, an AMC plan or a new AC.' : 'Add a service or an AMC plan.'}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-3">
           <Link href="/services" className="glass inline-flex min-h-12 items-center rounded-full px-5 font-semibold">
             Services
@@ -53,7 +54,7 @@ export function StepItems({
             AMC plans
           </Link>
           <Link href="/shop" className="glass inline-flex min-h-12 items-center rounded-full px-5 font-semibold">
-            Shop ACs
+            {SHOP_NAV_LABEL}
           </Link>
         </div>
       </div>
@@ -155,7 +156,7 @@ export function StepItems({
           AMC plans
         </Link>
         <Link href="/shop" className="text-cool hover:underline">
-          Shop ACs
+          {SHOP_NAV_LABEL}
         </Link>
       </p>
     </div>

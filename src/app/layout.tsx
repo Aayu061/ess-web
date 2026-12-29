@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo } from 'next/font/google';
 import { THEME_SCRIPT } from '@/components/theme/theme-switch';
 import { PALETTE_SCRIPT } from '@/lib/palette';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 import './globals.css';
 
 /** One family, two widths: Archivo (body) and Archivo at 125% width (headings, hero numeral). */
@@ -20,8 +21,9 @@ export const metadata: Metadata = {
     default: 'AC service, repair, AMC and new ACs in Mumbai | Extreme Sales & Services',
     template: '%s | Extreme Sales & Services',
   },
-  description:
-    'Book AC servicing, gas charging, repairs and installation, compare AMC plans and buy new ACs in Mumbai, Thane and Navi Mumbai. Prices shown with GST.',
+  description: SHOP_OPEN
+    ? 'Book AC servicing, gas charging, repairs and installation, compare AMC plans and buy new ACs in Mumbai, Thane and Navi Mumbai. Prices shown with GST.'
+    : 'Book AC servicing, gas charging, repairs and installation, compare AMC plans and ask for a price on a new AC in Mumbai, Thane and Navi Mumbai. Service and AMC prices shown with GST.',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },

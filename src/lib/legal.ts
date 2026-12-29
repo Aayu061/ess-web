@@ -1,5 +1,6 @@
 import type { BusinessIdentity } from '@/lib/pys/types';
 import { PRIVACY_NOTICE_VERSION } from '@/lib/notice-version';
+import { SHOP_OPEN } from '@/lib/shop-mode';
 
 /**
  * Privacy notice and terms. The text published in ESS admin (content blocks legal.privacy /
@@ -15,7 +16,8 @@ export interface LegalBody {
   sections: Array<{ heading: string; paragraphs: string[] }>;
 }
 
-const DEFAULT_UPDATED = '2026-12-14';
+/** Date of the built-in terms: the wording for the open marketplace, or the draft in which ESS itself sells the AC. */
+const DEFAULT_UPDATED = SHOP_OPEN ? '2026-12-14' : '2026-12-27';
 /**
  * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
  * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.
@@ -36,6 +38,63 @@ export function privacyNoticeVersion(publishedBlock: unknown): string {
 
 /** The {placeholders} legal text may use; each is filled from the business details. */
 export const LEGAL_PLACEHOLDERS = ['legalName', 'email', 'phone', 'address', 'warrantyDays', 'grievanceName', 'grievanceOfficer', 'grievanceEmail', 'grievancePhone'] as const;
+
+/** "New ACs" while the AC marketplace is open: each AC is sold by the seller named on its page. */
+const MARKETPLACE_AC_TERMS: LegalBody['sections'] = [
+  {
+    heading: 'New ACs',
+    paragraphs: [
+      'Each AC is sold by the seller named on its page, with the warranty and return policy shown there. Prices and stock are confirmed when we call you.',
+      'For an AC enquiry the seller sends you a price. If the seller changes that price, we email you the updated price, and only the latest price applies.',
+    ],
+  },
+  {
+    heading: 'ACs sold by other sellers',
+    paragraphs: [
+      'Some ACs on this website are sold by other sellers. For those ACs, {legalName} lists the AC and passes your enquiry to the seller; we are not the seller. The sale, the price, delivery, installation, the warranty and returns are between you and the seller named on the AC page.',
+      'Before we list a seller\'s ACs we check its business details, including its GST registration, and the seller must sign an agreement with us. The seller is responsible for the AC details and price it gives us. Each AC page shows the seller\'s name, business address, GSTIN, contact details, grievance officer and return policy.',
+      'You do not pay through this website. If you decide to buy, you pay the seller directly, and the seller gives you the bill.',
+      'If you have a problem with an AC bought from another seller, contact the seller first. If it is not sorted out, contact our grievance officer and we will help you. Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us.',
+    ],
+  },
+];
+
+/**
+ * "New ACs" while the marketplace is closed (src/lib/shop-mode.ts) and ESS itself sells the AC. DRAFT for the owner.
+ * Says nothing about cancelling, refunds or returns: the client's answers on those are not clear yet.
+ */
+const ESS_AC_TERMS: LegalBody['sections'] = [
+  {
+    heading: 'New ACs',
+    paragraphs: [
+      '{legalName} sells the new AC, gives you the bill and is paid for it. We also install it.',
+      'Asking for a price is not an order and not a payment. The price and whether the AC is available are confirmed when we reply.',
+      'The brand’s warranty applies to the AC, and we help you with a claim.',
+      'Nothing in these terms takes away any right you have under consumer protection law.',
+    ],
+  },
+];
+
+/**
+ * Privacy, "Who can see it": who else gets details about a new AC. While the marketplace is closed ESS sells it and a
+ * supplier only delivers it (never named here). DRAFT for the owner.
+ */
+const WHO_ELSE_SEES_AN_AC_ENQUIRY = SHOP_OPEN
+  ? 'If you ask about an AC sold by another seller, that seller receives the details needed to answer you.'
+  : 'If you buy a new AC from us, the supplier that delivers it gets your name, mobile number and address, only for the delivery.';
+
+/** Privacy section for the open marketplace, where an enquiry goes to the AC's seller. */
+const SELLER_SHARING: LegalBody['sections'] = [
+  {
+    heading: 'Sharing your enquiry with sellers',
+    paragraphs: [
+      'Some ACs on this website are sold by other sellers, not by us. Each AC page names its seller. When your enquiry includes an AC sold by another seller, we check the enquiry first. Then, so that the seller can give you a price and sell you the AC, we share with that seller: your name, mobile number, area, city and PIN code, your message, and only the ACs that seller sells from your enquiry (product, quantity and any note on each, such as installation needed).',
+      'We do not share your email, street address, landmark or tracking code with sellers. Your message goes to every seller in your enquiry, so please do not write anything in it that you do not want them to see.',
+      'We share these details only with your consent, which you give by ticking the box on the enquiry form; the form names each seller before you send. We work only with sellers who have signed an agreement with us that limits how they may use your details. A seller may use them only to answer your enquiry and, if you buy from them, to sell, deliver, install and support your AC. We remain responsible for how we collect, use and share your details. The seller is responsible for its own use of them after that, and both of us must handle them as the law requires. You can contact the seller directly, or ask us and we will help you reach them.',
+      'You can withdraw this consent at any time by contacting our grievance officer (see "Your choices and rights"). We will then stop passing your enquiry to sellers, and tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them. Withdrawing does not undo what was shared before.',
+    ],
+  },
+];
 
 /** The built-in wording, shown until a complete text is published in ESS admin. */
 export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
@@ -76,19 +135,11 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
       {
         heading: 'Who can see it',
         paragraphs: [
-          'Our staff, and the technician who visits you. If you ask about an AC sold by another seller, that seller receives the details needed to answer you.',
+          `Our staff, and the technician who visits you. ${WHO_ELSE_SEES_AN_AC_ENQUIRY}`,
           'Our service providers process data only for us and under our instructions. Supabase stores our database and files in Mumbai, India. Render runs our business system in Singapore. Vercel runs this website, mainly in the United States. Your details pass through these services when the website and our staff use them. Google sends our emails and stores encrypted backup copies of our records.',
         ],
       },
-      {
-        heading: 'Sharing your enquiry with sellers',
-        paragraphs: [
-          'Some ACs on this website are sold by other sellers, not by us. Each AC page names its seller. When your enquiry includes an AC sold by another seller, we check the enquiry first. Then, so that the seller can give you a price and sell you the AC, we share with that seller: your name, mobile number, area, city and PIN code, your message, and only the ACs that seller sells from your enquiry (product, quantity and any note on each, such as installation needed).',
-          'We do not share your email, street address, landmark or tracking code with sellers. Your message goes to every seller in your enquiry, so please do not write anything in it that you do not want them to see.',
-          'We share these details only with your consent, which you give by ticking the box on the enquiry form; the form names each seller before you send. We work only with sellers who have signed an agreement with us that limits how they may use your details. A seller may use them only to answer your enquiry and, if you buy from them, to sell, deliver, install and support your AC. We remain responsible for how we collect, use and share your details. The seller is responsible for its own use of them after that, and both of us must handle them as the law requires. You can contact the seller directly, or ask us and we will help you reach them.',
-          'You can withdraw this consent at any time by contacting our grievance officer (see "Your choices and rights"). We will then stop passing your enquiry to sellers, and tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them. Withdrawing does not undo what was shared before.',
-        ],
-      },
+      ...(SHOP_OPEN ? SELLER_SHARING : []),
       {
         heading: 'How long we keep it',
         paragraphs: [
@@ -166,22 +217,7 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
         heading: 'AMC plans',
         paragraphs: ['An AMC covers the visits and items listed for the plan you choose, per AC, for one year. Anything not listed is quoted separately before the work is done.'],
       },
-      {
-        heading: 'New ACs',
-        paragraphs: [
-          'Each AC is sold by the seller named on its page, with the warranty and return policy shown there. Prices and stock are confirmed when we call you.',
-          'For an AC enquiry the seller sends you a price. If the seller changes that price, we email you the updated price, and only the latest price applies.',
-        ],
-      },
-      {
-        heading: 'ACs sold by other sellers',
-        paragraphs: [
-          'Some ACs on this website are sold by other sellers. For those ACs, {legalName} lists the AC and passes your enquiry to the seller; we are not the seller. The sale, the price, delivery, installation, the warranty and returns are between you and the seller named on the AC page.',
-          'Before we list a seller\'s ACs we check its business details, including its GST registration, and the seller must sign an agreement with us. The seller is responsible for the AC details and price it gives us. Each AC page shows the seller\'s name, business address, GSTIN, contact details, grievance officer and return policy.',
-          'You do not pay through this website. If you decide to buy, you pay the seller directly, and the seller gives you the bill.',
-          'If you have a problem with an AC bought from another seller, contact the seller first. If it is not sorted out, contact our grievance officer and we will help you. Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us.',
-        ],
-      },
+      ...(SHOP_OPEN ? MARKETPLACE_AC_TERMS : ESS_AC_TERMS),
       {
         heading: 'Complaints',
         paragraphs: [

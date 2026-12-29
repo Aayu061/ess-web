@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next';
 import { getCatalog, getProducts } from '@/lib/data';
 import { serverEnv } from '@/lib/env';
 import { serviceSlug } from '@/lib/services';
-import { SHOP_OPEN } from '@/lib/shop-mode';
+import { SELL_PAGE_OPEN, SHOP_OPEN } from '@/lib/shop-mode';
 
-const STATIC = ['/', '/services', '/amc', '/shop', '/track', '/contact', '/sell', '/legal/privacy', '/legal/terms'];
+const STATIC = ['/', '/services', '/amc', '/shop', '/track', '/contact', ...(SELL_PAGE_OPEN ? ['/sell'] : []), '/legal/privacy', '/legal/terms'];
 
 /**
  * Every public page; service and AC pages come from the live catalog (static pages only if PYS is down). While the AC

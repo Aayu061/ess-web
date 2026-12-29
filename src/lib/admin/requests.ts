@@ -116,9 +116,13 @@ export function requestsHref(q: RequestsQuery): string {
   return s ? `/admin/requests?${s}` : '/admin/requests';
 }
 
-/** The PYS call for one page: adminRequest('GET', leadsPath(q)). Server to PYS only. */
+/**
+ * The PYS call for one page: adminRequest('GET', leadsPath(q)). Server to PYS only.
+ * Rejected requests come only when the status filter asks for them (a PYS that does not know hideRejected ignores it).
+ */
 export function leadsPath(q: RequestsQuery, pageSize = REQUESTS_PAGE_SIZE): string {
   const p = addressParams(q);
+  if (!q.status) p.set('hideRejected', '1');
   if (q.search) p.set('search', q.search);
   p.set('page', String(q.page));
   p.set('pageSize', String(pageSize));

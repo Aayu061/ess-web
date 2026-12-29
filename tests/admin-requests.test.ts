@@ -95,8 +95,14 @@ describe('addresses', () => {
   });
 
   it('asks PYS for one page of requests', () => {
-    expect(leadsPath({ page: 1 })).toBe(`/leads?page=1&pageSize=${REQUESTS_PAGE_SIZE}`);
+    expect(leadsPath({ page: 1 })).toBe(`/leads?hideRejected=1&page=1&pageSize=${REQUESTS_PAGE_SIZE}`);
     expect(leadsPath({ status: 'PENDING_REVIEW', search: 'Rahul', page: 2 }, 5)).toBe('/leads?status=PENDING_REVIEW&search=Rahul&page=2&pageSize=5');
+  });
+
+  it('leaves rejected requests out unless the status filter asks for them', () => {
+    expect(leadsPath({ kind: 'BASKET', page: 1 })).toContain('hideRejected=1');
+    for (const status of REQUEST_STATUSES) expect(leadsPath({ status, page: 1 })).not.toContain('hideRejected');
+    expect(requestsHref({ page: 1 })).not.toContain('hideRejected');
   });
 
   it('opens the PYS Approval Inbox', () => {
