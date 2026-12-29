@@ -1642,6 +1642,16 @@
     }
   }
 
+  /* ---- Account pages. On paper the cards stand one under another, so a page break falls between them. ---- */
+  @media print {
+    .portal[data-area='customer'] .p-grid {
+      display: block;
+    }
+    .portal[data-area='customer'] .p-grid > * + * {
+      margin-top: 12px;
+    }
+  }
+
   /* Paper has no menu, and cards become plain boxes. */
   @media print {
     .portal .p-card {

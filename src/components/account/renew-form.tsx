@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useRef } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Field, Textarea } from '@/components/ui/field';
-import { buttonStyles } from '@/components/ui/button';
 import { renewAmc, type PortalFormState } from '@/app/account/actions';
 
 /** "Renew this AMC": sends a renewal request to staff (no online payment). Shows the reference when sent. */
@@ -17,8 +16,8 @@ export function RenewForm({ contractId, contractNumber }: { contractId: string; 
 
   if (state.status === 'done') {
     return (
-      <div role="status" className="flex items-start gap-3 rounded-2xl bg-success/10 p-4 text-ink">
-        <CheckCircle2 aria-hidden="true" size={22} className="mt-0.5 shrink-0 text-success" />
+      <div role="status" className="flex items-start gap-3 rounded-2xl p-inset p-4 text-ink">
+        <CheckCircle2 aria-hidden="true" size={22} className="mt-0.5 shrink-0 text-(--ok)" />
         <p>
           <span className="block font-semibold">{state.already ? 'You have already asked to renew this AMC.' : 'Renewal request sent.'}</span>
           {state.already ? 'Your earlier request is still open. ' : null}
@@ -44,7 +43,7 @@ export function RenewForm({ contractId, contractNumber }: { contractId: string; 
         )}
       </Field>
       <div>
-        <button type="submit" disabled={sending} className={buttonStyles({ size: 'md' })}>
+        <button type="submit" disabled={sending} className="p-btn">
           {sending ? 'Sending…' : 'Ask to renew this AMC'}
         </button>
       </div>

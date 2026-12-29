@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { BackLink, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, InfoList, Panel, PortalFallback, controlLink } from '@/components/account/portal-ui';
 import { PrintButton } from '@/components/account/print-button';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { formatDate, formatShortDate, formatTime, kgText, readable, serviceTypeLabel } from '@/lib/portal-format';
@@ -58,11 +58,11 @@ export async function ReportScreen({ number }: { number: string }) {
       <BackLink href={rep.requestNumber ? accountHref.request(rep.requestNumber) : accountHref.requests()}>
         {rep.requestNumber ? `Request ${rep.requestNumber}` : 'Service history'}
       </BackLink>
-      <article aria-labelledby="rep-title" className="print-sheet flex flex-col gap-6">
-        <section className="glass rounded-3xl p-5 text-ink sm:p-6">
+      <article aria-labelledby="rep-title" className="print-sheet p-grid">
+        <section className="p-card p-panel">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-sm text-muted">{business.legalName}</p>
+              <p className="p-muted">{business.legalName}</p>
               <h2 id="rep-title" className="text-2xl">
                 Service report <span className="tabular">{rep.number}</span>
               </h2>
@@ -70,7 +70,6 @@ export async function ReportScreen({ number }: { number: string }) {
             <PrintButton />
           </div>
           <InfoList
-            className="mt-4"
             items={[
               ['Date', formatDate(rep.date)],
               ['Time', time || null],
@@ -79,7 +78,7 @@ export async function ReportScreen({ number }: { number: string }) {
               [
                 'Request',
                 rep.requestNumber ? (
-                  <Link key="req" href={accountHref.request(rep.requestNumber)} className={linkClass}>
+                  <Link key="req" href={accountHref.request(rep.requestNumber)} className={controlLink}>
                     {rep.requestNumber}
                   </Link>
                 ) : null,
@@ -112,7 +111,7 @@ export async function ReportScreen({ number }: { number: string }) {
                 <li key={a.ac?.id ?? i} className="rounded-2xl border border-line p-4">
                   <h3 className="text-lg">
                     {a.ac ? (
-                      <Link href={accountHref.ac(a.ac.id)} className="hover:text-cool hover:underline">
+                      <Link href={accountHref.ac(a.ac.id)} className={controlLink}>
                         {a.label}
                       </Link>
                     ) : (
@@ -172,7 +171,7 @@ export async function ReportScreen({ number }: { number: string }) {
           </Panel>
         )}
 
-        <p className="text-sm text-muted">
+        <p className="p-card p-muted col-span-full px-4 py-3">
           {business.legalName}
           {business.phone ? ` · ${business.phone}` : ''}
           {business.email ? ` · ${business.email}` : ''}
