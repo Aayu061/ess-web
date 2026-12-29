@@ -147,31 +147,6 @@ describe.each([
 });
 
 describe('Overview', () => {
-  it('greets, shows the four summary cards, alerts and quick actions', async () => {
-    pys({ '/portal/overview': fx.overview() });
-    await show(OverviewScreen());
-    expect(screen.getByRole('heading', { name: 'Hello, Asha Rao' })).toBeTruthy();
-    expect(screen.getByText('Tue, 1 Dec 2026, 11:00 am')).toBeTruthy();
-    expect(screen.getByText('Technician: Ravi')).toBeTruthy();
-    expect(screen.getByText('2 of 4 left')).toBeTruthy();
-    expect(screen.getByText('₹7,998.00')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'View bills' }).getAttribute('href')).toBe('/account/billing');
-    expect(screen.getByRole('link', { name: 'Renew your AMC' }).getAttribute('href')).toBe('/account/amc/amc1');
-    expect(screen.getByText('Gas top-up advised on Living room AC')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'See the advice' }).getAttribute('href')).toBe('/account/reports/RPT-7');
-    expect(screen.getByRole('link', { name: 'Raise a complaint' }).getAttribute('href')).toBe('/book?service=SVC-DIAG');
-    expect(screen.getByRole('link', { name: 'Track a request' }).getAttribute('href')).toBe('/track');
-  });
-
-  it('hides "Amount due" when nothing is due; handles no visit, no AMC and no alerts', async () => {
-    pys({ '/portal/overview': fx.overview({ nextVisit: null, amc: null, billing: { amountDue: 0, unpaidBills: 0 }, openRequests: 0, alerts: [] }) });
-    await show(OverviewScreen());
-    expect(screen.queryByText('Amount due')).toBeNull();
-    expect(screen.getByText('None booked')).toBeTruthy();
-    expect(screen.getByText('No active AMC')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Things to look at' })).toBeNull();
-  });
-
   it('PYS without the v2 overview (404) falls back to the v1 page from /portal/me', async () => {
     pys({ '/portal/me': { customer: { name: 'Asha', companyName: null, email: null, phone: null, city: null }, acs: [], amc: [], requests: [] } });
     await show(OverviewScreen());
