@@ -81,7 +81,8 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
           </div>
         </form>
       )}
-      <a href={SELLER_PRIVACY_PATH} className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+      {/* A new tab: a full page load would empty the form. */}
+      <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="Seller privacy notice (opens in a new tab)" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
         Seller privacy notice
       </a>
     </SellerCard>
@@ -137,7 +138,7 @@ export function SellerPasswordForm() {
       {state.error && <Alert>{state.error}</Alert>}
       <p className="text-sm text-muted">
         By continuing you confirm that you have read the{' '}
-        <a href={SELLER_PRIVACY_PATH} className="text-cool underline underline-offset-4">
+        <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="seller privacy notice (opens in a new tab)" className="text-cool underline underline-offset-4">
           seller privacy notice
         </a>
         .

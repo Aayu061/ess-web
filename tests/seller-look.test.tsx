@@ -203,6 +203,33 @@ describe('seller files', () => {
     expect(source).not.toMatch(/next\/link|ButtonLink/);
   });
 
+  it('the privacy notice opens in a new tab from both forms, so what was typed stays', () => {
+    const links = readFileSync('src/components/seller/seller-forms.tsx', 'utf8').match(/<a href=\{SELLER_PRIVACY_PATH\}[^>]*>/g) ?? [];
+    expect(links).toHaveLength(2);
+    for (const l of links) {
+      expect(l).toContain('target="_blank" rel="noopener noreferrer"');
+      expect(l).toContain('(opens in a new tab)');
+    }
+  });
+
+  it('labels stand on solid ground with their icon, page links are ink, and columns follow the card', () => {
+    const views = readFileSync('src/components/seller/listings-view.tsx', 'utf8');
+    const card = readFileSync('src/components/seller/enquiry-card.tsx', 'utf8');
+    expect(views).toMatch(/pageLinkStyles = '[^']*p-link-page/);
+    for (const source of [views, card]) {
+      for (const label of source.match(/'[^'\n]*bg-(?:cool|heat)\/1\d[^'\n]*'|"[^"\n]*bg-(?:cool|heat)\/1\d[^"\n]*"/g) ?? []) expect(label).toContain('[.portal_&]:bg-(--card-solid)');
+    }
+    expect(views).toMatch(/<CircleCheck\b/);
+    expect(views).toMatch(/<Clock\b/);
+    expect(card).toMatch(/<Clock\b/);
+    expect(card).toContain('@2xl:grid-cols');
+    expect(card).not.toMatch(/(?<![\w@])(?:sm|md|lg|xl):grid-cols/);
+  });
+
+  it.each(SELLER_FILES)('%s: no old glass card', (file) => {
+    expect(readFileSync(file, 'utf8').match(/className="(?:[^"]* )?glass(?:-strong)?(?: [^"]*)?"/g)).toBeNull();
+  });
+
   it('every pager on a seller page asks for full page loads', () => {
     const pagers = SELLER_FILES.flatMap((f) => readFileSync(f, 'utf8').match(/<Pager\b.*\/>/g) ?? []);
     expect(pagers.length).toBeGreaterThan(3);
