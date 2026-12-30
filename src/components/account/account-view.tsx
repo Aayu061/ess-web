@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { buttonStyles } from '@/components/ui/button';
+import { Panel, controlLink } from '@/components/account/portal-ui';
 import { acTitle, formatDate, formatTime, requestTypeLabel, statusLabel } from '@/lib/portal-format';
 import type { AccountOverview } from '@/lib/account';
 import { signOut } from '@/app/account/actions';
@@ -24,8 +24,8 @@ export function amcVisitsText(c: Pick<AmcContract, 'visitsUsed' | 'visitsLeft' |
 export function AccountView({ data }: { data: AccountOverview }) {
   const { customer, acs, amc, requests } = data;
   return (
-    <div className="flex flex-col gap-8">
-      <section aria-labelledby="acct-hello" className="glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-ink">
+    <div className="p-grid">
+      <section aria-labelledby="acct-hello" className="p-card col-span-full flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
           <h2 id="acct-hello" className="text-2xl">
             Hello, {customer.name}
@@ -35,27 +35,24 @@ export function AccountView({ data }: { data: AccountOverview }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Link href="/book" className={buttonStyles({ size: 'md' })}>
+          <Link href="/book" className="p-btn">
             Book a service
           </Link>
           <form action={signOut}>
-            <button type="submit" className={buttonStyles({ size: 'md', variant: 'glass' })}>
+            <button type="submit" className="p-btn-quiet">
               Sign out
             </button>
           </form>
         </div>
       </section>
 
-      <section aria-labelledby="acct-requests">
-        <h2 id="acct-requests" className="text-2xl">
-          Your service requests
-        </h2>
+      <Panel id="acct-requests" title="Your service requests">
         {requests.length === 0 ? (
-          <p className="mt-3 text-muted">No service requests yet.</p>
+          <p className="text-muted">No service requests yet.</p>
         ) : (
-          <ul className="mt-4 flex flex-col gap-3">
+          <ul className="flex flex-col gap-3">
             {requests.map((r) => (
-              <li key={r.requestNumber} className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-ink">
+              <li key={r.requestNumber} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
                 <div>
                   <p className="font-semibold">
                     {requestTypeLabel(r.type)} · {r.requestNumber}
@@ -71,25 +68,22 @@ export function AccountView({ data }: { data: AccountOverview }) {
             ))}
           </ul>
         )}
-      </section>
+      </Panel>
 
-      <section aria-labelledby="acct-amc">
-        <h2 id="acct-amc" className="text-2xl">
-          Your AMC contracts
-        </h2>
+      <Panel id="acct-amc" title="Your AMC contracts">
         {amc.length === 0 ? (
-          <p className="mt-3 text-muted">
+          <p className="text-muted">
             No AMC contract yet.{' '}
-            <Link href="/amc" className="font-semibold text-cool underline-offset-4 hover:underline">
+            <Link href="/amc" className={controlLink}>
               See AMC plans
             </Link>
           </p>
         ) : (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {amc.map((c) => {
               const visits = amcVisitsText(c);
               return (
-                <li key={c.contractNumber} className="glass rounded-2xl p-4 text-ink">
+                <li key={c.contractNumber} className="rounded-2xl border border-line p-4">
                   <p className="font-semibold">{c.plan ?? 'AMC'}</p>
                   <p className="text-sm text-muted">
                     {c.contractNumber} · {statusLabel(c.status)}
@@ -104,18 +98,15 @@ export function AccountView({ data }: { data: AccountOverview }) {
             })}
           </ul>
         )}
-      </section>
+      </Panel>
 
-      <section aria-labelledby="acct-acs">
-        <h2 id="acct-acs" className="text-2xl">
-          Your ACs
-        </h2>
+      <Panel id="acct-acs" title="Your ACs">
         {acs.length === 0 ? (
-          <p className="mt-3 text-muted">No ACs on record yet. We add them at your first visit.</p>
+          <p className="text-muted">No ACs on record yet. We add them at your first visit.</p>
         ) : (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {acs.map((a, i) => (
-              <li key={a.tag ?? i} className="glass rounded-2xl p-4 text-ink">
+              <li key={a.tag ?? i} className="rounded-2xl border border-line p-4">
                 <p className="font-semibold">
                   {acTitle(a)}
                 </p>
@@ -127,7 +118,7 @@ export function AccountView({ data }: { data: AccountOverview }) {
             ))}
           </ul>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

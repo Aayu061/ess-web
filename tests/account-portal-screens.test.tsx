@@ -14,7 +14,9 @@ vi.mock('next/headers', () => ({
   }),
 }));
 class NotFound extends Error {}
+const at = { path: '/account' };
 vi.mock('next/navigation', () => ({
+  usePathname: () => at.path,
   notFound: () => {
     throw new NotFound('not found');
   },
@@ -46,6 +48,10 @@ import { RequestDetailScreen, RequestsScreen, requestFilter } from '@/components
 import { ReportScreen, photoAlt } from '@/components/account/screens/report-screen';
 import { BillScreen, BillingScreen, UPI_ID, safeUpiLink } from '@/components/account/screens/billing-screens';
 import { ProfileScreen } from '@/components/account/screens/profile-screen';
+import { readFileSync } from 'node:fs';
+import { AccountShell } from '@/components/account/portal-ui';
+import AccountErrorPage from '@/app/account/error';
+import AccountNotFound from '@/app/account/not-found';
 import * as fx from './helpers/portal-fixtures';
 
 const TOKEN = 'a'.repeat(43);
@@ -447,5 +453,104 @@ describe('Profile', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out of all devices' })).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /email/i })).toBeNull();
+  });
+});
+
+const matchNothing = () => {
+  window.matchMedia = (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+};
+
+/** A whole account page, as the address shows it. */
+async function page(address: string, title: string, el: Promise<ReactElement>) {
+  matchNothing();
+  at.path = address;
+  return render(await AccountShell({ title, crumbs: [{ href: address, label: title }], children: await el }));
+}
+
+/** [address, h1, menu item, PYS answers, screen] */
+const PAGES: Array<[string, string, string, Record<string, unknown>, () => Promise<ReactElement>]> = [
+  ['/account/acs', 'My ACs', 'My ACs', { '/portal/acs': fx.acs() }, () => AcsScreen()],
+  ['/account/acs/ac1', 'AC details', 'My ACs', { '/portal/acs/ac1': fx.acDetail() }, () => AcDetailScreen({ id: 'ac1' })],
+  ['/account/amc', 'Your AMC', 'AMC', { '/portal/amc': fx.amcList() }, () => AmcListScreen()],
+  ['/account/amc/amc1', 'AMC contract', 'AMC', { '/portal/amc/amc1': fx.amcDetail() }, () => AmcDetailScreen({ id: 'amc1' })],
+  ['/account/requests', 'Service history', 'Service history', { '/portal/requests?filter=all': fx.requests() }, () => RequestsScreen({ filter: 'all' })],
+  ['/account/requests/SR-2026-0040', 'Service request', 'Service history', { '/portal/requests/SR-2026-0040': fx.requestDetail() }, () => RequestDetailScreen({ number: 'SR-2026-0040' })],
+  ['/account/reports/RPT-7', 'Service report', 'Service history', { '/portal/reports/RPT-7': fx.report() }, () => ReportScreen({ number: 'RPT-7' })],
+  ['/account/billing', 'Billing', 'Bills', { '/portal/billing': fx.billing() }, () => BillingScreen()],
+  ['/account/billing/INV-1', 'Invoice', 'Bills', { '/portal/billing/INV-1': fx.bill({ number: 'INV-1' }) }, () => BillScreen({ number: 'INV-1' })],
+  ['/account/profile', 'Your profile', 'Profile', { '/portal/overview': fx.overview() }, () => ProfileScreen()],
+];
+
+describe('new look: every account page', () => {
+  it.each(PAGES)('%s has one h1, its menu item marked current, no old tab bar and nothing straight on the photo', async (address, title, item, routes, el) => {
+    pys(routes);
+    const { container } = await page(address, title, el());
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    // The title is said once: no second heading with the same words.
+    expect(screen.getAllByRole('heading', { name: title })).toHaveLength(1);
+    const nav = screen.getByRole('navigation', { name: 'Your account' });
+    expect(within(nav).getByRole('link', { name: item }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getAllByRole('link', { current: 'page' })).toHaveLength(1);
+    expect(container.querySelector('.glass, .tabbar, nav[aria-label="Your account"] + nav')).toBeNull();
+    const main = container.querySelector('main')!;
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const loose: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.textContent!.trim();
+      if (text && !n.parentElement!.closest('.p-card, .p-btn, .p-btn-quiet, .sr-only')) loose.push(text);
+    }
+    expect(loose).toEqual([]);
+  });
+
+  it('the older account page (PYS without the overview) is on cards too', async () => {
+    pys({ '/portal/me': { customer: { name: 'Asha', companyName: null, email: null, phone: null, city: null }, acs: [], amc: [], requests: [] } });
+    const { container } = render(await OverviewScreen());
+    expect(container.querySelector('.glass')).toBeNull();
+    for (const heading of screen.getAllByRole('heading')) expect(heading.closest('.p-card')).toBeTruthy();
+  });
+
+  it.each(PAGES.filter(([a]) => a === '/account/reports/RPT-7' || a === '/account/billing/INV-1'))(
+    '%s prints without the menu, bottom bar and photo',
+    async (address, title, _item, routes, el) => {
+      pys(routes);
+      const { container } = await page(address, title, el());
+      // Screen-only parts.
+      for (const b of screen.getAllByRole('button', { name: 'Print / Save as PDF' })) expect(b.closest('.no-print')).toBeTruthy();
+      expect(container.querySelector('.p-side')!.classList.contains('p-menu')).toBe(true);
+      expect(container.querySelector('.p-bar')!.classList.contains('p-menu')).toBe(true);
+      expect(container.querySelector('.p-photo')).toBeTruthy();
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('.no-print')).toBeTruthy();
+      for (const a of within(container.querySelector('main')!).getAllByRole('link')) {
+        if (/^(← )?(All bills|Request SR)/.test(a.textContent!)) expect(a.closest('.no-print')).toBeTruthy();
+      }
+      const css = readFileSync('src/app/portal.css', 'utf8');
+      expect(css).toMatch(/\.portal \.p-menu \{\s*display: none !important;/);
+      expect(css).toMatch(/\.portal \.p-top,\s*\.portal \.p-photo \{\s*display: none !important;/);
+      expect(css).toMatch(/@media print \{\s*\.portal \{\s*--base: #ffffff !important;[\s\S]*--ink: #111111 !important;/);
+      expect(css).toMatch(/Account pages[\s\S]*@media print \{[\s\S]*\.p-grid \{\s*display: block;/);
+    },
+  );
+});
+
+describe('new look: error and not-found pages', () => {
+  it('keep the account menu, with one h1 and one main', async () => {
+    matchNothing();
+    at.path = '/account/billing';
+    const reset = vi.fn();
+    const error = render(<AccountErrorPage error={new Error('x')} reset={reset} />);
+    expect(screen.getByRole('navigation', { name: 'Your account' })).toBeTruthy();
+    expect(error.container.querySelectorAll('main')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'We could not load your account' }).closest('.p-card')).toBeTruthy();
+    screen.getByRole('button', { name: 'Try again' }).click();
+    expect(reset).toHaveBeenCalled();
+    cleanup();
+
+    at.path = '/account/acs/nope';
+    // AccountNotFound returns the frame, which waits for the cookie: render its shell directly.
+    const frame = AccountNotFound() as ReactElement<{ title: string; children: ReactElement }>;
+    render(await AccountShell({ title: frame.props.title, children: frame.props.children }));
+    expect(screen.getByRole('navigation', { name: 'Your account' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to your account' }).className).toContain('p-btn');
   });
 });

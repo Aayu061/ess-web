@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Check, Minus } from 'lucide-react';
+import { Check, Minus, ShieldCheck } from 'lucide-react';
+import { Nothing } from '@/components/dash/cards';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, InfoList, Panel, PortalFallback, controlLink } from '@/components/account/portal-ui';
 import { RenewForm } from '@/components/account/renew-form';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { acCountText, amcStatusBadge, formatDate, formatMonth, formatRupees, formatTime, humanize, serviceTypeLabel, visitStateBadge, visitsLeftText } from '@/lib/portal-format';
@@ -19,19 +20,20 @@ export async function AmcListScreen() {
   const current = contracts.filter((c) => CURRENT.has(c.status.toUpperCase()));
   const old = contracts.filter((c) => !CURRENT.has(c.status.toUpperCase()));
 
-  const list = (items: typeof contracts) => (
-    <ul className="grid gap-4 sm:grid-cols-2">
+  // `item`: a card of its own for the current ones, a box inside the card for the previous ones.
+  const list = (items: typeof contracts, item: string) => (
+    <ul className="p-grid">
       {items.map((c) => (
-        <li key={c.id} className="glass flex flex-col gap-2 rounded-3xl p-5 text-ink">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+        <li key={c.id} className={item} data-span="6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg">
-              <Link href={accountHref.amc(c.id)} className="hover:text-cool hover:underline">
+              <Link href={accountHref.amc(c.id)} className={controlLink}>
                 {c.plan ?? 'AMC'}
               </Link>
             </h3>
             <StatusBadge status={amcStatusBadge(c.status)} />
           </div>
-          <p className="text-sm text-muted">
+          <p className="p-muted">
             <span className="tabular">{c.contractNumber}</span> · {acCountText(c.acCount)}
           </p>
           <p className="text-sm">
@@ -43,34 +45,47 @@ export async function AmcListScreen() {
     </ul>
   );
 
+  if (contracts.length === 0) {
+    return (
+      <div className="p-grid">
+        <Panel>
+          <Nothing
+            icon={<ShieldCheck size={20} />}
+            title="No AMC contract yet"
+            text="An AMC covers regular services and complaints for your ACs."
+            action={
+              <Link href="/amc" className="p-btn">
+                See AMC plans
+              </Link>
+            }
+          />
+        </Panel>
+      </div>
+    );
+  }
   return (
-    <>
-      <h2 className="mb-4 text-2xl">Your AMC contracts</h2>
-      {contracts.length === 0 ? (
-        <EmptyState title="No AMC contract yet" action={{ href: '/amc', label: 'See AMC plans' }}>
-          An AMC covers regular services and complaints for your ACs.
-        </EmptyState>
-      ) : (
-        <div className="flex flex-col gap-8">
-          {current.length > 0 && list(current)}
-          {old.length > 0 && (
-            <section aria-labelledby="amc-old">
-              <h2 id="amc-old" className="mb-4 text-xl">
-                Previous contracts
-              </h2>
-              {list(old)}
-            </section>
-          )}
-        </div>
+    <div className="flex flex-col gap-4">
+      {current.length > 0 && (
+        <section aria-labelledby="amc-current">
+          <h2 id="amc-current" className="sr-only">
+            Current contracts
+          </h2>
+          {list(current, 'p-card p-panel')}
+        </section>
       )}
-    </>
+      {old.length > 0 && (
+        <Panel id="amc-old" title="Previous contracts">
+          {list(old, 'p-panel rounded-2xl border border-line')}
+        </Panel>
+      )}
+    </div>
   );
 }
 
 function Included({ yes, children }: { yes: boolean; children: string }) {
   return (
     <li className="flex items-center gap-2">
-      {yes ? <Check aria-hidden="true" size={18} className="text-success" /> : <Minus aria-hidden="true" size={18} className="text-muted" />}
+      {yes ? <Check aria-hidden="true" size={18} className="text-(--ok)" /> : <Minus aria-hidden="true" size={18} className="text-muted" />}
       <span className={yes ? '' : 'text-muted'}>
         {children}
         <span className="sr-only">{yes ? ': included' : ': not included'}</span>
@@ -91,19 +106,18 @@ export async function AmcDetailScreen({ id }: { id: string }) {
   return (
     <>
       <BackLink href={accountHref.amcList()}>All AMC contracts</BackLink>
-      <div className="flex flex-col gap-6">
-        <section aria-labelledby="amc-title" className="glass rounded-3xl p-5 text-ink sm:p-6">
+      <div className="p-grid">
+        <section aria-labelledby="amc-title" className="p-card p-panel">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="amc-title" className="text-2xl">
                 {c.plan ?? 'AMC'}
               </h2>
-              <p className="tabular mt-1 text-muted">{c.contractNumber}</p>
+              <p className="tabular text-muted">{c.contractNumber}</p>
             </div>
             <StatusBadge status={amcStatusBadge(c.status)} />
           </div>
           <InfoList
-            className="mt-4"
             items={[
               ['Starts', formatDate(c.startDate)],
               ['Ends', formatDate(c.endDate)],
@@ -113,23 +127,22 @@ export async function AmcDetailScreen({ id }: { id: string }) {
           />
         </section>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          <Panel id="amc-includes" title="What is included">
+          <Panel id="amc-includes" title="What is included" span={6}>
             <ul className="flex flex-col gap-2">
               <Included yes={c.includes.gasCharging}>Gas charging</Included>
               <Included yes={c.includes.spareParts}>Spare parts</Included>
               <Included yes={c.includes.unlimitedComplaints}>Unlimited complaints</Included>
             </ul>
-            {c.coverageSummary && <p className="mt-3 text-sm text-muted">{c.coverageSummary}</p>}
+            {c.coverageSummary && <p className="p-muted">{c.coverageSummary}</p>}
           </Panel>
-          <Panel id="amc-acs" title="ACs covered">
+          <Panel id="amc-acs" title="ACs covered" span={6}>
             {c.acs.length === 0 ? (
               <p className="text-muted">No ACs listed on this contract.</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col">
                 {c.acs.map((a) => (
                   <li key={a.id}>
-                    <Link href={accountHref.ac(a.id)} className={linkClass}>
+                    <Link href={accountHref.ac(a.id)} className={controlLink}>
                       {a.label}
                     </Link>
                   </li>
@@ -137,7 +150,6 @@ export async function AmcDetailScreen({ id }: { id: string }) {
               </ul>
             )}
           </Panel>
-        </div>
 
         <Panel id="amc-visits" title="Visits">
           <p className="text-lg font-extrabold">
@@ -145,10 +157,10 @@ export async function AmcDetailScreen({ id }: { id: string }) {
             {v.total ? ` of ${v.total}` : ''}
           </p>
           {v.byType.length > 0 && (
-            <p className="mt-1 text-muted">{v.byType.map((t) => `${serviceTypeLabel(t.type)} ${t.used} of ${t.total}`).join(' · ')}</p>
+            <p className="text-muted">{v.byType.map((t) => `${serviceTypeLabel(t.type)} ${t.used} of ${t.total}`).join(' · ')}</p>
           )}
           {c.timeline.length > 0 && (
-            <ol className="mt-5 flex flex-col gap-3" aria-label="Visit timeline">
+            <ol className="flex flex-col gap-3" aria-label="Visit timeline">
               {c.timeline.map((t) => {
                 const badge = visitStateBadge(t.state);
                 const when =
@@ -167,7 +179,7 @@ export async function AmcDetailScreen({ id }: { id: string }) {
                         {t.technicianFirstName ? ` · Technician: ${t.technicianFirstName}` : ''}
                       </span>
                       {t.reportNumber && (
-                        <Link href={accountHref.report(t.reportNumber)} className={`${linkClass} text-sm`}>
+                        <Link href={accountHref.report(t.reportNumber)} className={`${controlLink} text-sm`}>
                           View report {t.reportNumber}
                         </Link>
                       )}
@@ -185,7 +197,7 @@ export async function AmcDetailScreen({ id }: { id: string }) {
             <p role="status">You asked to renew on {formatDate(c.renewalRequestedAt)}. We will call you to confirm.</p>
           ) : c.canRenew ? (
             <>
-              <p className="mb-4 text-muted">Send us a renewal request and we will call you to confirm. Nothing is charged online.</p>
+              <p className="text-muted">Send us a renewal request and we will call you to confirm. Nothing is charged online.</p>
               <RenewForm contractId={c.id} contractNumber={c.contractNumber} />
             </>
           ) : CURRENT.has(c.status.toUpperCase()) ? (
@@ -193,7 +205,7 @@ export async function AmcDetailScreen({ id }: { id: string }) {
           ) : (
             <p className="text-muted">
               This contract has ended.{' '}
-              <Link href="/amc" className={linkClass}>
+              <Link href="/amc" className={controlLink}>
                 See AMC plans
               </Link>{' '}
               to start a new one.

@@ -1043,8 +1043,15 @@
   }
   @media screen and (max-width: 760px) {
     .portal[data-photo] .p-card {
-      background: color-mix(in srgb, var(--card-solid) 90%, transparent);
+      background: color-mix(in srgb, var(--card-solid) 92%, transparent);
     }
+  }
+  /* A very long number or name breaks inside its card instead of making the page wider; table columns keep their words. */
+  .portal[data-photo] .p-card {
+    overflow-wrap: anywhere;
+  }
+  .portal[data-photo] .p-card table {
+    overflow-wrap: break-word;
   }
   @media screen and (prefers-reduced-transparency: reduce) {
     .portal[data-photo] .p-card,
@@ -1667,6 +1674,16 @@
   /* A card that stays over scrolling text. */
   .portal .p-card.p-solid {
     background: var(--card-solid);
+  }
+
+  /* ---- Account pages. On paper the cards stand one under another, so a page break falls between them. ---- */
+  @media print {
+    .portal[data-area='customer'] .p-grid {
+      display: block;
+    }
+    .portal[data-area='customer'] .p-grid > * + * {
+      margin-top: 12px;
+    }
   }
 
   /* Paper has no menu, and cards become plain boxes. */

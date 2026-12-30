@@ -1,6 +1,5 @@
 import { InfoList, Panel, PortalFallback } from '@/components/account/portal-ui';
 import { ChangeRequestForm, SignOutAllForm } from '@/components/account/profile-forms';
-import { buttonStyles } from '@/components/ui/button';
 import { signOut } from '@/app/account/actions';
 import { portalGet } from '@/lib/account';
 import type { PortalOverview } from '@/lib/portal-types';
@@ -11,9 +10,8 @@ export async function ProfileScreen() {
   if (r.kind !== 'ok') return <PortalFallback result={r} />;
   const c = r.data.customer;
   return (
-    <>
-      <div className="flex flex-col gap-6">
-        <Panel id="profile-details" title="Your details">
+    <div className="p-grid">
+        <Panel id="profile-details" title="Your details" span={6}>
           <InfoList
             items={[
               ['Name', c.name],
@@ -23,18 +21,18 @@ export async function ProfileScreen() {
               ['City', c.city],
             ]}
           />
-          <p className="mt-4 text-sm text-muted">
+          <p className="p-muted">
             You sign in with the email on record. Service addresses for each AC show on its page under My ACs.
           </p>
         </Panel>
-        <Panel id="profile-change" title="Request a change">
-          <p className="mb-4 text-muted">To keep your account safe, our staff make changes to your details. Tell us what to change.</p>
+        <Panel id="profile-change" title="Request a change" span={6}>
+          <p className="text-muted">To keep your account safe, our staff make changes to your details. Tell us what to change.</p>
           <ChangeRequestForm />
         </Panel>
         <Panel id="profile-signout" title="Sign out">
           <div className="flex flex-col gap-5">
             <form action={signOut}>
-              <button type="submit" className={buttonStyles({ size: 'md' })}>
+              <button type="submit" className="p-btn">
                 Sign out
               </button>
             </form>
@@ -44,7 +42,6 @@ export async function ProfileScreen() {
             </div>
           </div>
         </Panel>
-      </div>
-    </>
+    </div>
   );
 }

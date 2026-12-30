@@ -1,31 +1,28 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
-import { ChevronRight, LogOut } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import type { Crumb } from '@/components/site/page-banner';
-import { PortalShell, ShellPhoto } from '@/components/shell/portal-shell';
-import { buttonStyles } from '@/components/ui/button';
+import { ShellPhoto } from '@/components/shell/portal-shell';
+import { CustomerShell } from '@/components/account/customer-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SignInForm } from '@/components/account/sign-in-form';
 import { ForgetEndedSession } from '@/components/account/forget-ended-session';
-import { signOut } from '@/app/account/actions';
-import { cn } from '@/lib/cn';
 import { accountToken, type PortalResult } from '@/lib/account';
-import { CUSTOMER_BAR, CUSTOMER_MENU } from '@/lib/shell/menu';
 
 /** S11b: shared building blocks of the signed-in account pages (server components; no customer data in scripts). */
 
-/** A titled glass card. `id` labels the region for screen readers. */
-export function Panel({ id, title, children, className, action }: { id: string; title: string; children: ReactNode; className?: string; action?: ReactNode }) {
+/** The dash card for the account pages; `id` labels the region for screen readers. Put it in a "p-grid". */
+export function Panel({ id, title, span = 12, children }: { id?: string; title?: string; span?: 6 | 12; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className={cn('glass rounded-3xl p-5 text-ink sm:p-6', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={id} className="text-xl sm:text-2xl">
-          {title}
-        </h2>
-        {action}
-      </div>
-      <div className="mt-4">{children}</div>
+    <section aria-labelledby={title ? id : undefined} className="p-card p-panel" data-span={span}>
+      {title && (
+        <div className="p-panel-head">
+          <h2 id={id}>{title}</h2>
+        </div>
+      )}
+      {children}
     </section>
   );
 }
@@ -46,22 +43,10 @@ export function InfoList({ items, className }: { items: Array<[string, ReactNode
   );
 }
 
-/** An empty list that says what happens next, with one helpful action. */
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: { href: string; label: string } }) {
-  return (
-    <div className="glass rounded-3xl p-6 text-ink sm:p-8">
-      <p className="text-xl font-extrabold">{title}</p>
-      {children && <p className="mt-2 text-muted">{children}</p>}
-      {action && (
-        <Link href={action.href} className={`${buttonStyles({ size: 'md' })} mt-5`}>
-          {action.label}
-        </Link>
-      )}
-    </div>
-  );
-}
-
+/** A link inside a sentence, on a card. */
 export const linkClass = 'font-semibold text-cool underline-offset-4 hover:underline';
+/** A link used as a control: at least 44px high. On cards only. */
+export const controlLink = 'p-link inline-flex min-h-11 items-center print:min-h-0';
 
 /** Shown while customer accounts are switched off in PYS (PORTAL_ENABLED), exactly as before S11. */
 export function ComingSoon() {
@@ -121,7 +106,7 @@ export function PortalFallback({ result }: { result: Exclude<PortalResult<unknow
       {result.ended && (
         <>
           <ForgetEndedSession />
-          <p role="status" className="mb-4 max-w-xl rounded-2xl bg-cyan-wash px-4 py-3 text-ink">
+          <p role="status" className="p-card mb-4 max-w-xl px-4 py-3 text-ink">
             You have been signed out. Please sign in again to see your account.
           </p>
         </>
@@ -153,7 +138,7 @@ export function AccountSkeleton() {
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <p className="no-print mb-4">
-      <Link href={href} className={linkClass}>
+      <Link href={href} className="p-btn-quiet">
         <span aria-hidden="true">← </span>
         {children}
       </Link>
@@ -231,23 +216,9 @@ export async function AccountShell({ title, crumbs = [], children }: FrameProps)
   );
   if (!(await accountToken())) return <BareFrame>{page}</BareFrame>;
   return (
-    <PortalShell
-      area="customer"
-      photo
-      title="Your account"
-      groups={CUSTOMER_MENU}
-      bar={CUSTOMER_BAR}
-      signOut={
-        <form action={signOut}>
-          <button type="submit">
-            <LogOut aria-hidden="true" size={20} />
-            Sign out
-          </button>
-        </form>
-      }
-    >
+    <CustomerShell>
       <div className={COLUMN}>{page}</div>
-    </PortalShell>
+    </CustomerShell>
   );
 }
 
