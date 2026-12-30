@@ -32,6 +32,8 @@ describe('account frame', () => {
     expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/account');
     expect(container.querySelectorAll('main')).toHaveLength(1);
     expect(container.querySelector('.portal[data-photo]')).toBeTruthy();
+    // Lazy, both: the photo that is not shown is never downloaded.
+    expect([...container.querySelectorAll('.p-photo img')].map((i) => i.getAttribute('loading'))).toEqual(['lazy', 'lazy']);
     expect(screen.getByRole('heading', { level: 1, name: 'My ACs' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();

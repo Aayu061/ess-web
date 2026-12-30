@@ -50,13 +50,13 @@ export function ShellPhoto() {
   return (
     <div className="p-photo" aria-hidden="true">
       {(['day', 'night'] as const).map((theme) => {
-        // The photo is the largest thing on the page, so the day one (the default look) loads first; the night one
-        // stays lazy so nobody downloads both by day.
+        // Both stay lazy: the photo that is not shown (display: none) is then never downloaded. The day one, the default
+        // look, goes first in the queue.
         const common = {
           alt: '',
           sizes: '100vw',
           quality: 70,
-          ...(theme === 'day' ? { loading: 'eager' as const, fetchPriority: 'high' as const } : {}),
+          ...(theme === 'day' ? { fetchPriority: 'high' as const } : {}),
         };
         const { props: wide } = getImageProps({ ...common, src: `/hero/${theme}.png`, width: 1672, height: 941 });
         const {
