@@ -61,7 +61,7 @@ export async function AdminPanel({ children }: { children: React.ReactNode }) {
   return (
     <PortalShell
       area="admin"
-      title="ESS admin"
+      title="ESS office"
       groups={adminMenu(me.roles)}
       person={{ name: me.name ?? me.email ?? 'Signed in', detail: roleLabel(me.roles) }}
       badges={{

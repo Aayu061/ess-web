@@ -53,7 +53,7 @@ function shell(props: Partial<Parameters<typeof PortalShell>[0]> = {}) {
     <PortalShell
       area="admin"
       groups={adminMenu(['ESS_ADMIN'])}
-      title="ESS admin"
+      title="ESS office"
       person={{ name: 'Asha Patel', detail: 'ESS Admin' }}
       signOut={
         <form method="post" action="/admin/sign-out">
