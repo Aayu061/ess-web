@@ -37,7 +37,7 @@ function ShowSwitch({ row, disabled, onToggle }: { row: DisplayRow; disabled: bo
       <span aria-hidden="true" className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150', row.isPublic ? 'bg-cool' : 'bg-line')}>
         <span
           className={cn(
-            'absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none',
+            'absolute top-1 left-1 h-5 w-5 rounded-full bg-plate shadow transition-transform duration-150 motion-reduce:transition-none',
             row.isPublic && 'translate-x-5',
           )}
         />
@@ -78,7 +78,7 @@ function DisplayGroup({
 }) {
   const headingId = `display-${group}`;
   return (
-    <section aria-labelledby={headingId} className="glass rounded-[24px] text-ink">
+    <section aria-labelledby={headingId} className="p-card rounded-[24px] text-ink">
       <div className="px-4 pt-4 pb-2 sm:px-5">
         <h2 id={headingId} className="text-xl font-bold">
           {title}
@@ -230,7 +230,7 @@ export function DisplayEditor({ display }: { display: AdminCatalogDisplay }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="glass rounded-[24px] px-4 py-3 font-semibold text-ink sm:px-5">
+      <p className="p-card rounded-[24px] px-4 py-3 font-semibold text-ink sm:px-5">
         Prices and GST are changed on the{' '}
         <Link href="/admin/prices" className="text-cool underline">
           Prices
@@ -245,7 +245,7 @@ export function DisplayEditor({ display }: { display: AdminCatalogDisplay }) {
           <DisplayGroup key={g.key} group={g.key} title={g.title} about={g.about} rows={now[g.key]} unsaved={unsaved} disabled={busy} onToggle={toggle} onMove={move} />
         ))}
       </div>
-      <div className="glass-strong sticky bottom-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[24px] p-4 text-ink">
+      <div className="p-card p-solid sticky bottom-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[24px] p-4 text-ink">
         <p className="min-w-0 flex-1 basis-48 font-semibold tabular-nums">{items.length ? `${plural(items.length)} not saved yet` : 'No changes'}</p>
         {note && (
           <p role={note.tone === 'done' ? 'status' : 'alert'} className={cn('basis-full font-semibold sm:order-first', note.tone === 'done' ? 'text-cool' : 'text-heat-text')}>

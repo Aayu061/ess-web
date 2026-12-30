@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProductControls } from '@/components/seller/listing-controls';
 import { ListingForm } from '@/components/seller/listing-form';
-import { ClosedNotice, LiveDetails, ReadOnlyNotice, SellerHistory, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { ClosedNotice, LiveDetails, ReadOnlyNotice, SellerHistory, SellerMessage, linkStyles, loadSellerPage, orNull, pageLinkStyles } from '@/components/seller/listings-view';
 import { formatInr } from '@/lib/format';
 import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, canReuse, isRevisionId, productLabels, sellerChangeHref, sellerListingHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
@@ -62,11 +61,11 @@ export default async function SellerProductPage({ params, searchParams }: { para
 
   return (
     <>
-      <Link href={SELLER_PRODUCTS_PATH} className={linkStyles}>
+      <a href={SELLER_PRODUCTS_PATH} className={`self-start ${pageLinkStyles}`}>
         Your products
-      </Link>
+      </a>
       <header>
-        <h1 className="text-2xl font-bold break-words text-ink">{name}</h1>
+        <h1 className="text-2xl font-bold wrap-anywhere text-ink">{name}</h1>
         <p className="mt-1 text-muted tabular-nums">
           {product.price === null || product.price === 0 ? 'Price on request' : formatInr(product.price)} · {productLabels(product).join(' · ')}
         </p>
@@ -74,24 +73,24 @@ export default async function SellerProductPage({ params, searchParams }: { para
       <ReadOnlyNotice notice={result.notice} />
 
       {essDraft && (
-        <p role="note" className="glass rounded-[24px] p-4 font-semibold text-ink sm:p-5">
+        <p role="note" className="p-card rounded-[24px] p-4 font-semibold text-ink sm:p-5">
           {SELLER_LISTING_TEXT.essDraft}
         </p>
       )}
       {open && !essDraft && (
-        <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+        <div className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
           <p className="font-semibold">{open.status === 'SUBMITTED' ? 'Your change is waiting for review.' : 'You have a change in progress.'}</p>
-          <Link href={sellerListingHref(open.id)} className={linkStyles}>
+          <a href={sellerListingHref(open.id)} className={linkStyles}>
             Open the change
-          </Link>
+          </a>
         </div>
       )}
 
       {!open && product.lastClosed && !wantsChange && (
         <ClosedNotice reason={product.lastClosed.reason}>
-          <Link href={sellerListingHref(product.lastClosed.id)} className={linkStyles}>
+          <a href={sellerListingHref(product.lastClosed.id)} className={linkStyles}>
             Open the closed draft
-          </Link>
+          </a>
         </ClosedNotice>
       )}
 
@@ -104,19 +103,21 @@ export default async function SellerProductPage({ params, searchParams }: { para
         </section>
       ) : (
         <>
-          {active ? (
-            <ProductControls productId={product.productId} stock={product.stock} isPublished={product.isPublished} takenDownBy={product.takenDownBy} />
-          ) : (
-            !product.isPublished && product.takenDownBy === 'STAFF' && <p className="font-semibold text-heat-text">{SELLER_LISTING_TEXT.takenDownByEss}</p>
-          )}
-          {canChange && (
-            <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
-              <p className="text-muted">A change is saved as a draft. Nothing changes on the website until ESS approves it.</p>
-              <Link href={sellerChangeHref(product.productId)} className={linkStyles}>
-                Start a change
-              </Link>
-            </div>
-          )}
+          <div className="flex flex-wrap items-start gap-4 empty:hidden *:min-w-0 *:flex-[1_1_24rem]">
+            {active ? (
+              <ProductControls productId={product.productId} stock={product.stock} isPublished={product.isPublished} takenDownBy={product.takenDownBy} />
+            ) : (
+              !product.isPublished && product.takenDownBy === 'STAFF' && <p className="p-say font-semibold text-heat-text">{SELLER_LISTING_TEXT.takenDownByEss}</p>
+            )}
+            {canChange && (
+              <div className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+                <p className="text-muted">A change is saved as a draft. Nothing changes on the website until ESS approves it.</p>
+                <a href={sellerChangeHref(product.productId)} className={linkStyles}>
+                  Start a change
+                </a>
+              </div>
+            )}
+          </div>
           {live && <LiveDetails live={live} isPublished={product.isPublished} takenDownBy={product.takenDownBy} />}
         </>
       )}

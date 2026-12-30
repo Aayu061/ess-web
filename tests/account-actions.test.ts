@@ -23,7 +23,7 @@ vi.mock('@/lib/pys/client', async (importOriginal) => ({
   pysRequest: (...a: unknown[]) => pysRequest(...a),
 }));
 
-import { requestCode, signIn, signOut } from '@/app/(site)/account/actions';
+import { requestCode, signIn, signOut } from '@/app/account/actions';
 import { PysError } from '@/lib/pys/client';
 import { ACCOUNT_COOKIE, getAccountState } from '@/lib/account';
 import { hashClientIp } from '@/lib/client-ip';

@@ -100,6 +100,46 @@ function verify(req, body) {
   return createHmac('sha256', SECRET).update(canonical).digest('hex') === h('x-pys-signature');
 }
 
+// ---------------------------------------------------------------- sign-in limit ({/ess/seller,/ess/admin}/sign-in/*)  S14 R2.5
+// Like PYS signInLimits.service: tries are counted before the password check, in one place for both areas, with the same
+// limits; a good sign-in clears the account's counters but not the visitor's. In memory, so a restart clears them.
+const SIGN_IN_LIMITS = [
+  { max: 8, minutes: 15, key: (visitor, email) => `${visitor}:${email}` },
+  { max: 40, minutes: 15, key: (visitor) => `visitor:${visitor}` },
+  { max: 100, minutes: 60, key: (_visitor, email) => `email:${email}` },
+];
+const signInTries = new Map();
+
+function signInRoute(req, res, path, rawBody) {
+  if (req.method !== 'POST' || (path !== '/sign-in/attempt' && path !== '/sign-in/success')) return false;
+  const body = readJson(rawBody);
+  if (!body) return fail(res, 400, 'BAD_REQUEST', 'Invalid JSON body'), true;
+  const visitor = /^[0-9a-f]{64}$/.test(body.clientIpHash) ? body.clientIpHash : 'unknown';
+  if (path === '/sign-in/success') {
+    const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
+    const email = (SELLER_ACTORS[token] ?? ACTORS[token])?.email;
+    if (!email) return fail(res, 401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.'), true;
+    signInTries.delete(SIGN_IN_LIMITS[0].key(visitor, email));
+    signInTries.delete(SIGN_IN_LIMITS[2].key(visitor, email));
+    return ok(res, { ok: true }), true;
+  }
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+    return fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'email', message: 'Invalid email address' }]), true;
+  }
+  for (const { max, minutes, key } of SIGN_IN_LIMITS) {
+    const k = key(visitor, email);
+    let row = signInTries.get(k);
+    if (!row || row.startedAt + minutes * 60_000 <= Date.now()) signInTries.set(k, (row = { startedAt: Date.now(), hits: 0 }));
+    row.hits += 1;
+    if (row.hits > max) {
+      const retryAfterMinutes = Math.max(1, Math.ceil((row.startedAt - Date.now()) / 60_000 + minutes));
+      return fail(res, 429, 'SIGN_IN_LIMITED', `Too many sign-in tries. Please try again in ${retryAfterMinutes === 1 ? '1 minute' : `${retryAfterMinutes} minutes`}.`, { retryAfterMinutes }), true;
+    }
+  }
+  return ok(res, { allowed: true }), true;
+}
+
 // ---------------------------------------------------------------- ESS admin area (/ess/admin/*)
 // In memory, same response shapes as PYS (server/src/services/essAdmin.service.ts and
 // intake.service.ts). The site's dev sign-in sends one of these fixed tokens; anything else is 401.
@@ -935,6 +975,67 @@ function listingsRoute(path, method, rawBody, actor, url) {
     productList.push(created);
   }
   return save({ status: 'APPROVED', reviewedAt: now, reviewedBy: actor.profileId });
+}
+
+/** GET /insights, like PYS essInsights.service.ts, worked out from this mock's own records (it keeps no activity log). */
+function insights() {
+  const istDay = (at) => new Date(Date.parse(at) + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 30 }, (_, i) => istDay(ago((29 - i) * 24)));
+  const none = () => ({ service: 0, newAc: 0, amc: 0, message: 0 });
+  const requests = { service: days.map(() => 0), newAc: days.map(() => 0) };
+  const kinds = { week: none(), month: none() };
+  const week = { now: 0, before: 0 };
+  const steps = { asked: 0, sentToSeller: 0, priced: 0, sold: 0 };
+  const asked = new Map();
+  const all = [...intakes, ...mpIntakes];
+  for (const it of all) {
+    const index = days.indexOf(istDay(it.createdAt));
+    if (index < 0 || it.status === 'SPAM' || it.status === 'IMPORTED_ARCHIVE') continue;
+    const has = (type) => it.kind === 'BASKET' && it.items.some((l) => l.type === type);
+    const found = [
+      (it.kind === 'SERVICE_BOOKING' || has('SERVICE')) && 'service',
+      (it.kind === 'PRODUCT_ENQUIRY' || has('PRODUCT')) && 'newAc',
+      (it.kind === 'AMC_REQUEST' || it.kind === 'AMC_RENEWAL' || has('AMC')) && 'amc',
+      (it.kind === 'CONTACT' || it.kind === 'SELLER_INTEREST') && 'message',
+    ].filter(Boolean);
+    const age = 29 - index;
+    for (const kind of found) {
+      kinds.month[kind] += 1;
+      if (age < 7) kinds.week[kind] += 1;
+      if (kind === 'service' || kind === 'newAc') requests[kind][index] += 1;
+    }
+    if (found.length && age < 7) week.now += 1;
+    else if (found.length && age < 14) week.before += 1;
+    for (const line of it.items.filter((l) => l.type === 'PRODUCT')) {
+      const sold = line.status === 'FULFILLED';
+      const priced = sold || Boolean(line.quote);
+      steps.asked += 1;
+      if (priced || line.sellerNotifiedAt) steps.sentToSeller += 1;
+      if (priced) steps.priced += 1;
+      if (sold) steps.sold += 1;
+      const entry = asked.get(line.productId) ?? { id: line.productId, name: productById(line.productId)?.name ?? line.name, photoUrl: productById(line.productId)?.imageUrl ?? null, count: 0 };
+      entry.count += 1;
+      asked.set(line.productId, entry);
+    }
+  }
+  const waiting = allEnquiryLines().filter(({ line }) => line.status === 'QUOTE_PENDING' && lineSellerId(line) === ESS_SELLER_ID && !line.legacy);
+  const events = [
+    ...allEnquiryLines().flatMap(({ it, line }) => [
+      line.quote && { id: `q-${line.id}`, at: line.quote.at, action: 'ESS_ENQUIRY_QUOTED', subject: it.intakeNumber },
+      line.sellerNotifiedAt && { id: `h-${line.id}`, at: line.sellerNotifiedAt, action: 'ESS_ENQUIRY_HANDED_OVER', subject: it.intakeNumber },
+    ]),
+    ...revisions.filter((r) => r.submittedAt).map((r) => ({ id: `s-${r.id}`, at: r.submittedAt, action: 'ESS_LISTING_SUBMITTED', subject: r.payload.name ?? productById(r.productId)?.name ?? null })),
+  ].filter(Boolean);
+  return {
+    days,
+    requests,
+    kinds,
+    week,
+    needPrice: { total: waiting.length, late: waiting.filter(({ line }) => lineDue(line).flag === 'OVERDUE').length },
+    steps,
+    topProducts: [...asked.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4),
+    activity: events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6),
+  };
 }
 
 function overview() {
@@ -2227,11 +2328,45 @@ function sellerEnquiryIssues(action, body) {
   return { details, note };
 }
 
+/** GET /seller/insights, like PYS sellerInsights.service.ts, from this mock's own lines (it keeps no activity log). */
+function sellerInsights(sellerId) {
+  const istDay = (at) => new Date(Date.parse(at) + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 30 }, (_, i) => istDay(ago((29 - i) * 24)));
+  const thisMonth = days[29].slice(0, 7);
+  const [year, month] = thisMonth.split('-').map(Number);
+  const lastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+  const enquiries = days.map(() => 0);
+  const monthCount = { now: 0, before: 0 };
+  const answered = { onTime: 0, total: 0 };
+  const asked = new Map();
+  for (const { line } of handedOver(sellerId, Object.values(SELLER_TABS).flat())) {
+    const day = istDay(line.sellerNotifiedAt);
+    if (day.startsWith(thisMonth)) monthCount.now += 1;
+    else if (day.startsWith(lastMonth)) monthCount.before += 1;
+    const index = days.indexOf(day);
+    if (index < 0) continue;
+    enquiries[index] += 1;
+    const id = line.productId ?? line.name;
+    const entry = asked.get(id) ?? { id, name: productById(line.productId)?.name ?? line.name, photoUrl: productById(line.productId)?.imageUrl ?? null, count: 0 };
+    entry.count += 1;
+    asked.set(id, entry);
+    // The mock's rule for "in time": priced within two days of the hand-over.
+    if (line.quote) {
+      answered.total += 1;
+      if (Date.parse(line.quote.at) - Date.parse(line.sellerNotifiedAt) < 48 * 3600_000) answered.onTime += 1;
+    } else if (line.status === 'QUOTE_PENDING' && ['OVERDUE', 'ESCALATE'].includes(lineDue(line).flag)) answered.total += 1;
+  }
+  const topProducts = [...asked.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
+  return { days, enquiries, month: monthCount, answered: answered.total ? answered : null, topProducts };
+}
+
 function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
   const write = method === 'POST' ? /^\/enquiries\/([^/]+)\/(quote|close)$/.exec(path) : null;
-  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview'))) return null;
+  if (!write && !(method === 'GET' && (path === '/enquiries' || path === '/overview' || path === '/insights'))) return null;
   if (actor.mustChangePassword) return { status: 403, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please set your password first.' };
   const sellerId = actor.seller.id;
+
+  if (path === '/insights') return { data: sellerInsights(sellerId) };
 
   if (path === '/overview') {
     const flags = handedOver(sellerId, SELLER_TABS.waiting).map(({ line }) => lineDue(line).flag);
@@ -2298,6 +2433,7 @@ function sellerEnquiriesRoute(path, method, rawBody, actor, url) {
 function sellerRoute(req, res, path, body, url) {
   res.setHeader('Cache-Control', 'no-store');
   if (process.env.MOCK_SELLER_PORTAL === 'off') return fail(res, 503, 'SELLER_PORTAL_DISABLED', 'The seller area is not available yet.');
+  if (signInRoute(req, res, path, body)) return; // no session yet
   const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
   if (!token) return fail(res, 401, 'UNAUTHORIZED', 'Please sign in to the seller area.');
   const actor = SELLER_ACTORS[token];
@@ -2391,6 +2527,7 @@ function sellerUsersRoute(path, method, rawBody, actor) {
 /** Like PYS requireEssRole: the person's token decides who is acting. */
 function adminRoute(req, res, path, url, body) {
   res.setHeader('Cache-Control', 'no-store');
+  if (signInRoute(req, res, path, body)) return; // no session yet
   const token = String(req.headers['x-pys-actor-token'] ?? '').trim();
   if (!token) return fail(res, 401, 'UNAUTHORIZED', 'Please sign in to the ESS admin area.');
   const actor = ACTORS[token];
@@ -2398,6 +2535,7 @@ function adminRoute(req, res, path, url, body) {
 
   if (req.method === 'GET' && path === '/me') return ok(res, actor);
   if (req.method === 'GET' && path === '/overview') return ok(res, overview());
+  if (req.method === 'GET' && path === '/insights') return ok(res, insights());
   if (req.method === 'GET' && path === '/leads') {
     const r = listLeads(url.searchParams);
     return r.details ? fail(res, 422, 'VALIDATION_ERROR', 'Request validation failed', r.details) : ok(res, r.data);

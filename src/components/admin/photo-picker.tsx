@@ -227,14 +227,14 @@ export function PhotoPicker({
           const deletable = Boolean(onDeleted) && uploaded.includes(file) && isEssUploadedPhoto(file);
           const card = (
             <label key={file} className={deletable ? `${optionStyles} flex-1` : optionStyles}>
-              <span className="relative block aspect-[3/2] overflow-hidden rounded-xl bg-white">
+              <span className="relative block aspect-[3/2] overflow-hidden rounded-xl bg-plate">
                 <PhotoImage
                   src={photoSrc(file)}
                   alt=""
                   fill
                   sizes="160px"
                   className="object-contain p-1"
-                  fallback={<span className="flex size-full items-center justify-center p-2 text-center text-sm text-muted">Photo not available</span>}
+                  fallback={<span className="flex size-full items-center justify-center p-2 text-center text-sm text-taxi-ink">Photo not available</span>}
                 />
               </span>
               <span className="flex min-h-11 items-center gap-2">

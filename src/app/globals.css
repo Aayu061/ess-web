@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./portal.css";
 
 /* Tailwind's dark: follows the day/night switch (data-theme on <html>), not the device setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -64,6 +65,8 @@
   --color-taxi-ink: var(--taxi-ink);
   --color-taxi-hover: var(--taxi-hover);
   --color-whatsapp: var(--whatsapp);
+  /* Behind a product photo and on a switch knob: white by day and by night. */
+  --color-plate: #ffffff;
 
   /*
    * Older names still used by pages not yet restyled (inner pages, plan 2). They point at the

@@ -27,15 +27,17 @@ export default async function SellerActivityScreen({ searchParams }: { searchPar
       <ReadOnlyNotice notice={result.notice} rest={READ_ONLY_PAGE} />
       <p className="text-sm text-muted">Actions by ESS are listed from the day this page started.</p>
       {rows.length === 0 ? (
-        <p className="glass rounded-[24px] p-6 text-lg font-bold text-ink">{page > 1 ? 'There is nothing on this page.' : 'Nothing is listed here yet.'}</p>
+        <p className="p-card rounded-[24px] p-6 text-lg font-bold text-ink">{page > 1 ? 'There is nothing on this page.' : 'Nothing is listed here yet.'}</p>
       ) : (
         <ul aria-label="Activity" className="flex flex-col gap-3">
           {rows.map((row) => (
-            <li key={row.id} className="glass min-w-0 rounded-[24px] p-4 text-ink">
-              <p className="wrap-anywhere">{row.sentence}</p>
-              <time dateTime={row.at} className="text-sm text-muted tabular-nums">
-                {formatReceived(row.at)}
-              </time>
+            <li key={row.id} className="p-card @container min-w-0 rounded-[24px] p-4 text-ink">
+              <div className="flex flex-col @2xl:flex-row @2xl:items-baseline @2xl:justify-between @2xl:gap-4">
+                <p className="min-w-0 wrap-anywhere">{row.sentence}</p>
+                <time dateTime={row.at} className="shrink-0 text-sm text-muted tabular-nums">
+                  {formatReceived(row.at)}
+                </time>
+              </div>
             </li>
           ))}
         </ul>

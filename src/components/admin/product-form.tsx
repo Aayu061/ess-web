@@ -64,7 +64,7 @@ const FIELD_ORDER: readonly ProductField[] = [
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="glass min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
+    <fieldset className="p-card min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
       <legend className="sr-only">{title}</legend>
       <h2 aria-hidden="true" className="text-lg font-bold">
         {title}
@@ -277,7 +277,7 @@ export function ProductForm(props: Props) {
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
       <form ref={formRef} method="post" onSubmit={(e) => { e.preventDefault(); send(false); }} noValidate className="flex min-w-0 flex-col gap-5">
         {notice && (
-          <p role="status" className="rounded-2xl bg-cool/12 px-4 py-3 font-semibold text-cool">
+          <p role="status" className="p-say font-semibold text-cool">
             {notice}
           </p>
         )}
@@ -390,11 +390,11 @@ export function ProductForm(props: Props) {
           </div>
         </Section>
 
-        <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
+        <div className="p-card rounded-[24px] p-4 text-ink sm:p-5">
           <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} onDeleted={removeUploaded} failed={failed} siteFiles={false} emptyLabel="No photo yet" value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
         </div>
 
-        <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+        <div className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
           {message && (
             <div className="flex flex-wrap items-center gap-3">
               <Alert>{message}</Alert>

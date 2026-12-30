@@ -14,7 +14,7 @@ type Params = Promise<{ key: string }>;
 export default function AdminEditContentPage({ params }: { params: Params }) {
   return (
     <>
-      <Link href="/admin/content" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+      <Link href="/admin/content" className="p-link-page inline-flex min-h-11 items-center">
         All website text
       </Link>
       <Suspense

@@ -13,6 +13,7 @@ export function Alert({ tone = 'problem', className, children, ...rest }: { tone
       className={cn(
         'rounded-2xl px-4 py-3 text-sm font-semibold',
         tone === 'problem' ? 'bg-heat/10 text-heat-text' : 'bg-cool/10 text-ink',
+        '[.portal_&]:bg-(--card-solid)',
         className,
       )}
       {...rest}

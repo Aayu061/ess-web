@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo } from 'next/font/google';
 import { THEME_SCRIPT } from '@/components/theme/theme-switch';
+import { PALETTE_SCRIPT } from '@/lib/palette';
 import { SHOP_OPEN } from '@/lib/shop-mode';
 import './globals.css';
 
@@ -48,10 +49,11 @@ export const viewport: Viewport = {
  */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // Light by default; the inline script applies a saved dark choice before the first paint.
+    // Light by default; the inline scripts apply a saved dark choice and colour set before the first paint.
     <html lang="en-IN" data-theme="light" className={archivo.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <a href="#main" className="skip-link">

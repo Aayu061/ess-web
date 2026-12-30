@@ -33,9 +33,9 @@ const STATUS_TONE: Record<SellerStatus, string> = {
 function SellerBadges({ seller }: { seller: AdminSeller }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', STATUS_TONE[seller.status])}>{sellerStatusLabel(seller.status)}</span>
-      {seller.reverifyOverdue && <span className="rounded-full bg-heat/12 px-3 py-0.5 text-sm font-semibold text-heat-text">Re-check overdue</span>}
-      {seller.isFirstParty && <span className="rounded-full bg-cool/12 px-3 py-0.5 text-sm font-semibold text-cool">ESS (first party)</span>}
+      <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', STATUS_TONE[seller.status], '[.portal_&]:bg-(--card-solid)')}>{sellerStatusLabel(seller.status)}</span>
+      {seller.reverifyOverdue && <span className="rounded-full bg-heat/12 px-3 py-0.5 text-sm font-semibold text-heat-text [.portal_&]:bg-(--card-solid)">Re-check overdue</span>}
+      {seller.isFirstParty && <span className="rounded-full bg-cool/12 px-3 py-0.5 text-sm font-semibold text-cool [.portal_&]:bg-(--card-solid)">ESS (first party)</span>}
     </span>
   );
 }
@@ -70,12 +70,12 @@ export async function SellersScreen() {
         </div>
       </div>
       {sellers.length === 0 ? (
-        <div className="glass rounded-[24px] p-6 text-ink">
+        <div className="p-card rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">No sellers yet</p>
           <p className="mt-1 text-muted">Add a seller to start listing its products.</p>
         </div>
       ) : (
-        <ul aria-label="Sellers" className="glass flex flex-col rounded-[24px] text-ink">
+        <ul aria-label="Sellers" className="p-card flex flex-col rounded-[24px] text-ink">
           {sellers.map((s) => (
             <li key={s.id} className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -137,7 +137,7 @@ export function SellerDetailView({ seller, roles, added = false }: { seller: Adm
         </span>
       </div>
       {added && (
-        <p role="status" className="mt-4 font-semibold text-cool">
+        <p role="status" className="p-say mt-4 font-semibold text-cool">
           Seller added. Fill in what is still missing, record the verification, then activate it.
         </p>
       )}
@@ -153,7 +153,7 @@ export function SellerDetailView({ seller, roles, added = false }: { seller: Adm
         {actions.includes('edit') ? (
           <SellerForm mode="edit" seller={seller} />
         ) : (
-          <dl className="glass grid gap-4 rounded-[24px] p-4 text-ink sm:grid-cols-2 sm:p-5">
+          <dl className="p-card grid gap-4 rounded-[24px] p-4 text-ink sm:grid-cols-2 sm:p-5">
             <Detail label="Legal name" value={seller.legalName} />
             <Detail label="Trade name" value={seller.tradeName} />
             <Detail label="GSTIN" value={seller.gstin} />
@@ -253,10 +253,10 @@ export async function NewSellerScreen({ searchParams }: { searchParams: Promise<
     return (
       <>
         {heading}
-        <p role="alert" className="mt-6 max-w-3xl font-semibold text-heat-text">
+        <p role="alert" className="p-say mt-6 max-w-3xl font-semibold text-heat-text">
           {refused}
         </p>
-        <Link href="/admin/requests" className={linkStyles}>
+        <Link href="/admin/requests" className="p-link-page inline-flex min-h-11 items-center">
           Back to Requests
         </Link>
       </>
@@ -266,7 +266,7 @@ export async function NewSellerScreen({ searchParams }: { searchParams: Promise<
     <>
       {heading}
       <div className="mt-6 grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <section aria-label="The dealer request" className="glass rounded-[24px] p-4 text-ink sm:p-5">
+        <section aria-label="The dealer request" className="p-card rounded-[24px] p-4 text-ink sm:p-5">
           <h2 className="text-lg font-bold">Dealer request</h2>
           <dl className="mt-3 grid gap-3">
             <div>

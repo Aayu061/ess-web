@@ -215,14 +215,14 @@ export function ContentEditor({ blockKey, saved, fallback, isAdmin }: Props) {
 
   return (
     <div ref={root} className="flex flex-col gap-5">
-      <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+      <div className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           {neverStored ? (
             <span className="rounded-full bg-line/60 px-3 py-1 text-sm font-semibold text-ink">Built-in wording</span>
           ) : unpublished ? (
             <span className="rounded-full bg-heat/12 px-3 py-1 text-sm font-semibold text-heat-text">Unpublished changes</span>
           ) : (
-            <span className="rounded-full bg-cool/12 px-3 py-1 text-sm font-semibold text-cool">Up to date</span>
+            <span className="rounded-full bg-cool/12 px-3 py-1 text-sm font-semibold text-cool [.portal_&]:bg-(--card-solid)">Up to date</span>
           )}
           <span className="text-muted tabular-nums">
             {stored.version > 0 ? `Version ${stored.version}${stored.publishedAt ? ` · published ${formatReceived(stored.publishedAt)}` : ''}` : 'Not published yet'}
@@ -245,7 +245,7 @@ export function ContentEditor({ blockKey, saved, fallback, isAdmin }: Props) {
         </div>
       )}
 
-      <div role="status">{notice && <p className="rounded-2xl bg-cool/12 px-4 py-3 font-semibold text-cool">{notice}</p>}</div>
+      <div role="status">{notice && <p className="p-say font-semibold text-cool">{notice}</p>}</div>
       {message && (
         <Alert>
           {message}
@@ -253,7 +253,7 @@ export function ContentEditor({ blockKey, saved, fallback, isAdmin }: Props) {
       )}
 
       <form method="post" onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-5">
-        <div className="glass min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
+        <div className="p-card min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
           <BlockFieldsFor
             blockKey={blockKey}
             value={value}
@@ -267,7 +267,7 @@ export function ContentEditor({ blockKey, saved, fallback, isAdmin }: Props) {
         </div>
 
         {canEdit && (
-          <div className="glass sticky bottom-3 z-10 flex flex-col gap-3 rounded-[24px] p-4 text-ink">
+          <div className="p-card p-solid sticky bottom-3 z-10 flex flex-col gap-3 rounded-[24px] p-4 text-ink">
             {dirty && <p className="text-sm font-semibold text-ink">You have changes that are not saved yet.</p>}
             {!isAdmin && <p className="text-sm text-muted">An ESS Admin publishes it to the website.</p>}
             {asking ? (

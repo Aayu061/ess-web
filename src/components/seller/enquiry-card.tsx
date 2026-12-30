@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
-import { MessageCircle, Phone } from 'lucide-react';
+import { CircleCheck, CircleX, Clock, MessageCircle, Phone, type LucideIcon } from 'lucide-react';
 import { closeSellerEnquiry, sendSellerPrice, type SellerEnquiryState } from '@/app/seller/actions/enquiries';
 import { Alert } from '@/components/admin/alert';
 import { PendingButton } from '@/components/admin/pending-button';
@@ -454,9 +454,9 @@ function QuoteSummary({ line }: { line: SellerEnquiryLine }) {
   );
 }
 
-const STATUS_BADGE: Record<string, { text: string; className: string }> = {
-  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool' },
-  CANCELLED: { text: 'Not taken', className: 'bg-line/60 text-ink' },
+const STATUS_BADGE: Record<string, { text: string; className: string; icon: LucideIcon }> = {
+  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool [.portal_&]:bg-(--card-solid)', icon: CircleCheck },
+  CANCELLED: { text: 'Not taken', className: 'bg-line/60 text-ink', icon: CircleX },
 };
 
 /** One AC line passed to this seller: what was asked for, the customer to call, and what to do next. */
@@ -464,37 +464,55 @@ function SellerEnquiryCard({ line, actions }: { line: SellerEnquiryLine; actions
   const badge = STATUS_BADGE[line.status];
   const reason = closeReasonLabel(line.closeReason);
   return (
-    <article aria-label={`${line.productName}, request ${line.intakeNumber}`} className="glass flex min-w-0 flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-lg font-bold wrap-anywhere">{line.productName}</h2>
-        <p className="text-sm text-muted tabular-nums">
-          Request <span className="font-semibold text-ink">{line.intakeNumber}</span> · {formatReceived(line.receivedAt)}
-        </p>
-        {badge && <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>{badge.text}</p>}
-        {line.late && <p className="self-start rounded-full bg-heat/10 px-3 py-1 text-sm font-semibold text-heat-text">Late</p>}
-        {line.priceDueAt && <p className="text-sm text-muted tabular-nums">Price due by {formatReceived(line.priceDueAt)}</p>}
-        <p>Quantity: {line.quantity}</p>
-        <p className="tabular-nums">{line.listedPrice !== null ? `Listed at ${formatInr(line.listedPrice)} per AC` : 'No listed price (price on request)'}</p>
-        {line.notes && (
-          <div>
-            <p className="text-sm text-muted">Customer&apos;s note on this AC</p>
-            <p className="wrap-anywhere">{line.notes}</p>
-          </div>
+    <article
+      aria-label={`${line.productName}, request ${line.intakeNumber}`}
+      // One column; two when the card has room (what was asked and who | what to do); three when it is very wide.
+      className="p-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-[24px] p-4 text-ink sm:p-5 @2xl:grid-cols-[repeat(2,minmax(0,1fr))] @2xl:items-start @2xl:gap-6 @5xl:grid-cols-[repeat(3,minmax(0,1fr))]"
+    >
+      <div className="flex min-w-0 flex-col gap-4 @5xl:contents">
+        <div className="flex min-w-0 flex-col gap-2">
+          <h2 className="text-lg font-bold wrap-anywhere">{line.productName}</h2>
+          <p className="text-sm text-muted tabular-nums">
+            Request <span className="font-semibold text-ink">{line.intakeNumber}</span> · {formatReceived(line.receivedAt)}
+          </p>
+          {badge && (
+            <p className={`inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>
+              <badge.icon aria-hidden="true" size={15} />
+              {badge.text}
+            </p>
+          )}
+          {line.late && (
+            <p className="inline-flex items-center gap-1.5 self-start rounded-full bg-heat/10 px-3 py-1 text-sm font-semibold text-heat-text [.portal_&]:bg-(--card-solid)">
+              <Clock aria-hidden="true" size={15} />
+              Late
+            </p>
+          )}
+          {line.priceDueAt && <p className="text-sm text-muted tabular-nums">Price due by {formatReceived(line.priceDueAt)}</p>}
+          <p>Quantity: {line.quantity}</p>
+          <p className="tabular-nums">{line.listedPrice !== null ? `Listed at ${formatInr(line.listedPrice)} per AC` : 'No listed price (price on request)'}</p>
+          {line.notes && (
+            <div>
+              <p className="text-sm text-muted">Customer&apos;s note on this AC</p>
+              <p className="wrap-anywhere">{line.notes}</p>
+            </div>
+          )}
+        </div>
+        {line.customerRemoved ? (
+          <p className="text-muted">Customer details were removed by ESS.</p>
+        ) : line.customer ? (
+          <Customer customer={line.customer} />
+        ) : (
+          line.status === 'CANCELLED' && <p className="text-muted">Customer details are removed when an enquiry is not taken.</p>
         )}
       </div>
-      {line.customerRemoved ? (
-        <p className="text-muted">Customer details were removed by ESS.</p>
-      ) : line.customer ? (
-        <Customer customer={line.customer} />
-      ) : (
-        line.status === 'CANCELLED' && <p className="text-muted">Customer details are removed when an enquiry is not taken.</p>
-      )}
-      <QuoteSummary line={line} />
-      {reason && <p>Reason: {reason}</p>}
-      {line.status === 'QUOTE_PENDING' && <PriceForm line={line} actions={actions} />}
-      {/* Keyed by the price time: a newer price closes an open form, which still holds the old one. */}
-      {line.status === 'QUOTED' && <ChangePrice key={line.quote?.at ?? ''} line={line} actions={actions} />}
-      {(line.status === 'QUOTE_PENDING' || line.status === 'QUOTED') && <CloseButtons lineId={line.lineId} actions={actions} />}
+      <div className="flex min-w-0 flex-col gap-4 empty:hidden">
+        <QuoteSummary line={line} />
+        {reason && <p>Reason: {reason}</p>}
+        {line.status === 'QUOTE_PENDING' && <PriceForm line={line} actions={actions} />}
+        {/* Keyed by the price time: a newer price closes an open form, which still holds the old one. */}
+        {line.status === 'QUOTED' && <ChangePrice key={line.quote?.at ?? ''} line={line} actions={actions} />}
+        {(line.status === 'QUOTE_PENDING' || line.status === 'QUOTED') && <CloseButtons lineId={line.lineId} actions={actions} />}
+      </div>
     </article>
   );
 }
@@ -525,7 +543,7 @@ export function SellerEnquiryList({ lines, emptyText }: { lines: readonly Seller
       {notice && (
         <div className="flex flex-wrap items-center gap-3">
           {notice.tone !== 'problem' ? (
-            <p ref={noticeRef} tabIndex={-1} role="status" className="rounded-2xl bg-cool/10 px-4 py-3 font-semibold text-ink">
+            <p ref={noticeRef} tabIndex={-1} role="status" className="p-say font-semibold text-ink">
               {notice.tone === 'reload' ? (reloading ? RELOADING : RELOADED) : notice.text}
             </p>
           ) : (
@@ -546,11 +564,11 @@ export function SellerEnquiryList({ lines, emptyText }: { lines: readonly Seller
         </div>
       )}
       {lines.length === 0 ? (
-        <p className="glass rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
+        <p className="p-card rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {lines.map((line) => (
-            <li key={line.lineId} className="min-w-0">
+            <li key={line.lineId} className="@container min-w-0">
               {/* A card whose status changed starts again, with no half-filled form or old refusal. */}
               <SellerEnquiryCard key={line.status} line={line} actions={actions} />
             </li>

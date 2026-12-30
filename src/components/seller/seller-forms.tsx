@@ -4,12 +4,15 @@ import { useActionState, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Alert } from '@/components/admin/alert';
+import { SlowNote } from '@/components/admin/slow-note';
+import { SELLER_PRIVACY_PATH } from '@/lib/seller/gate';
+import { SELLER_PRIVACY_PUBLISHED } from '@/lib/seller/privacy-published';
 import { passwordProblem } from '@/lib/seller/messages';
 import { sellerSignIn, setSellerPassword, verifyWelcomeLink, type SellerFormState } from '@/app/seller/actions/auth';
 
 export function SellerCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="glass-strong rounded-[30px] p-6 text-ink sm:p-8">
+    <div className="p-card rounded-[30px] p-6 text-ink sm:p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
       {intro && <p className="mt-2 text-muted">{intro}</p>}
       <div className="mt-6">{children}</div>
@@ -71,10 +74,19 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
             )}
           </Field>
           {state.error && <Alert>{state.error}</Alert>}
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Signing in…' : 'Sign in'}
-          </Button>
+          <div className="flex flex-col">
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Signing in…' : 'Sign in'}
+            </Button>
+            <SlowNote waiting={pending} />
+          </div>
         </form>
+      )}
+      {/* A new tab: a full page load would empty the form. */}
+      {SELLER_PRIVACY_PUBLISHED && (
+        <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="Seller privacy notice (opens in a new tab)" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+          Seller privacy notice
+        </a>
       )}
     </SellerCard>
   );
@@ -127,6 +139,13 @@ export function SellerPasswordForm() {
         )}
       </Field>
       {state.error && <Alert>{state.error}</Alert>}
+      <p className="text-sm text-muted">
+        By continuing you confirm that you have read the{' '}
+        <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="seller privacy notice (opens in a new tab)" className="text-cool underline underline-offset-4">
+          seller privacy notice
+        </a>
+        .
+      </p>
       <Button type="submit" disabled={pending}>
         {pending ? 'Saving…' : 'Save password'}
       </Button>
@@ -134,13 +153,11 @@ export function SellerPasswordForm() {
   );
 }
 
-/** A plain form post to /seller/sign-out (like the admin one). */
-export function SellerSignOutForm({ className }: { className?: string }) {
+/** A plain form post to /seller/sign-out (like the admin one). The menu styles the button. */
+export function SellerSignOutForm({ children }: { children: ReactNode }) {
   return (
-    <form method="post" action="/seller/sign-out" className={className}>
-      <Button type="submit" variant="quiet" className="min-h-11 px-0">
-        Sign out
-      </Button>
+    <form method="post" action="/seller/sign-out">
+      <button type="submit">{children}</button>
     </form>
   );
 }

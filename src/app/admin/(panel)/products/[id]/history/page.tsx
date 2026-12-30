@@ -11,7 +11,7 @@ type Params = Promise<{ id: string }>;
 export default function AdminProductHistoryPage({ params }: { params: Params }) {
   return (
     <>
-      <Link href="/admin/products" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+      <Link href="/admin/products" className="p-link-page inline-flex min-h-11 items-center">
         All products
       </Link>
       <Suspense

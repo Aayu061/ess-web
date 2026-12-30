@@ -3,8 +3,7 @@
 import { useActionState, useEffect, useRef } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Field, Textarea } from '@/components/ui/field';
-import { buttonStyles } from '@/components/ui/button';
-import { requestProfileChange, signOutAll, type PortalFormState } from '@/app/(site)/account/actions';
+import { requestProfileChange, signOutAll, type PortalFormState } from '@/app/account/actions';
 
 /** "Request a change": customers cannot edit their details; this sends a message to staff (5 a day at most). */
 export function ChangeRequestForm() {
@@ -16,8 +15,8 @@ export function ChangeRequestForm() {
   }, [state]);
   if (state.status === 'done') {
     return (
-      <div role="status" className="flex items-start gap-3 rounded-2xl bg-success/10 p-4 text-ink">
-        <CheckCircle2 aria-hidden="true" size={22} className="mt-0.5 shrink-0 text-success" />
+      <div role="status" className="flex items-start gap-3 rounded-2xl p-inset p-4 text-ink">
+        <CheckCircle2 aria-hidden="true" size={22} className="mt-0.5 shrink-0 text-(--ok)" />
         <p>
           <span className="block font-semibold">Thank you. We have your request.</span>
           Our staff will update your details and may call you to check.
@@ -49,7 +48,7 @@ export function ChangeRequestForm() {
         )}
       </Field>
       <div>
-        <button type="submit" disabled={sending} className={buttonStyles({ size: 'md' })}>
+        <button type="submit" disabled={sending} className="p-btn">
           {sending ? 'Sending…' : 'Send request'}
         </button>
       </div>
@@ -68,7 +67,7 @@ export function SignOutAllForm() {
         </p>
       )}
       <div>
-        <button type="submit" disabled={sending} className={buttonStyles({ size: 'md', variant: 'glass' })}>
+        <button type="submit" disabled={sending} className="p-btn-quiet">
           {sending ? 'Signing out…' : 'Sign out of all devices'}
         </button>
       </div>

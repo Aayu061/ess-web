@@ -15,7 +15,7 @@ const cookieStore = {
   },
   delete: (name: string) => void jar.delete(name),
 };
-vi.mock('next/headers', () => ({ cookies: async () => cookieStore }));
+vi.mock('next/headers', () => ({ cookies: async () => cookieStore, headers: async () => new Headers() }));
 
 class Redirected extends Error {
   constructor(public url: string) {
@@ -48,6 +48,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
   if (url.startsWith(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`)) return json(session('refreshed', nowSeconds() + 3600));
   if (url.startsWith(`${SUPABASE_URL}/auth/v1/user`)) return json(USER);
   if (url.startsWith(`${SUPABASE_URL}/auth/v1/logout`)) return new Response(null, { status: 204 });
+  // PYS counts the sign-in try first (S14 R2.5).
+  if (url.startsWith('https://pys.example/api/v1/ess/admin/sign-in/')) return json({ success: true, data: { allowed: true, ok: true } });
   throw new Error(`unexpected fetch ${url}`);
 });
 
@@ -59,6 +61,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv('NODE_ENV', 'development');
   vi.stubEnv('PYS_API_URL', 'https://pys.example');
+  vi.stubEnv('PYS_INTEGRATION_KEY_ID', 'essweb_test');
+  vi.stubEnv('PYS_INTEGRATION_SECRET', 'secret-123');
   vi.stubEnv('SITE_URL', 'https://ess.example');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', SUPABASE_URL);
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');

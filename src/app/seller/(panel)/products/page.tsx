@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ButtonLink } from '@/components/ui/button';
+import { buttonStyles } from '@/components/ui/button';
 import { Pager, ReadOnlyNotice, SellerMessage, SellerNewListings, SellerProductsTable, loadSellerPage } from '@/components/seller/listings-view';
 import { SELLER_NEW_LISTING_PATH, pageNumber, sellerProductsHref, type ProductSummary, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
@@ -44,9 +44,9 @@ export default async function SellerProductsPage({ searchParams }: { searchParam
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-ink">Your products</h1>
         {active && (
-          <ButtonLink href={SELLER_NEW_LISTING_PATH} size="sm">
+          <a href={SELLER_NEW_LISTING_PATH} className={buttonStyles({ size: 'sm' })}>
             Start a new listing
-          </ButtonLink>
+          </a>
         )}
       </header>
       <ReadOnlyNotice notice={result.notice} />
@@ -55,19 +55,19 @@ export default async function SellerProductsPage({ searchParams }: { searchParam
       ) : page > 0 ? (
         <p className="text-muted">There are no products on this page.</p>
       ) : (
-        <div className="glass rounded-[24px] p-6 text-ink">
+        <div className="p-card rounded-[24px] p-6 text-ink">
           <p className="text-lg font-bold">No live products yet</p>
           <p className="mt-1 text-muted">A listing shows here once ESS approves it.</p>
         </div>
       )}
-      <Pager label="Product pages" page={page} hasMore={moreProducts} href={(n) => sellerProductsHref(n, newPage)} />
+      <Pager fullLoad label="Product pages" page={page} hasMore={moreProducts} href={(n) => sellerProductsHref(n, newPage)} />
       {(fresh.length > 0 || newPage > 0) && (
         <section aria-labelledby="new-heading" className="flex flex-col gap-3">
           <h2 id="new-heading" className="text-lg font-bold text-ink">
             New listings
           </h2>
           {fresh.length > 0 ? <SellerNewListings revisions={fresh} /> : <p className="text-muted">There are no new listings on this page.</p>}
-          <Pager label="New listing pages" page={newPage} hasMore={moreNew} href={(n) => sellerProductsHref(page, n)} back="Newer" next="Older" />
+          <Pager fullLoad label="New listing pages" page={newPage} hasMore={moreNew} href={(n) => sellerProductsHref(page, n)} back="Newer" next="Older" />
         </section>
       )}
     </>

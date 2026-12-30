@@ -230,15 +230,15 @@ describe('Overview', () => {
     answers.set('/overview', OVERVIEW);
     answers.set('/enquiries', ENQUIRIES);
     await show(OverviewCards());
-    const card = (name: string) => screen.getByRole('heading', { name }).closest('section')!;
-    expect(within(card('Waiting for approval')).getByText('4')).toBeTruthy();
-    expect(within(card('Last 24 hours')).getByText('3')).toBeTruthy();
-    expect(within(card('AC enquiries waiting for your price')).getByText('2')).toBeTruthy();
-    expect(within(card('AC enquiries waiting for your price')).getByText('3 overdue')).toBeTruthy();
-    expect(within(card('AC enquiries waiting for your price')).getByText('1 to escalate')).toBeTruthy();
-    expect(card('Products shown / hidden').textContent).toContain('11 shown');
-    expect(card('Products shown / hidden').textContent).toContain('2 hidden');
-    expect(within(card('Waiting for approval')).getByText('1 of them is dealer interest')).toBeTruthy();
+    const card = (name: string) => screen.getByText(name).closest('.p-card') as HTMLElement;
+    expect(within(card('To approve')).getByText('4')).toBeTruthy();
+    expect(within(card('To approve')).getByText('1 of them is dealer interest')).toBeTruthy();
+    // PYS here has no /insights: the price count comes from the enquiry list, the week number cannot be read.
+    expect(within(card('Need your price')).getByText('2')).toBeTruthy();
+    expect(within(card('Need your price')).getByText('3 are late')).toBeTruthy();
+    expect(within(card('Requests this week')).getByText('Could not load')).toBeTruthy();
+    expect(within(card('Products shown')).getByText('11')).toBeTruthy();
+    expect(within(card('Products shown')).getByText('2 hidden')).toBeTruthy();
   });
 
   it('links to the PYS Approval Inbox in a new tab', () => {

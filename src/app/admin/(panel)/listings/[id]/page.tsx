@@ -12,7 +12,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default function AdminListingPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <>
-      <Link href="/admin/listings" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+      <Link href="/admin/listings" className="p-link-page inline-flex min-h-11 items-center">
         All listings
       </Link>
       <Suspense

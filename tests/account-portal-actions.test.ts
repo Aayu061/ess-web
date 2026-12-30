@@ -22,7 +22,7 @@ vi.mock('@/lib/pys/client', async (importOriginal) => ({
   pysRequest: (...a: unknown[]) => pysRequest(...a),
 }));
 
-import { forgetEndedSession, renewAmc, requestProfileChange, signOutAll } from '@/app/(site)/account/actions';
+import { forgetEndedSession, renewAmc, requestProfileChange, signOutAll } from '@/app/account/actions';
 import { PysError } from '@/lib/pys/client';
 import { ACCOUNT_COOKIE, isPortalRef, portalGet, portalPath } from '@/lib/account';
 

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Lightbulb } from 'lucide-react';
+import { AirVent, Lightbulb } from 'lucide-react';
+import { Nothing } from '@/components/dash/cards';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { buttonStyles } from '@/components/ui/button';
-import { AccountTabs, BackLink, EmptyState, InfoList, Panel, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, InfoList, Panel, PortalFallback, controlLink } from '@/components/account/portal-ui';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import {
   acTitle,
@@ -29,51 +29,59 @@ export async function AcsScreen() {
   const r = await portalGet<PortalAcs>('/portal/acs');
   if (r.kind !== 'ok') return <PortalFallback result={r} />;
   const { acs } = r.data;
+  if (acs.length === 0) {
+    return (
+      <div className="p-grid">
+        <Panel>
+          <Nothing
+            icon={<AirVent size={20} />}
+            title="No ACs on record yet"
+            text="We add them at your first visit."
+            action={
+              <Link href="/book" className="p-btn">
+                Book a service
+              </Link>
+            }
+          />
+        </Panel>
+      </div>
+    );
+  }
   return (
-    <>
-      <AccountTabs current="acs" />
-      <h2 className="mb-4 text-2xl">My ACs</h2>
-      {acs.length === 0 ? (
-        <EmptyState title="No ACs on record yet" action={{ href: '/book', label: 'Book a service' }}>
-          We add them at your first visit.
-        </EmptyState>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
-          {acs.map((a) => {
-            const badge = coverageBadge(a.coverage);
-            const serial = maskedSerial(a.serialLast4);
-            return (
-              <li key={a.id} className="glass flex flex-col gap-2 rounded-3xl p-5 text-ink">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-lg">
-                    <Link href={accountHref.ac(a.id)} className="hover:text-cool hover:underline">
-                      {acTitle(a)}
-                    </Link>
-                  </h3>
-                  {badge && <StatusBadge status={badge} />}
-                </div>
-                <p className="text-sm text-muted">{[a.room, a.floor ? `Floor ${a.floor}` : null, a.model].filter(Boolean).join(' · ') || a.label}</p>
-                {serial && (
-                  <p className="text-sm">
-                    Serial <span className="tabular">{serial}</span>
-                  </p>
-                )}
-                <p className="text-sm">{a.lastServiceDate ? `Last service ${formatDate(a.lastServiceDate)}` : 'No service on record yet'}</p>
-                {a.openRecommendations > 0 && (
-                  <p className="flex items-center gap-1.5 text-sm font-semibold">
-                    <Lightbulb aria-hidden="true" size={16} className="text-heat-text" />
-                    {a.openRecommendations} open recommendation{a.openRecommendations === 1 ? '' : 's'}
-                  </p>
-                )}
-                <Link href={accountHref.ac(a.id)} className={`${linkClass} mt-auto pt-1 text-sm`} aria-label={`Details for ${acTitle(a)}${a.room ? `, ${a.room}` : ''}`}>
-                  Details and history
+    <ul className="p-grid">
+      {acs.map((a) => {
+        const badge = coverageBadge(a.coverage);
+        const serial = maskedSerial(a.serialLast4);
+        return (
+          <li key={a.id} className="p-card p-panel" data-span="6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg">
+                <Link href={accountHref.ac(a.id)} className={controlLink}>
+                  {acTitle(a)}
                 </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </>
+              </h2>
+              {badge && <StatusBadge status={badge} />}
+            </div>
+            <p className="p-muted">{[a.room, a.floor ? `Floor ${a.floor}` : null, a.model].filter(Boolean).join(' · ') || a.label}</p>
+            {serial && (
+              <p className="text-sm">
+                Serial <span className="tabular">{serial}</span>
+              </p>
+            )}
+            <p className="text-sm">{a.lastServiceDate ? `Last service ${formatDate(a.lastServiceDate)}` : 'No service on record yet'}</p>
+            {a.openRecommendations > 0 && (
+              <p className="flex items-center gap-1.5 text-sm font-semibold">
+                <Lightbulb aria-hidden="true" size={16} className="text-heat-text" />
+                {a.openRecommendations} open recommendation{a.openRecommendations === 1 ? '' : 's'}
+              </p>
+            )}
+            <Link href={accountHref.ac(a.id)} className="p-btn-quiet mt-auto self-start" aria-label={`Details for ${acTitle(a)}${a.room ? `, ${a.room}` : ''}`}>
+              Details and history
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -91,24 +99,23 @@ export async function AcDetailScreen({ id }: { id: string }) {
 
   return (
     <>
-      <AccountTabs current="acs" />
       <BackLink href={accountHref.acs()}>All my ACs</BackLink>
-      <div className="flex flex-col gap-6">
-        <section aria-labelledby="ac-title" className="glass rounded-3xl p-5 text-ink sm:p-6">
+      <div className="p-grid">
+        <section aria-labelledby="ac-title" className="p-card p-panel">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="ac-title" className="text-2xl">
                 {acTitle(ac)}
               </h2>
-              <p className="mt-1 text-muted">{ac.label}</p>
+              <p className="text-muted">{ac.label}</p>
             </div>
             {badge && <StatusBadge status={badge} />}
           </div>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link href={bookForAcHref(ac, { amcCovered })} className={buttonStyles({ size: 'md' })}>
+          <div className="flex flex-wrap gap-3">
+            <Link href={bookForAcHref(ac, { amcCovered })} className="p-btn">
               Book a service for this AC
             </Link>
-            <Link href={complaintForAcHref(ac, { amcCovered })} className={buttonStyles({ size: 'md', variant: 'glass' })}>
+            <Link href={complaintForAcHref(ac, { amcCovered })} className="p-btn-quiet">
               Raise a complaint for this AC
             </Link>
           </div>
@@ -136,8 +143,7 @@ export async function AcDetailScreen({ id }: { id: string }) {
           />
         </Panel>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          <Panel id="ac-warranty" title="Warranty">
+          <Panel id="ac-warranty" title="Warranty" span={6}>
             {w.start || w.end || badge ? (
               <InfoList
                 className="sm:grid-cols-1"
@@ -152,11 +158,11 @@ export async function AcDetailScreen({ id }: { id: string }) {
               <p className="text-muted">No warranty details on record.</p>
             )}
           </Panel>
-          <Panel id="ac-amc" title="AMC cover">
+          <Panel id="ac-amc" title="AMC cover" span={6}>
             {amc.length === 0 ? (
               <p className="text-muted">
                 This AC is not on an AMC.{' '}
-                <Link href="/amc" className={linkClass}>
+                <Link href="/amc" className={controlLink}>
                   See AMC plans
                 </Link>
               </p>
@@ -165,7 +171,7 @@ export async function AcDetailScreen({ id }: { id: string }) {
                 {amc.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
                     <span>
-                      <Link href={accountHref.amc(c.id)} className={linkClass}>
+                      <Link href={accountHref.amc(c.id)} className={controlLink}>
                         {c.plan ?? 'AMC'} · {c.contractNumber}
                       </Link>
                       <span className="block text-sm text-muted">Until {formatDate(c.endDate)}</span>
@@ -176,7 +182,6 @@ export async function AcDetailScreen({ id }: { id: string }) {
               </ul>
             )}
           </Panel>
-        </div>
 
         {recommendations.length > 0 && (
           <Panel id="ac-advice" title="Open recommendations">
@@ -188,7 +193,7 @@ export async function AcDetailScreen({ id }: { id: string }) {
                     {rec.text}
                     <span className="block text-sm text-muted">
                       Advised {formatDate(rec.date)} ·{' '}
-                      <Link href={accountHref.report(rec.reportNumber)} className={linkClass}>
+                      <Link href={accountHref.report(rec.reportNumber)} className={controlLink}>
                         Report {rec.reportNumber}
                       </Link>
                     </span>
@@ -223,8 +228,8 @@ export async function AcDetailScreen({ id }: { id: string }) {
                       ['Technician', h.technicianFirstName],
                     ]}
                   />
-                  <p className="mt-2 text-sm">
-                    <Link href={accountHref.report(h.reportNumber)} className={linkClass}>
+                  <p className="text-sm">
+                    <Link href={accountHref.report(h.reportNumber)} className={controlLink}>
                       View report {h.reportNumber}
                       {h.photoCount > 0 ? ` (${h.photoCount} photo${h.photoCount === 1 ? '' : 's'})` : ''}
                     </Link>

@@ -128,7 +128,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
   }
 
   const sentMessage = step === 'sent' && (
-    <p ref={messageRef} tabIndex={-1} role="status" className="rounded-2xl bg-cool/10 px-4 py-3 font-semibold text-ink">
+    <p ref={messageRef} tabIndex={-1} role="status" className="p-say font-semibold text-ink">
       {COMPANY_TEXT.sent}
     </p>
   );
@@ -137,7 +137,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
     return (
       <>
         {sentMessage}
-        <section aria-labelledby={questionId} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
+        <section aria-labelledby={questionId} className="p-card flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
           <h2 ref={waitingHeading} tabIndex={-1} id={questionId} className="text-lg font-bold">
             Waiting for ESS
           </h2>
@@ -164,7 +164,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
         onKeyDown={(e) => {
           if (e.key === 'Escape') back();
         }}
-        className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5"
+        className="p-card flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5"
       >
         <h2 id={questionId} className="text-lg font-bold">
           Send these changes to ESS?
@@ -184,7 +184,7 @@ export function CompanyForm({ company, pending, canRequest }: { company: Company
   }
 
   return (
-    <form ref={form} onSubmit={review} noValidate className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <form ref={form} onSubmit={review} noValidate className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 ref={formHeading} tabIndex={-1} className="text-lg font-bold">
         Ask ESS for a change
       </h2>

@@ -53,7 +53,7 @@ export function MessageList({ messages, canMark, emptyText }: { messages: readon
     <div className="flex min-w-0 flex-col gap-4">
       {outcome &&
         (outcome.done ? (
-          <p ref={outcomeRef} tabIndex={-1} role="status" className="rounded-2xl bg-cool/10 px-4 py-3 font-semibold text-ink">
+          <p ref={outcomeRef} tabIndex={-1} role="status" className="p-say font-semibold text-ink">
             {outcome.text}
           </p>
         ) : (
@@ -67,33 +67,38 @@ export function MessageList({ messages, canMark, emptyText }: { messages: readon
         </Button>
       )}
       {messages.length === 0 ? (
-        <p className="glass rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
+        <p className="p-card rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
       ) : (
         <ul aria-label="Messages" className="flex flex-col gap-3">
           {messages.map((m) => {
             const link = messageLink(m);
             const textId = `${idBase}-${m.id}`;
             return (
-              <li key={m.id} className="glass flex min-w-0 flex-col items-start gap-2 rounded-[24px] p-4 text-ink">
-                {!m.read && <span className="rounded-full bg-heat/12 px-3 py-0.5 text-sm font-semibold text-heat-text">New</span>}
-                <p id={textId} className={`whitespace-pre-line wrap-anywhere ${m.read ? '' : 'font-semibold'}`}>
-                  {messageSentence(m)}
-                </p>
-                <time dateTime={m.at} className="text-sm text-muted tabular-nums">
-                  {formatReceived(m.at)}
-                </time>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  {link && (
-                    // A full page load, as every way into the seller pages (components/seller/fresh-document).
-                    <a href={link.href} aria-describedby={textId} className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
-                      {link.label}
-                    </a>
-                  )}
-                  {canMark && !m.read && (
-                    <Button variant="glass" size="sm" aria-describedby={textId} disabled={pending} onClick={() => mark(() => markMessageRead(m.id))}>
-                      Mark as read
-                    </Button>
-                  )}
+              <li key={m.id} className="p-card @container min-w-0 rounded-[24px] p-4 text-ink">
+                {/* The buttons stand beside the words when there is room. */}
+                <div className="flex flex-col items-start gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-4">
+                  <div className="flex min-w-0 flex-col items-start gap-2">
+                    {!m.read && <span className="rounded-full bg-heat/12 px-3 py-0.5 text-sm font-semibold text-heat-text [.portal_&]:bg-(--card-solid)">New</span>}
+                    <p id={textId} className={`whitespace-pre-line wrap-anywhere ${m.read ? '' : 'font-semibold'}`}>
+                      {messageSentence(m)}
+                    </p>
+                    <time dateTime={m.at} className="text-sm text-muted tabular-nums">
+                      {formatReceived(m.at)}
+                    </time>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @2xl:shrink-0 @2xl:justify-end">
+                    {link && (
+                      // A full page load, as every way into the seller pages (components/seller/fresh-document).
+                      <a href={link.href} aria-describedby={textId} className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+                        {link.label}
+                      </a>
+                    )}
+                    {canMark && !m.read && (
+                      <Button variant="glass" size="sm" aria-describedby={textId} disabled={pending} onClick={() => mark(() => markMessageRead(m.id))}>
+                        Mark as read
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </li>
             );

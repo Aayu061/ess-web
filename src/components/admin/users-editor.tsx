@@ -213,7 +213,7 @@ export function UsersEditor({ users: fromServer, myEmail }: { users: AdminUser[]
 
   return (
     <div className="flex flex-col gap-6">
-      <form ref={formRef} action={formAction} onSubmit={submit} noValidate className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5" aria-labelledby="grant-form-h">
+      <form ref={formRef} action={formAction} onSubmit={submit} noValidate className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5" aria-labelledby="grant-form-h">
         <h2 id="grant-form-h" className="text-xl font-bold">
           Give access
         </h2>
@@ -276,7 +276,7 @@ export function UsersEditor({ users: fromServer, myEmail }: { users: AdminUser[]
       </form>
 
       {oneTime && (
-        <div ref={passwordRef} tabIndex={-1} aria-labelledby="one-time-h" role="region" className="glass-strong flex flex-col gap-3 rounded-[24px] border border-cool/40 p-4 text-ink outline-none sm:p-5">
+        <div ref={passwordRef} tabIndex={-1} aria-labelledby="one-time-h" role="region" className="p-card flex flex-col gap-3 rounded-[24px] border border-cool/40 p-4 text-ink outline-none sm:p-5">
           <h2 id="one-time-h" className="text-xl font-bold">
             One-time password
           </h2>
@@ -306,16 +306,16 @@ export function UsersEditor({ users: fromServer, myEmail }: { users: AdminUser[]
           People with access
         </h2>
         <p className="text-muted">{USER_MESSAGES.pysAdmins}</p>
-        <p ref={listNoteRef} tabIndex={-1} role={listNote?.tone === 'problem' ? 'alert' : 'status'} className={cn('font-semibold outline-none', listNote?.tone === 'problem' ? 'text-heat-text' : 'text-cool', !listNote && 'sr-only')}>
+        <p ref={listNoteRef} tabIndex={-1} role={listNote?.tone === 'problem' ? 'alert' : 'status'} className={cn('p-say font-semibold outline-none', listNote?.tone === 'problem' ? 'text-heat-text' : 'text-cool', !listNote && 'sr-only')}>
           {listNote?.text}
         </p>
         {users.length === 0 ? (
-          <div className="glass rounded-[24px] p-5 text-ink">
+          <div className="p-card rounded-[24px] p-5 text-ink">
             <p className="text-lg font-bold">No one has been given access yet</p>
             <p className="mt-1 text-muted">Use the form above to give someone ESS Staff or ESS Admin access.</p>
           </div>
         ) : (
-          <ul ref={listRef} aria-label="People with access" className="glass flex flex-col rounded-[24px] text-ink">
+          <ul ref={listRef} aria-label="People with access" className="p-card flex flex-col rounded-[24px] text-ink">
             {users.map((u) => {
               const who = personName(u);
               const label = ROLE_LABELS[u.role];
@@ -330,7 +330,7 @@ export function UsersEditor({ users: fromServer, myEmail }: { users: AdminUser[]
                       </p>
                       {u.email && u.email !== who && <p className="text-sm break-words text-muted">{u.email}</p>}
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', u.role === 'ESS_ADMIN' ? 'bg-heat/12 text-heat-text' : 'bg-cool/12 text-cool')}>{label}</span>
+                        <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', u.role === 'ESS_ADMIN' ? 'bg-heat/12 text-heat-text' : 'bg-cool/12 text-cool [.portal_&]:bg-(--card-solid)')}>{label}</span>
                         {since && <span className="text-sm text-muted">Since {since}</span>}
                       </span>
                     </div>

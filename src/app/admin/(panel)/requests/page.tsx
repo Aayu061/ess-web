@@ -19,7 +19,7 @@ export default function AdminRequestsPage({ searchParams }: { searchParams: Sear
         Bookings, AC enquiries, messages and dealer interest from the website, newest first (requests waiting for approval: oldest first). To approve
         or reject one, open it in PYS.
       </p>
-      <PysLink label="Open the Approval Inbox in PYS">Open the Approval Inbox in PYS</PysLink>
+      <PysLink label="Open the Approval Inbox in PYS" className="text-ink underline">Open the Approval Inbox in PYS</PysLink>
       <div className="mt-6">
         <Suspense
           fallback={

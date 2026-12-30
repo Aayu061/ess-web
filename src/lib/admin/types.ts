@@ -317,3 +317,23 @@ export interface AdminChangeRequestPage {
   page: number;
   hasMore: boolean;
 }
+
+export interface KindCounts {
+  service: number;
+  newAc: number;
+  amc: number;
+  message: number;
+}
+
+/** GET /insights: the numbers of the new Overview. Absent from an older PYS. */
+export interface AdminInsights {
+  /** 30 India days, oldest first; the counts in `requests` are one for each. */
+  days: string[];
+  requests: { service: number[]; newAc: number[] };
+  kinds: { week: KindCounts; month: KindCounts };
+  week: { now: number; before: number };
+  needPrice: { total: number; late: number };
+  steps: { asked: number; sentToSeller: number; priced: number; sold: number };
+  topProducts: { id: string; name: string; photoUrl: string | null; count: number }[];
+  activity: { id: string; at: string; action: string; subject: string | null }[];
+}

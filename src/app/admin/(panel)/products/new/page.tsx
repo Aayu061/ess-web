@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Add a product' };
 export default function AdminNewProductPage() {
   return (
     <>
-      <Link href="/admin/products" className="inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline">
+      <Link href="/admin/products" className="p-link-page inline-flex min-h-11 items-center">
         All products
       </Link>
       <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Add a product</h1>

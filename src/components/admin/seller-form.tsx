@@ -142,7 +142,7 @@ export function SellerForm(props: Props) {
   const clearsVerification = edit && seller && !seller.isFirstParty;
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate aria-label={edit ? 'Seller details' : 'New seller'} className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <form ref={formRef} onSubmit={submit} noValidate aria-label={edit ? 'Seller details' : 'New seller'} className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       {!edit && text('sellerCode', 'Seller code', { required: true, max: 31, hint: 'Short and fixed once added, like ACME-PUNE. Capital letters, digits and dashes.' })}
       <div className="grid gap-4 md:grid-cols-2">
         {text('legalName', 'Legal name', { required: true, max: 200, hint: clearsVerification ? 'Changing the legal name, GSTIN or address clears the verification.' : undefined })}

@@ -81,7 +81,7 @@ export function SellerVerificationForm({ seller }: { seller: AdminSeller }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Record verification" className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <form onSubmit={submit} noValidate aria-label="Record verification" className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 className="text-xl font-bold">Record verification</h2>
       <p className="text-muted">Check the seller on the GST portal and by phone, then record what you saw. This replaces any earlier verification.</p>
       <div className="flex flex-col gap-1.5">
@@ -218,7 +218,7 @@ export function SellerStatusActions({ seller, roles }: { seller: AdminSeller; ro
   }
 
   return (
-    <section aria-label="Status" className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <section aria-label="Status" className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 className="text-xl font-bold">Status</h2>
       {missing.length > 0 && (
         <div role="region" aria-labelledby="missing-h" className="rounded-2xl border border-line p-3">

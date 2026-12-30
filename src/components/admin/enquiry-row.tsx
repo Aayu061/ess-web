@@ -587,7 +587,7 @@ function Timing({ line }: { line: AdminEnquiryLine }) {
 }
 
 const STATUS_BADGE: Record<string, { text: string; className: string }> = {
-  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool' },
+  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool [.portal_&]:bg-(--card-solid)' },
   CANCELLED: { text: 'Not taken', className: 'bg-line/60 text-ink' },
 };
 
@@ -650,27 +650,29 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
   const badge = STATUS_BADGE[line.status];
 
   return (
-    <article aria-label={line.productName} className="glass rounded-[24px] p-5 text-ink">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h3 className="text-lg font-bold">{line.productName}</h3>
-          <p className="text-sm text-muted tabular-nums">
-            Request <span className="font-semibold text-ink">{line.intakeNumber}</span> · {formatReceived(line.receivedAt)}
-          </p>
-          <p>Quantity: {line.quantity}</p>
-          <p className="tabular-nums">{line.listedPrice !== null ? `Listed at ${formatInr(line.listedPrice)} per AC` : 'No listed price (price on request)'}</p>
-          {line.notes && (
-            <div>
-              <p className="text-sm text-muted">Customer&apos;s note on this AC</p>
-              <p>{line.notes}</p>
-            </div>
-          )}
-          <Timing line={line} />
+    <article aria-label={line.productName} className="p-card rounded-[24px] p-5 text-ink">
+      <div className="grid items-start gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] xl:grid-cols-3 xl:grid-rows-none">
+        <div className="flex min-w-0 flex-col gap-5 lg:row-span-2 xl:row-span-1">
+          <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-lg font-bold">{line.productName}</h3>
+            <p className="text-sm text-muted tabular-nums">
+              Request <span className="font-semibold text-ink">{line.intakeNumber}</span> · {formatReceived(line.receivedAt)}
+            </p>
+            <p>Quantity: {line.quantity}</p>
+            <p className="tabular-nums">{line.listedPrice !== null ? `Listed at ${formatInr(line.listedPrice)} per AC` : 'No listed price (price on request)'}</p>
+            {line.notes && (
+              <div>
+                <p className="text-sm text-muted">Customer&apos;s note on this AC</p>
+                <p>{line.notes}</p>
+              </div>
+            )}
+            <Timing line={line} />
+          </div>
+
+          <Customer customer={line.customer} />
         </div>
 
-        <Customer customer={line.customer} />
-
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {badge && <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>{badge.text}</p>}
           {isOpen(line) && isOutside(line) && <Handover line={line} onResult={onResult} />}
           {line.status === 'QUOTE_PENDING' ? (
@@ -679,6 +681,9 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
             <QuoteSummary line={line} />
           )}
           {line.status === 'QUOTED' && <ChangePrice key={line.quote?.at ?? ''} line={line} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 xl:col-start-auto">
           {/* S08: a line can be closed while it still waits for a price, as well as after one was sent */}
           {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons
               lineId={line.lineId}
@@ -729,7 +734,7 @@ export function EnquiryList({ lines, emptyText }: { lines: readonly AdminEnquiry
         </Alert>
       )}
       {lines.length === 0 ? (
-        <p className="glass rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
+        <p className="p-card rounded-[24px] p-6 text-lg font-bold text-ink">{emptyText}</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {lines.map((line) => (

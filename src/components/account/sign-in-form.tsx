@@ -2,8 +2,7 @@
 
 import { useActionState, useEffect, useState } from 'react';
 import { Field, Input } from '@/components/ui/field';
-import { buttonStyles } from '@/components/ui/button';
-import { requestCode, signIn, type SignInState } from '@/app/(site)/account/actions';
+import { requestCode, signIn, type SignInState } from '@/app/account/actions';
 
 /** Seconds before "Send a new code" can be used again (PYS sends at most 3 codes per 15 minutes). */
 export const RESEND_WAIT_S = 30;
@@ -29,7 +28,7 @@ export function SignInForm() {
   const waitS = onCodeStep ? Math.min(RESEND_WAIT_S, Math.max(0, Math.ceil(RESEND_WAIT_S - (now - sentAt) / 1000))) : 0;
 
   return (
-    <div className="glass max-w-xl rounded-3xl p-6 text-ink sm:p-8">
+    <div className="p-card max-w-xl p-6 text-ink sm:p-8">
       <h2 className="text-2xl">Sign in to your account</h2>
       <p className="mt-2 text-muted">See your ACs, AMC visits and service history. We email you a one-time code: no password needed.</p>
 
@@ -40,7 +39,7 @@ export function SignInForm() {
               <Input id={id} name="email" type="email" autoComplete="email" required defaultValue={codeState.email} aria-describedby={describedBy} aria-invalid={invalid} />
             )}
           </Field>
-          <button type="submit" disabled={asking} className={buttonStyles({ size: 'md' })}>
+          <button type="submit" disabled={asking} className="p-btn">
             {asking ? 'Sending…' : 'Email me a code'}
           </button>
         </form>
@@ -66,7 +65,7 @@ export function SignInForm() {
                 />
               )}
             </Field>
-            <button type="submit" disabled={checking} className={buttonStyles({ size: 'md' })}>
+            <button type="submit" disabled={checking} className="p-btn">
               {checking ? 'Checking…' : 'Sign in'}
             </button>
           </form>

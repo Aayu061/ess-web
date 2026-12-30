@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListingStatusBadge } from '@/components/admin/listing-review';
-import { ButtonLink } from '@/components/ui/button';
+import { buttonStyles } from '@/components/ui/button';
 import { WithdrawButton } from '@/components/seller/listing-controls';
 import { ListingForm } from '@/components/seller/listing-form';
-import { ClosedNotice, ListingSummary, ReadOnlyNotice, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { ClosedNotice, ListingSummary, ReadOnlyNotice, SellerMessage, loadSellerPage, orNull, pageLinkStyles } from '@/components/seller/listings-view';
 import { SELLER_LISTING_TEXT, SELLER_PRODUCTS_PATH, canReuse, isOpen, isRevisionId, sellerListingActions, sellerProductHref, sellerReuseHref, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
 
@@ -44,11 +43,11 @@ export default async function SellerListingPage({ params, searchParams }: { para
 
   return (
     <>
-      <Link href={rev.kind === 'CHANGE' ? sellerProductHref(rev.productId) : SELLER_PRODUCTS_PATH} className={linkStyles}>
+      <a href={rev.kind === 'CHANGE' ? sellerProductHref(rev.productId) : SELLER_PRODUCTS_PATH} className={`self-start ${pageLinkStyles}`}>
         {rev.kind === 'CHANGE' ? 'Back to the product' : 'Your products'}
-      </Link>
+      </a>
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold break-words text-ink">{titleOf(rev)}</h1>
+        <h1 className="text-2xl font-bold wrap-anywhere text-ink">{titleOf(rev)}</h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
           <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
           <span>{rev.kind === 'NEW' ? 'New listing' : 'Change to a live product'}</span>
@@ -56,7 +55,7 @@ export default async function SellerListingPage({ params, searchParams }: { para
       </header>
       <ReadOnlyNotice notice={result.notice} />
       {essDraft && (
-        <p role="note" className="glass rounded-[24px] p-4 font-semibold text-ink sm:p-5">
+        <p role="note" className="p-card rounded-[24px] p-4 font-semibold text-ink sm:p-5">
           {SELLER_LISTING_TEXT.essDraft}
         </p>
       )}
@@ -69,9 +68,9 @@ export default async function SellerListingPage({ params, searchParams }: { para
           {actions.includes('withdraw') && <WithdrawButton id={rev.id} />}
           {canReuse(rev, result.notice === null) && (
             <div>
-              <ButtonLink href={sellerReuseHref(rev)} size="sm">
+              <a href={sellerReuseHref(rev)} className={buttonStyles({ size: 'sm' })}>
                 Use these details in a new draft
-              </ButtonLink>
+              </a>
             </div>
           )}
         </>

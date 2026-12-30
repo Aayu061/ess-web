@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { sendReset, setNewPassword, signIn, type AuthFormState } from '@/app/admin/actions/auth';
 import { Alert } from './alert';
+import { SlowNote } from './slow-note';
 
 const NOT_SET_UP_NOTE = "Sign-in isn't set up yet. Please ask the person who looks after the website to add the sign-in settings.";
 
 export function AuthCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="glass-strong rounded-[30px] p-6 text-ink sm:p-8">
+    <div className="p-card rounded-[30px] p-6 text-ink sm:p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
       {intro && <p className="mt-2 text-muted">{intro}</p>}
       <div className="mt-6">{children}</div>
@@ -88,9 +89,12 @@ export function LoginForm({
             )}
           </Field>
           {state.error && <Alert>{state.error}</Alert>}
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Signing in…' : 'Sign in'}
-          </Button>
+          <div className="flex flex-col">
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Signing in…' : 'Sign in'}
+            </Button>
+            <SlowNote waiting={pending} />
+          </div>
           <Link href="/admin/reset" className="inline-flex min-h-11 items-center self-start text-cool underline-offset-4 hover:underline">
             Forgot your password?
           </Link>
@@ -130,9 +134,12 @@ export function ResetRequestForm({ configured, expired }: { configured: boolean;
             )}
           </Field>
           {state.error && <Alert>{state.error}</Alert>}
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Sending…' : 'Send me a link'}
-          </Button>
+          <div className="flex flex-col">
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Sending…' : 'Send me a link'}
+            </Button>
+            <SlowNote waiting={pending} />
+          </div>
         </form>
       )}
       <Link href="/admin/login" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">

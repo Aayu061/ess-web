@@ -1,0 +1,1778 @@
+/*
+ * The new look for the signed-in pages (admin, seller, customer account). Everything here is inside `.portal`, so the
+ * public pages cannot change. Five colour sets: Sky is the standard; the others are chosen with data-palette on <html>.
+ * Day and night follow data-theme. Glass = panels you look through; soft = things you press or read a level from.
+ *
+ * TEXT RULE: straight on the background use only ordinary (--ink) and muted text, and for a link there .p-link-page.
+ * Coloured text (link, cool, ok, heat) goes only on cards and insets, and on the menu: behind it the glows take it below 4.5:1.
+ *
+ * Order matters below: day palettes first, then night, then night with a palette (each beats the one before).
+ * tests/palette-contrast.test.ts reads these values and checks every text colour.
+ */
+
+/* Sky, day. The first block renames nothing: present components already use --ink, --cool, --surface and the rest. */
+.portal {
+  --base: #e6edf9;
+  --page: var(--base);
+  --shadow: #b4c2de;
+  --ink: #12163a;
+  --muted: #434a75;
+  --cool: #1f5fd6;
+  --link: #1f5fd6;
+  --heat-text: #983104;
+  --ok: #17653f;
+  --surface: #ffffff;
+  --line: #b9c6e380;
+
+  --card-a: #ffffffb8;
+  --card-b: #ffffff7a;
+  --card-line: #ffffffd9;
+  --card-hi: #ffffff;
+  --card-drop: #3554941f;
+  --card-solid: #f6f9ff;
+  --menu-a: var(--card-a);
+  --menu-b: var(--card-b);
+  --menu-solid: #f6f9fff7;
+
+  --btn-a: #ffd64a;
+  --btn-b: #fbc000;
+  --btn-ink: #141414;
+  --btn-line: #e5ae00;
+  --quiet-a: #f7faff;
+  --quiet-b: #dfe8f7;
+  --quiet-ink: #12163a;
+  --quiet-line: #aebbd8;
+  --icon-a: #f4f8ff;
+  --icon-b: #dbe5f6;
+
+  /* Chart colours follow day and night only, so a line means the same in every palette. */
+  --s1: #1f5fd6;
+  --s2: #e08a00;
+  --s3: #16896a;
+  --s4: #8a5bd6;
+
+  --up: 5px 5px 12px color-mix(in srgb, var(--shadow) 72%, transparent), -5px -5px 12px #ffffffe6;
+  --up2: 3px 3px 7px color-mix(in srgb, var(--shadow) 76%, transparent), -3px -3px 7px #ffffffe6;
+  --in: inset 3px 3px 7px color-mix(in srgb, var(--shadow) 78%, transparent), inset -3px -3px 7px #fffffff2;
+
+  /* The present soft controls (day/night switch and others) take the portal's colours too. */
+  --neu-bg: var(--base);
+  --neu-dark: color-mix(in srgb, var(--shadow) 78%, transparent);
+  --neu-light: #fffffff2;
+
+  /* Soft coloured light behind the glass. Where the sample's colour would take text on a card below 4.5:1 it is
+     softened (the last two digits). */
+  --glow-1: #8db6ff95;
+  --glow-2: #8fe0f2;
+  --glow-3: #b9d3ff;
+  --glow-4: #a5b6ffa3;
+  --glow-1-size: 38vw 34vw;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--page);
+}
+
+/* A fixed layer of its own: cheaper than background-attachment: fixed, which stutters on phones. */
+.portal::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(var(--glow-1-size) at 4% 22%, var(--glow-1) 0, transparent 70%),
+    radial-gradient(34vw 30vw at 96% 6%, var(--glow-2) 0, transparent 70%),
+    radial-gradient(30vw 28vw at 62% 58%, var(--glow-3) 0, transparent 70%),
+    radial-gradient(40vw 34vw at 100% 100%, var(--glow-4) 0, transparent 70%),
+    var(--page);
+}
+
+/* Aqua and orange */
+:root[data-palette="aqua"] .portal {
+  --base: #e2f1f3;
+  --shadow: #a9cbd1;
+  --cool: #0a6c7a;
+  --link: #075a66;
+  --heat-text: #a3123a;
+  --btn-a: #ffa766;
+  --btn-b: #ff8534;
+  --btn-line: #d9691b;
+  /* Present taxi-yellow buttons turn orange with the rest. */
+  --taxi: #ff8534;
+  --taxi-hover: #ffa766;
+  --glow-1: #74dbe0;
+  --glow-2: #ffd0ad;
+  --glow-3: transparent;
+  --glow-4: #8ccdf5;
+}
+
+/* Leaf green */
+:root[data-palette="leaf"] .portal {
+  --base: #e6f3ea;
+  --shadow: #b0cdb9;
+  --cool: #17693f;
+  --link: #17693f;
+  --glow-1: #9be0b4;
+  --glow-2: #d8eea0;
+  --glow-3: transparent;
+  --glow-4: #9adbd2;
+}
+
+/* Lilac */
+:root[data-palette="lilac"] .portal {
+  --base: #ece8f8;
+  --shadow: #c3b9df;
+  --cool: #5f3dc4;
+  --link: #5f3dc4;
+  --glow-1: #c5b0fff0;
+  --glow-2: #ffc3e0;
+  --glow-3: transparent;
+  --glow-4: #a9c2ff;
+}
+
+/* Night, all palettes (Navy menu is Sky apart from its menu). */
+:root[data-theme="dark"] .portal {
+  --base: #1a2148;
+  --page: #0e1231;
+  --shadow: #080b22;
+  --ink: #eef2ff;
+  --muted: #b6c0e6;
+  --cool: #9dc1ff;
+  --link: #9dc1ff;
+  --heat-text: #ffb38a;
+  --ok: #7fe0b4;
+  --surface: #1d2553;
+  --line: #ffffff26;
+
+  --card-a: #ffffff1f;
+  --card-b: #ffffff0d;
+  --card-line: #ffffff33;
+  --card-hi: #ffffff33;
+  --card-drop: #00000066;
+  --card-solid: #1c2350;
+  --menu-solid: #1a2148f7;
+
+  --quiet-a: #2c3670;
+  --quiet-b: #1d2553;
+  --quiet-ink: #ffffff;
+  --quiet-line: #7f8cc9;
+  --icon-a: #2c3670;
+  --icon-b: #1d2553;
+
+  --s1: #4f8cf0;
+  --s2: #cf8410;
+  --s3: #1c9a75;
+  --s4: #9a72e0;
+
+  --up: 5px 5px 13px #080b22b3, -4px -4px 11px #35407a80;
+  --up2: 3px 3px 8px #080b22b3, -2px -2px 6px #35407a99;
+  --in: inset 3px 3px 7px #080b22bf, inset -2px -2px 6px #35407a80;
+  --neu-dark: #080b22bf;
+  --neu-light: #35407a80;
+
+  --glow-1: #2450c086;
+  --glow-2: #0f7f9c5f;
+  --glow-3: transparent;
+  --glow-4: #4a3aa8a2;
+  --glow-1-size: 40vw 36vw;
+}
+
+:root[data-palette="aqua"][data-theme="dark"] .portal {
+  --page: #0a1a2c;
+  --cool: #7fe3ea;
+  --link: #7fe3ea;
+  --glow-1: #0c748066;
+  --glow-2: #8a4a2081;
+  --glow-4: transparent;
+}
+
+:root[data-palette="leaf"][data-theme="dark"] .portal {
+  --page: #0b1a20;
+  --cool: #8fe3b0;
+  --link: #8fe3b0;
+  --glow-1: #17693f7c;
+  --glow-2: #4d6b1a70;
+  --glow-4: transparent;
+}
+
+:root[data-palette="lilac"][data-theme="dark"] .portal {
+  --page: #150f30;
+  --cool: #cdbcff;
+  --link: #cdbcff;
+  --glow-1: #5a37b89c;
+  --glow-2: #8a2f63a0;
+  --glow-4: transparent;
+}
+
+/* In the components layer, so a utility class on the same element always wins (as with .glass). */
+@layer components {
+  .portal .p-card {
+    background: linear-gradient(145deg, var(--card-a), var(--card-b));
+    border: 1px solid var(--card-line);
+    border-radius: 22px;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    box-shadow:
+      0 10px 30px var(--card-drop),
+      inset 0 1px 0 var(--card-hi);
+  }
+
+  .portal .p-menu {
+    color: var(--ink);
+    background: linear-gradient(160deg, var(--menu-a), var(--menu-b));
+    border: 1px solid var(--card-line);
+    border-radius: 24px;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    box-shadow:
+      0 10px 30px var(--card-drop),
+      inset 0 1px 0 var(--card-hi);
+  }
+
+  /* Navy menu: a dark panel by day and by night, so its own text and control colours are the night ones. */
+  :root[data-palette="navy"] .portal .p-menu {
+    --menu-a: #1a2360f2;
+    --menu-b: #101543f2;
+    --menu-solid: #161c52fc;
+    --base: #1a2360;
+    --ink: #ffffff;
+    --muted: #c3cdf2;
+    --cool: #9dc1ff;
+    --link: #9dc1ff;
+    --heat-text: #ffb38a;
+    --ok: #7fe0b4;
+    --surface: #1d2553;
+    --line: #ffffff2e;
+    --card-line: #ffffff2e;
+    --card-hi: #ffffff40;
+    --card-drop: #12163a59;
+    --in: inset 2px 2px 6px #00000066, inset -2px -2px 6px #ffffff14;
+    --up2: 3px 3px 8px #080b22b3, -2px -2px 6px #35407a99;
+    --neu-bg: #1a2360;
+    --neu-dark: #00000073;
+    --neu-light: #ffffff1a;
+    color-scheme: dark;
+  }
+
+  .portal .p-btn,
+  .portal .p-btn-quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 17px;
+    border-radius: var(--radius-control);
+    font-weight: 700;
+    cursor: pointer;
+    transition: box-shadow 0.12s;
+  }
+  .portal .p-btn {
+    color: var(--btn-ink);
+    background: linear-gradient(145deg, var(--btn-a), var(--btn-b));
+    border: 1px solid var(--btn-line);
+    box-shadow:
+      var(--up2),
+      inset 0 1px 0 #ffffffa6;
+  }
+  .portal .p-btn-quiet {
+    color: var(--quiet-ink);
+    background: linear-gradient(145deg, var(--quiet-a), var(--quiet-b));
+    border: 1px solid var(--quiet-line);
+    box-shadow: var(--up2);
+  }
+  :root[data-theme="dark"] .portal .p-btn {
+    box-shadow: 0 4px 12px #00000066;
+  }
+  .portal .p-btn:active,
+  .portal .p-btn-quiet:active {
+    box-shadow: var(--in);
+  }
+  .portal .p-btn:disabled,
+  .portal .p-btn-quiet:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .portal .p-inset {
+    background: var(--base);
+    border-radius: 16px;
+    box-shadow: var(--in);
+  }
+
+  .portal .p-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    color: var(--cool);
+    background: linear-gradient(145deg, var(--icon-a), var(--icon-b));
+    box-shadow: var(--up2);
+  }
+
+  .portal .p-link {
+    color: var(--link);
+    font-weight: 600;
+  }
+  .portal .p-link:hover {
+    text-decoration: underline;
+  }
+
+  /* A link straight on the background: ink with an underline (see the text rule at the top). */
+  .portal .p-link-page {
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Cheap phones: no live blur on panels; a fuller fill keeps them readable without it. */
+  @media (max-width: 760px) {
+    .portal .p-card {
+      background: linear-gradient(145deg, color-mix(in srgb, var(--card-solid) 80%, transparent), color-mix(in srgb, var(--card-solid) 60%, transparent));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .portal .p-menu {
+      background: var(--menu-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .portal .p-card,
+    .portal .p-menu {
+      background: var(--card-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    :root[data-palette="navy"] .portal .p-menu {
+      background: #161c52;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .portal .p-btn,
+    .portal .p-btn-quiet {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .portal .p-card,
+    .portal .p-menu,
+    .portal .p-btn,
+    .portal .p-btn-quiet {
+      border: 1px solid;
+    }
+  }
+
+  /* ---- The shell (components/shell): menu, phone header, bottom bar, Colours dialog. ---- */
+  .portal.p-shell {
+    display: flex;
+    align-items: flex-start;
+  }
+  .portal .p-page {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+  }
+  .portal .p-main {
+    padding: 16px 24px 40px;
+  }
+  .portal .p-top {
+    display: none;
+  }
+
+  .portal .p-side {
+    position: sticky;
+    top: 16px;
+    z-index: 20;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 264px;
+    height: calc(100dvh - 32px);
+    margin: 16px 0 16px 16px;
+    transition: width 0.22s ease;
+  }
+  .portal .p-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 14px 10px 10px 16px;
+  }
+  .portal .p-brand img {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #ffffff;
+  }
+  .portal .p-brand-name {
+    flex: 1;
+    min-width: 0;
+    font-stretch: 112%;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .portal .p-brand-name span {
+    display: block;
+    font-stretch: 100%;
+    font-weight: 400;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .portal .p-tg,
+  .portal .p-burger {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  .portal .p-tg:hover {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .portal .p-edge {
+    display: none;
+  }
+
+  .portal .p-find {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    margin: 2px 14px 6px;
+    padding: 0 13px;
+    border: 1px solid var(--quiet-line);
+    border-radius: 14px;
+    background: var(--base);
+    box-shadow: var(--in);
+    color: var(--muted);
+    cursor: text;
+  }
+  .portal .p-find:focus-within {
+    outline: 3px solid var(--cool);
+    outline-offset: 2px;
+  }
+  .portal .p-find input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+  }
+  .portal .p-find input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .portal .p-side .p-find-rail {
+    display: none;
+  }
+
+  .portal .p-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+  }
+  .portal .p-grp {
+    padding-bottom: 8px;
+  }
+  .portal .p-grp-title {
+    padding: 6px 12px 3px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .portal .p-kids {
+    padding-left: 20px;
+  }
+  .portal .p-kids[data-shut] {
+    display: none;
+  }
+  .portal .p-none {
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  /* One row of the menu: a link, the Products opener, Find a page, the profile. */
+  .portal .p-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 13px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .portal .p-item > svg {
+    flex: none;
+  }
+  .portal .p-item:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .portal .p-item[aria-current='page'] {
+    color: var(--btn-ink);
+    background: linear-gradient(145deg, var(--btn-a), var(--btn-b));
+    box-shadow: var(--up2);
+  }
+  :root[data-theme="dark"] .portal .p-item[aria-current='page'] {
+    box-shadow: 0 4px 12px #00000077;
+  }
+  .portal .p-chev {
+    margin-left: auto;
+    color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .portal .p-fold[aria-expanded='false'] .p-chev {
+    transform: rotate(-90deg);
+  }
+  .portal .p-badge {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+  }
+  /* For a plain number inside a badge. */
+  .portal .p-count {
+    min-width: 23px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--base);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 23px;
+    text-align: center;
+  }
+
+  .portal .p-who {
+    position: relative;
+    margin: 0 12px;
+    padding: 9px 0 11px;
+    border-top: 1px solid var(--line);
+  }
+  .portal .p-who summary {
+    min-height: 52px;
+    list-style: none;
+    padding: 0 6px;
+  }
+  .portal .p-who summary::-webkit-details-marker {
+    display: none;
+  }
+  .portal .p-who summary .p-lb {
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .portal .p-who summary b,
+  .portal .p-who summary small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .portal .p-who small {
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .portal .p-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--base);
+    box-shadow: var(--up2);
+    font-weight: 800;
+  }
+  .portal .p-pop {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 9;
+    min-width: 200px;
+    padding: 7px;
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    background: var(--menu-solid);
+    box-shadow: 0 12px 34px #12163a4d;
+  }
+  .portal .p-pop button,
+  .portal .p-pop a {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 11px;
+    background: none;
+    box-shadow: none;
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .portal .p-pop button:hover,
+  .portal .p-pop a:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .portal .p-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: #0b0f2e80;
+  }
+  .portal .p-bar {
+    display: none;
+  }
+
+  /* Closed menu: computers only. The names stay for screen readers, and float beside the icon on hover and focus. */
+  @media (min-width: 761px) {
+    :root[data-menu="rail"] .portal .p-side {
+      width: 74px;
+    }
+    :root[data-menu="rail"] .portal .p-brand {
+      justify-content: center;
+      padding: 14px 0 10px;
+    }
+    :root[data-menu="rail"] .portal .p-brand img {
+      width: 38px;
+      height: 38px;
+    }
+    :root[data-menu="rail"] .portal .p-brand-name,
+    :root[data-menu="rail"] .portal .p-brand .p-tg,
+    :root[data-menu="rail"] .portal .p-find,
+    :root[data-menu="rail"] .portal .p-fold,
+    :root[data-menu="rail"] .portal .p-who .p-chev {
+      display: none;
+    }
+    /* A 44px target around the 30px round button on the edge. */
+    :root[data-menu="rail"] .portal .p-edge {
+      position: absolute;
+      top: 13px;
+      right: -22px;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    :root[data-menu="rail"] .portal .p-edge span {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--btn-a), var(--btn-b));
+      box-shadow: 0 4px 10px #00000040;
+      color: var(--btn-ink);
+    }
+    :root[data-menu="rail"] .portal .p-find-rail {
+      display: flex;
+      justify-content: center;
+      width: 52px;
+      margin: 2px 11px 6px;
+      padding: 0;
+    }
+    /* Wider than the strip, so the floating names are not cut off by the scrolling list; only the items take clicks. */
+    :root[data-menu="rail"] .portal .p-nav {
+      align-self: flex-start;
+      width: 340px;
+      padding: 4px 11px 8px;
+      pointer-events: none;
+      scrollbar-width: none;
+    }
+    :root[data-menu="rail"] .portal .p-grp {
+      width: 52px;
+    }
+    :root[data-menu="rail"] .portal .p-nav .p-item {
+      pointer-events: auto;
+    }
+    :root[data-menu="rail"] .portal .p-grp-title {
+      height: 1px;
+      margin: 6px 8px 7px;
+      padding: 0;
+      overflow: hidden;
+      background: var(--line);
+      color: transparent;
+    }
+    :root[data-menu="rail"] .portal .p-grp:first-child .p-grp-title {
+      background: none;
+      margin-block: 0;
+    }
+    :root[data-menu="rail"] .portal .p-kids {
+      display: block;
+      padding-left: 0;
+    }
+    :root[data-menu="rail"] .portal .p-nav .p-item {
+      justify-content: center;
+      padding: 0;
+    }
+    :root[data-menu="rail"] .portal .p-nav .p-item[aria-current='page'] {
+      background: color-mix(in srgb, var(--ink) 12%, transparent);
+      box-shadow: none;
+      color: var(--cool);
+    }
+    :root[data-menu="rail"] .portal .p-nav .p-item[aria-current='page']::before {
+      content: '';
+      position: absolute;
+      top: 8px;
+      bottom: 8px;
+      left: -11px;
+      width: 5px;
+      border-radius: 0 5px 5px 0;
+      background: var(--btn-b);
+    }
+    :root[data-menu="rail"] .portal .p-badge {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+    }
+    :root[data-menu="rail"] .portal .p-who {
+      margin: 0 11px;
+    }
+    :root[data-menu="rail"] .portal .p-who summary {
+      justify-content: center;
+      padding: 0;
+    }
+    :root[data-menu="rail"] .portal .p-side .p-item > .p-lb {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    :root[data-menu="rail"] .portal .p-side .p-item:hover > .p-lb,
+    :root[data-menu="rail"] .portal .p-side .p-item:focus-visible > .p-lb {
+      top: 50%;
+      left: calc(100% + 18px);
+      z-index: 30;
+      width: max-content;
+      height: auto;
+      padding: 6px 13px;
+      overflow: visible;
+      clip-path: none;
+      transform: translateY(-50%);
+      border-radius: 10px;
+      background: var(--ink);
+      color: var(--base);
+      font-size: 0.875rem;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    :root[data-menu="rail"] .portal .p-side .p-item:hover > .p-lb small,
+    :root[data-menu="rail"] .portal .p-side .p-item:focus-visible > .p-lb small {
+      color: inherit;
+    }
+    /* The floating name would lie over the open profile menu. (Unseen, not removed: it still names the button.) */
+    :root[data-menu="rail"] .portal .p-side .p-who[open] summary.p-item > .p-lb {
+      opacity: 0;
+    }
+    :root[data-menu="rail"] .portal .p-pop {
+      right: auto;
+      bottom: 4px;
+      left: calc(100% + 20px);
+    }
+  }
+
+  @media (max-width: 760px) {
+    .portal.p-shell {
+      display: block;
+    }
+    .portal .p-main {
+      padding: 14px 14px 40px;
+    }
+    .portal[data-phone-bar-space] .p-main {
+      padding-bottom: 96px;
+    }
+    .portal .p-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px 0;
+    }
+    .portal .p-burger {
+      border: 1px solid var(--quiet-line);
+      background: var(--base);
+      box-shadow: var(--up2);
+    }
+    .portal .p-top-title {
+      font-stretch: 112%;
+      font-weight: 800;
+      font-size: 1.125rem;
+    }
+    /* Hidden (and so not reachable by keyboard) until it is out; visibility changes only after it has slid away. */
+    .portal .p-side {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: min(300px, 86vw);
+      height: 100dvh;
+      margin: 0;
+      border-radius: 0 24px 24px 0;
+      transform: translateX(-105%);
+      visibility: hidden;
+      transition:
+        transform 0.22s ease,
+        visibility 0.22s;
+    }
+    .portal .p-side[data-open] {
+      transform: none;
+      visibility: visible;
+      transition: transform 0.22s ease;
+    }
+    .portal .p-bar {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 10;
+      display: flex;
+      border-width: 1px 0 0;
+      border-radius: 0;
+    }
+    .portal .p-bar .p-item {
+      flex: 1;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      min-width: 0;
+      min-height: 58px;
+      padding: 4px 2px;
+      border-radius: 0;
+      font-size: 0.8125rem;
+    }
+    .portal .p-bar .p-badge {
+      position: absolute;
+      top: 2px;
+      left: calc(50% + 6px);
+    }
+  }
+
+  /* Colours dialog. */
+  .portal .p-dialog {
+    width: min(640px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--card-line);
+    border-radius: 26px;
+    background: var(--card-solid);
+    color: var(--ink);
+    box-shadow: 0 30px 80px #0b0f2e80;
+  }
+  .portal .p-dialog::backdrop {
+    background: #0b0f2e80;
+  }
+  .portal .p-dialog-body {
+    padding: 22px 24px 24px;
+  }
+  .portal .p-dialog-head,
+  .portal .p-dialog-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .portal .p-dialog-head h2 {
+    font-size: 1.375rem;
+  }
+  .portal .p-dialog-note {
+    color: var(--muted);
+  }
+  .portal .p-dialog fieldset {
+    margin-top: 20px;
+  }
+  .portal .p-dialog legend {
+    margin-bottom: 10px;
+    font-weight: 800;
+  }
+  .portal .p-dialog-foot {
+    margin-top: 22px;
+  }
+  .portal .p-pals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .portal .p-modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .portal .p-choice {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 9px 11px;
+    border: 2px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .portal .p-choice input {
+    position: absolute;
+    opacity: 0;
+  }
+  .portal .p-choice:has(input:checked) {
+    border-color: var(--cool);
+    box-shadow: 0 0 0 2px var(--cool);
+  }
+  .portal .p-choice:has(input:focus-visible) {
+    outline: 3px solid var(--cool);
+    outline-offset: 4px;
+  }
+  .portal .p-choice-name {
+    flex: 1;
+    min-width: 0;
+  }
+  .portal .p-tick {
+    display: grid;
+    visibility: hidden;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--cool);
+    color: var(--surface);
+  }
+  .portal .p-choice:has(input:checked) .p-tick {
+    visibility: visible;
+  }
+  .portal .p-preview {
+    display: grid;
+    grid-template-columns: 22px 1fr;
+    gap: 6px;
+    width: 100%;
+    height: 76px;
+    padding: 7px;
+    border-radius: 12px;
+    background: var(--pv);
+  }
+  .portal .p-preview i {
+    border-radius: 6px;
+    background: var(--pv-menu);
+  }
+  .portal .p-preview span {
+    display: grid;
+    grid-template-rows: 1fr 14px;
+    gap: 6px;
+  }
+  .portal .p-preview span::before {
+    content: '';
+    border-radius: 6px;
+    background: #ffffffd9;
+  }
+  .portal .p-preview span::after {
+    content: '';
+    width: 46%;
+    border-radius: 9px;
+    background: var(--pv-btn);
+  }
+  @media (max-width: 560px) {
+    .portal .p-pals {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .portal .p-dialog-body {
+      padding: 18px 16px;
+    }
+  }
+
+  /* The room photo behind the glass: cards and the menu are nearly solid over it, so text stays readable. */
+  .portal .p-photo {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .portal .p-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+  .portal .p-photo::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 55%, color-mix(in srgb, var(--page) 50%, transparent));
+  }
+  /*
+   * These are stronger than the shared fills, so they are held to the screens they are for: on phones the drawer and
+   * bottom bar keep --menu-solid, and paper keeps its white cards. The less-transparency rules must stay after them.
+   */
+  @media screen and (min-width: 761px) {
+    .portal[data-photo] .p-card,
+    .portal[data-photo] .p-menu {
+      background: color-mix(in srgb, var(--card-solid) 90%, transparent);
+    }
+    :root[data-palette="navy"] .portal[data-photo] .p-menu {
+      background: var(--menu-solid);
+    }
+  }
+  @media screen and (max-width: 760px) {
+    .portal[data-photo] .p-card {
+      background: color-mix(in srgb, var(--card-solid) 92%, transparent);
+    }
+  }
+  /* A very long number or name breaks inside its card instead of making the page wider; table columns keep their words. */
+  .portal[data-photo] .p-card {
+    overflow-wrap: anywhere;
+  }
+  .portal[data-photo] .p-card table {
+    overflow-wrap: break-word;
+  }
+  @media screen and (prefers-reduced-transparency: reduce) {
+    .portal[data-photo] .p-card,
+    .portal[data-photo] .p-menu {
+      background: var(--card-solid);
+    }
+    :root[data-palette="navy"] .portal[data-photo] .p-menu {
+      background: #161c52;
+    }
+  }
+  .portal[data-photo] .p-top-title {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--card-solid);
+  }
+
+  @media (forced-colors: active) {
+    .portal .p-item[aria-current='page'],
+    .portal .p-choice:has(input:checked) {
+      outline: 2px solid;
+      outline-offset: -2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .portal .p-side,
+    .portal .p-side[data-open],
+    .portal .p-chev {
+      transition: none;
+    }
+  }
+
+  /* ---- Dashboard cards and charts (components/dash). ---- */
+  .portal .p-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .portal .p-muted {
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .portal .p-stat {
+    display: flex;
+    grid-column: span 3;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 18px;
+  }
+  .portal .p-stat-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+  }
+  .portal .p-stat-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .portal .p-stat-value,
+  .portal .p-stat-failed {
+    grid-column: 1;
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .portal .p-stat-failed {
+    font-size: 1.125rem;
+  }
+  .portal .p-stat-icon {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+  }
+  .portal .p-stat[data-tone='hot'] {
+    border-color: color-mix(in srgb, var(--heat-text) 45%, transparent);
+  }
+  /* A day tint only. An inset shadow lies over every card fill. */
+  .portal .p-stat[data-tone='hot'] {
+    box-shadow:
+      inset 0 0 0 100vmax color-mix(in srgb, var(--heat-text) 6%, transparent),
+      0 10px 30px var(--card-drop);
+  }
+  /* By night the tint takes the text below 4.5:1. */
+  :root[data-theme="dark"] .portal .p-stat[data-tone='hot'] {
+    box-shadow: 0 10px 30px var(--card-drop);
+  }
+  .portal .p-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .portal .p-note svg {
+    flex: none;
+  }
+  .portal .p-note[data-kind='late'] {
+    color: var(--heat-text);
+    font-weight: 700;
+  }
+  .portal .p-note[data-kind='up'] {
+    color: var(--ok);
+    font-weight: 700;
+  }
+  .portal .p-icon[data-tone='hot'] {
+    color: var(--heat-text);
+    background: color-mix(in srgb, var(--heat-text) 18%, var(--surface));
+  }
+  .portal .p-icon[data-tone='good'] {
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 18%, var(--surface));
+  }
+  .portal .p-icon[data-tone='warn'] {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--btn-a) 40%, var(--surface));
+  }
+
+  .portal .p-panel {
+    display: flex;
+    grid-column: span 12;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px;
+  }
+  .portal .p-panel[data-span='3'] {
+    grid-column: span 3;
+  }
+  .portal .p-panel[data-span='4'] {
+    grid-column: span 4;
+  }
+  .portal .p-panel[data-span='5'] {
+    grid-column: span 5;
+  }
+  .portal .p-panel[data-span='6'] {
+    grid-column: span 6;
+  }
+  .portal .p-panel[data-span='7'] {
+    grid-column: span 7;
+  }
+  .portal .p-panel[data-span='8'] {
+    grid-column: span 8;
+  }
+  .portal .p-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .portal .p-panel-head h2 {
+    font-size: 1.125rem;
+  }
+  .portal .p-panel-head a:not([class]) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -10px;
+    color: var(--link);
+    font-weight: 600;
+  }
+  /* The open menu takes 280px, so narrow computer screens need wider cards. */
+  @media (max-width: 1100px) {
+    .portal .p-stat,
+    .portal .p-panel[data-span='3'] {
+      grid-column: span 6;
+    }
+    .portal .p-panel[data-span='4'],
+    .portal .p-panel[data-span='5'],
+    .portal .p-panel[data-span='6'],
+    .portal .p-panel[data-span='7'],
+    .portal .p-panel[data-span='8'] {
+      grid-column: span 12;
+    }
+  }
+  @media (max-width: 760px) {
+    .portal .p-grid {
+      gap: 12px;
+    }
+    .portal .p-stat,
+    .portal .p-panel {
+      padding: 14px;
+    }
+    .portal .p-stat-icon {
+      display: none;
+    }
+    .portal .p-stat-value {
+      font-size: 1.75rem;
+    }
+  }
+
+  .portal .p-nothing {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 18px 8px;
+    text-align: center;
+  }
+
+  /* Chart colours mean something: keep them in forced colours and on paper. */
+  .portal .p-swatch,
+  .portal .p-dot,
+  .portal .p-donut svg,
+  .portal .p-step-track i,
+  .portal .p-meter i {
+    forced-color-adjust: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .portal .p-swatch {
+    display: inline-block;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-right: 7px;
+    border-radius: 3px;
+  }
+
+  .portal .p-chart {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .portal .p-legend {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-bottom: 14px;
+    font-size: 0.875rem;
+  }
+  .portal .p-yaxis {
+    position: relative;
+    width: 4ch;
+    height: 190px;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-align: right;
+  }
+  .portal .p-yaxis span {
+    position: absolute;
+    right: 0;
+    transform: translateY(-50%);
+  }
+  .portal .p-plot {
+    position: relative;
+    height: 190px;
+    margin-right: 6px;
+    cursor: crosshair;
+    touch-action: pan-y;
+  }
+  .portal .p-plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .portal .p-gridline {
+    stroke: var(--line);
+    vector-effect: non-scaling-stroke;
+  }
+  .portal .p-cursor {
+    stroke: var(--muted);
+    vector-effect: non-scaling-stroke;
+  }
+  .portal .p-line {
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .portal .p-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .portal .p-tip {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--base);
+    font-size: 0.875rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .portal .p-xaxis {
+    position: relative;
+    grid-column: 2;
+    height: 1.5rem;
+    margin: 8px 6px 0 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+  .portal .p-xaxis span {
+    position: absolute;
+    top: 0;
+  }
+
+  .portal .p-donut {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+  }
+  .portal .p-donut svg {
+    flex: none;
+    width: 150px;
+    height: 150px;
+    margin-inline: auto;
+    border-radius: 50%;
+    background: var(--base);
+    box-shadow: var(--up);
+  }
+  .portal .p-donut ul {
+    flex: 1;
+    min-width: 130px;
+  }
+  .portal .p-donut li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .portal .p-donut li:last-child {
+    border: 0;
+  }
+  .portal .p-track {
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 22px;
+  }
+  .portal .p-donut-total {
+    fill: var(--ink);
+    font-size: 28px;
+    font-weight: 800;
+  }
+  .portal .p-donut-word {
+    fill: var(--muted);
+    font-size: 13px;
+  }
+
+  .portal .p-steps {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 12px 12px 0;
+  }
+  .portal .p-steps li {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .portal .p-steps b {
+    font-size: 1.5rem;
+    line-height: 1.1;
+  }
+  /* Two lines for a name, so the bars stand on one line. */
+  .portal .p-steps span {
+    min-height: 2.7em;
+    line-height: 1.35;
+  }
+  .portal .p-step-track {
+    display: flex;
+    align-items: flex-end;
+    height: 105px;
+    margin-top: 6px;
+  }
+  .portal .p-step-track i {
+    width: 100%;
+    border-radius: 6px 6px 0 0;
+    background: var(--s1);
+  }
+  .portal .p-step-track i[data-last] {
+    background: var(--s3);
+  }
+
+  .portal .p-todo li {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .portal .p-todo li,
+  .portal .p-activity li {
+    overflow-wrap: anywhere;
+  }
+  .portal .p-todo li:last-child,
+  .portal .p-activity li:last-child {
+    border: 0;
+  }
+  @media (max-width: 760px) {
+    .portal .p-todo li {
+      grid-template-columns: 38px minmax(0, 1fr);
+    }
+    .portal .p-todo li > a {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+  .portal .p-activity li {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .portal .p-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+  }
+  .portal .p-strip li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 9px 9px 12px;
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    box-shadow: var(--up2);
+    overflow-wrap: anywhere;
+  }
+  .portal .p-shot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    margin-bottom: 6px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--base);
+    color: var(--cool);
+  }
+  .portal .p-shot img {
+    object-fit: contain;
+    background: #ffffff;
+  }
+  .portal .p-meter {
+    height: 11px;
+    margin-top: auto;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--base);
+    box-shadow: var(--in);
+  }
+  .portal .p-meter i {
+    display: block;
+    height: 7px;
+    border-radius: 9px;
+    background: var(--s1);
+  }
+
+  /* ---- The customer account home (components/account/screens/overview-screen). ---- */
+  .portal .p-help {
+    display: flex;
+    grid-column: span 5;
+    align-items: flex-end;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .portal .p-day {
+    flex: none;
+    width: 84px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--base);
+    box-shadow: var(--up2);
+    text-align: center;
+  }
+  .portal .p-day span {
+    display: block;
+    padding: 3px;
+    background: var(--ink);
+    color: var(--base);
+    font-weight: 700;
+  }
+  .portal .p-day b {
+    display: block;
+    padding-bottom: 5px;
+    font-size: 2rem;
+    line-height: 1.3;
+  }
+  .portal .p-visit-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .portal .p-visit-steps li {
+    padding-top: 8px;
+    border-top: 5px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  }
+  .portal .p-visit-steps li[data-done] {
+    border-color: var(--cool);
+    color: var(--ink);
+  }
+  .portal .p-visit-steps li[aria-current='step'] {
+    border-color: var(--btn-b);
+    font-weight: 800;
+  }
+  .portal .p-quick {
+    display: flex;
+    grid-column: span 3;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 76px;
+    padding: 14px;
+    font-weight: 700;
+  }
+  .portal .p-quick small {
+    display: block;
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 0.875rem;
+  }
+  .portal .p-card.p-quick[data-main] {
+    color: var(--btn-ink);
+    background: linear-gradient(145deg, var(--btn-a), var(--btn-b));
+    border-color: var(--btn-line);
+  }
+  .portal .p-quick[data-main] small {
+    color: var(--btn-ink);
+  }
+  .portal .p-visits {
+    display: flex;
+    gap: 8px;
+  }
+  .portal .p-visits i {
+    flex: 1;
+    height: 14px;
+    border-radius: 9px;
+    background: var(--base);
+    box-shadow: var(--in);
+    forced-color-adjust: none;
+  }
+  .portal .p-visits i[data-used] {
+    background: var(--s1);
+    box-shadow: none;
+  }
+  .portal .p-acs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .portal .p-acs li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 14px 14px;
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    box-shadow: var(--up2);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 1100px) {
+    .portal .p-help {
+      grid-column: span 12;
+    }
+    .portal .p-quick {
+      grid-column: span 6;
+    }
+  }
+  @media (max-width: 760px) {
+    .portal .p-quick {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .portal .p-acs {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ---- Admin pages (components/admin): only what the shared parts do not cover. ---- */
+  /* Second buttons (Button variant="glass") look like .p-btn-quiet, on the seller pages too. components/ui is shared
+     with the public pages. */
+  .portal[data-area='admin'] a.glass,
+  .portal[data-area='admin'] button.glass,
+  .portal[data-area='seller'] a.glass,
+  .portal[data-area='seller'] button.glass {
+    color: var(--quiet-ink);
+    background: linear-gradient(145deg, var(--quiet-a), var(--quiet-b));
+    border: 1px solid var(--quiet-line);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--up2);
+  }
+  .portal[data-area='admin'] a.glass:hover,
+  .portal[data-area='admin'] button.glass:hover:not(:disabled),
+  .portal[data-area='seller'] a.glass:hover,
+  .portal[data-area='seller'] button.glass:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--quiet-ink) 55%, transparent);
+  }
+  /* A message or coloured words that would otherwise lie straight on the background. */
+  .portal .p-say {
+    padding: 8px 14px;
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    background: var(--card-solid);
+  }
+  /* A card that stays over scrolling text. */
+  .portal .p-card.p-solid {
+    background: var(--card-solid);
+  }
+
+  /* ---- Account pages. On paper the cards stand one under another, so a page break falls between them. ---- */
+  @media print {
+    .portal[data-area='customer'] .p-grid {
+      display: block;
+    }
+    .portal[data-area='customer'] .p-grid > * + * {
+      margin-top: 12px;
+    }
+  }
+
+  /* Paper has no menu, and cards become plain boxes. */
+  @media print {
+    .portal .p-card {
+      background: #ffffff;
+      border-color: #cccccc;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      break-inside: avoid;
+    }
+    .portal .p-menu {
+      display: none !important;
+    }
+    .portal .p-top,
+    .portal .p-photo {
+      display: none !important;
+    }
+    .portal .p-main {
+      padding: 0;
+    }
+  }
+}
+
+/* ---- Seller pages only. Their layouts follow the room the page has (@container), as the menu takes 280px. ---- */
+@layer components {
+  .portal .p-seller,
+  .portal .p-seller-home {
+    display: flex;
+    flex-direction: column;
+  }
+  .portal .p-seller {
+    gap: 24px;
+  }
+  /* A very long name or number breaks inside its card; table columns keep their words. */
+  .portal[data-area='seller'] .p-card {
+    overflow-wrap: anywhere;
+  }
+  .portal[data-area='seller'] .p-card table {
+    overflow-wrap: break-word;
+  }
+}
+
+/* The shared "what changes" table keeps a wide minimum for phones; beside the menu it would scroll inside its card.
+   Outside the layer, as the rule below, so that it wins over the table's own class. */
+@media (min-width: 761px) {
+  .portal[data-area='seller'] .overflow-x-auto > table {
+    min-width: 0;
+  }
+  .portal[data-area='seller'] .overflow-x-auto td {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The shared photo picker counts its columns by the screen; here the menu takes part of it. Outside the layer, so that
+   it wins over the picker's own column classes. */
+.portal[data-area='seller'] [role='radiogroup'] {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+/* Printing stays black on white whatever was chosen. !important because the palette rules above are more specific. */
+@media print {
+  .portal {
+    --base: #ffffff !important;
+    --card-solid: #ffffff !important;
+    --page: #ffffff !important;
+    --surface: #ffffff !important;
+    --ink: #111111 !important;
+    --muted: #444444 !important;
+    --line: #cccccc !important;
+    --cool: #1f4fa8 !important;
+    --link: #1f4fa8 !important;
+    --heat-text: #8a2f06 !important;
+    --ok: #17653f !important;
+    --quiet-a: #ffffff !important;
+    --quiet-b: #ffffff !important;
+    --quiet-ink: #111111 !important;
+    --up: none !important;
+    --up2: none !important;
+    --in: none !important;
+    min-height: 0;
+  }
+  .portal::before {
+    display: none;
+  }
+}

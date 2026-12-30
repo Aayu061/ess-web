@@ -5,6 +5,9 @@ import { supabaseConfig } from '@/lib/env';
 
 export const metadata: Metadata = { title: 'Reset your password' };
 
+/** Seconds. Asking for a link may wait 55 for a sleeping PYS, then for Supabase (S14 R2.5). */
+export const maxDuration = 90;
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**

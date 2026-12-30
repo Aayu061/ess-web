@@ -11,7 +11,9 @@ const cookieStore = {
   set: vi.fn((name: string, value: string) => void jar.set(name, value)),
   delete: vi.fn(),
 };
-vi.mock('next/headers', () => ({ cookies: async () => cookieStore }));
+// As it will be once the text is approved; tests/seller-privacy-hidden.test.tsx has it hidden, as now.
+vi.mock('@/lib/seller/privacy-published', () => ({ SELLER_PRIVACY_PUBLISHED: true }));
+vi.mock('next/headers', () => ({ cookies: async () => cookieStore, headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.7' }) }));
 vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), connection: async () => undefined }));
 
 class Redirected extends Error {
@@ -255,6 +257,58 @@ describe('a 422 sentence', () => {
 });
 
 describe('sellerSignIn', () => {
+  const ATTEMPT = 'https://pys.test/api/v1/ess/seller/sign-in/attempt';
+  const SUCCESS = 'https://pys.test/api/v1/ess/seller/sign-in/success';
+  const calledUrls = () => fetchMock.mock.calls.map((c) => c[0]);
+  type Answer = () => Response | Promise<Response>;
+  /** PYS: `attempt` answers the question before the password check, `success` the report after it. */
+  const pys = (attempt: Answer, success: Answer = () => json(200, { success: true, data: { ok: true } })) =>
+    fetchMock.mockImplementation(async (url: string) => (url === ATTEMPT ? attempt() : success()));
+  const allowed = () => json(200, { success: true, data: { allowed: true } });
+  const GOOD = { email: 'asha@coolco.example', password: 'pw-pw-pw-pw-1' };
+
+  beforeEach(() => {
+    pys(allowed);
+    auth.signInWithPassword.mockResolvedValue({ data: { user: { id: 'u1', user_metadata: {} }, session: { access_token: ACTOR_TOKEN } }, error: null });
+  });
+
+  it('asks PYS before Supabase', async () => {
+    const { sellerSignIn } = await actions();
+    let askedFirst: unknown[] = [];
+    auth.signInWithPassword.mockImplementation(async () => {
+      askedFirst = calledUrls();
+      return { data: { user: null }, error: { status: 400 } };
+    });
+    expect(await sellerSignIn({}, form(GOOD))).toEqual({ error: 'Email or password is wrong.' });
+    expect(askedFirst).toEqual([ATTEMPT]);
+    expect(calledUrls()).toEqual([ATTEMPT]); // a wrong password is never reported as a success
+  });
+
+  it.each<[string, Answer, string]>([
+    ['limited', () => json(429, { success: false, error: { code: 'SIGN_IN_LIMITED', message: 'x', details: { retryAfterMinutes: 12 } } }), 'Too many tries. Try again in 12 minutes.'],
+    ['unreachable', () => Promise.reject(new TypeError('fetch failed')), 'We could not reach the sign-in service. Please try again in a minute.'],
+    ['switched off', () => pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'), 'The seller area is not available yet.'],
+  ])('%s -> Supabase is not called', async (_name, attempt, error) => {
+    pys(attempt);
+    const { sellerSignIn } = await actions();
+    expect(await sellerSignIn({}, form(GOOD))).toEqual({ error });
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(logged()).toBe('[]');
+  });
+
+  it('a good sign-in calls /sign-in/success with the new token; its failure does not stop the sign-in', async () => {
+    const { sellerSignIn } = await actions();
+    const successes: Array<Answer | undefined> = [undefined, () => pysFail(503, 'SIGN_IN_CHECK_UNAVAILABLE', 'x'), () => Promise.reject(new TypeError('fetch failed'))];
+    for (const success of successes) {
+      fetchMock.mockClear();
+      pys(allowed, success);
+      expect(await redirectOf(sellerSignIn({}, form(GOOD)))).toBe('/seller');
+      expect(calledUrls()).toEqual([ATTEMPT, SUCCESS]);
+      expect(fetchMock.mock.calls[1][1].headers['X-PYS-Actor-Token']).toBe(ACTOR_TOKEN);
+    }
+    expect(logged()).toBe('[]');
+  });
+
   it('gives the same message for a wrong password and an unknown email', async () => {
     const { sellerSignIn } = await actions();
     auth.signInWithPassword.mockResolvedValue({ data: { user: null }, error: { status: 400, code: 'invalid_credentials' } });
@@ -291,7 +345,7 @@ describe('/seller home', () => {
     expect(html).toContain('CoolCo Appliances');
     expect(html).toContain('COOLCO');
     expect(html).toContain('owner');
-    expect(html).toContain('Add listings, change your products, and keep your stock up to date.');
+    expect(html).toContain('Hello, CoolCo Appliances');
     const [target, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }];
     expect(target).toBe('https://pys.test/api/v1/ess/seller/me');
     expect(init.headers['X-PYS-Actor-Token']).toBe(ACTOR_TOKEN);
@@ -421,6 +475,117 @@ describe('/seller/welcome page', () => {
     vi.resetModules();
     const Page = (await import('@/app/seller/(auth)/welcome/page')).default;
     expect(await redirectOf(Page({ searchParams: Promise.resolve({ step: 'password' }) }))).toBe('/seller/login');
+  });
+});
+
+describe('seller privacy notice (S14 R2.5)', () => {
+  const words = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+  const page = async () => (await import('@/app/seller/(auth)/privacy/page')).default;
+  const privacy = async () => renderToStaticMarkup(await (await page())());
+
+  it('shows without a session, and never asks who is there', async () => {
+    const html = await privacy();
+    expect(words(html)).toContain('Seller privacy notice');
+    expect(auth.getUser).not.toHaveBeenCalled();
+    expect(auth.getSession).not.toHaveBeenCalled();
+  });
+
+  it('says what is kept, for how long, who to contact and what the seller must do with customer details', async () => {
+    const text = words(await privacy());
+    for (const part of [
+      'your name, your email address',
+      'one-way',
+      'about 2 days',
+      'Activity',
+      'no automatic deletion',
+      'only to answer that enquiry',
+      'extremess0121@gmail.com',
+      '+91 7977805245',
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toMatch(/anonym|draft/i);
+  });
+
+  it('is not indexed and not stored', async () => {
+    const { metadata } = await import('@/app/seller/layout');
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+    expect((await import('@/app/seller/(auth)/privacy/page')).metadata.robots).toBeUndefined(); // nothing overrides the layout
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    const res = await proxy(new NextRequest('https://ess.example/seller/privacy'));
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toContain('noindex');
+  });
+
+  it('says where each company works only where that is known', async () => {
+    const text = words(await privacy());
+    expect(text).toContain('Mumbai, India');
+    expect(text).toContain('Render runs our business system in Singapore.');
+    expect(text).toContain('Vercel runs this website.');
+    expect(text).not.toContain('United States');
+  });
+
+  it('says what anyone can see and what a customer receives', async () => {
+    const text = words(await privacy());
+    for (const part of [
+      'anyone can see',
+      "your business's name, legal name, address, GSTIN, phone, email",
+      'grievance contact (name, email and phone)',
+      'return policy',
+      'public web address as soon as you upload it',
+      'emailed to the customer',
+      'if they gave an email address',
+      'tracking page',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('shows when it was last updated', async () => {
+    expect(words(await privacy())).toContain('Last updated Fri, 25 Dec 2026');
+  });
+
+  it('its Back link goes to /seller, which sends each person to the right place', async () => {
+    const html = await privacy();
+    expect(html).toMatch(/<a [^>]*href="\/seller"[^>]*>Back</);
+    expect(html).not.toContain('Back to sign in');
+
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    const open = () => proxy(new NextRequest('https://ess.example/seller'));
+    const home = async () => (await import('@/app/seller/(panel)/page')).default();
+    // no session: sign in
+    expect((await open()).headers.get('location')).toBe('https://ess.example/seller/login?next=%2Fseller');
+    signedIn();
+    expect((await open()).headers.get('location')).toBeNull();
+    // first password due: back to the password step, whichever way PYS says it
+    fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, mustChangePassword: true } }));
+    expect(await redirectOf(home())).toBe('/seller/welcome?step=password');
+    fetchMock.mockResolvedValue(pysFail(403, 'PASSWORD_CHANGE_REQUIRED', 'x'));
+    expect(await redirectOf(home())).toBe('/seller/welcome?step=password');
+    // signed in: the home page
+    fetchMock.mockImplementation(async () => json(200, { success: true, data: ME }));
+    expect(renderToStaticMarkup(await home())).toContain('CoolCo Appliances');
+    // switched off
+    fetchMock.mockImplementation(async () => pysFail(503, 'SELLER_PORTAL_DISABLED', 'x'));
+    expect(renderToStaticMarkup(await home())).toContain('The seller area is not available yet.');
+  });
+
+  it('is linked from the sign-in page', async () => {
+    const Page = (await import('@/app/seller/(auth)/login/page')).default;
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+    expect(html).toMatch(/href="\/seller\/privacy"[^>]*>Seller privacy notice</);
+  });
+
+  it('is linked from the first password, with the confirm sentence', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue(json(200, { success: true, data: { ...ME, mustChangePassword: true } }));
+    const Page = (await import('@/app/seller/(auth)/welcome/page')).default;
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ step: 'password' }) }));
+    expect(words(html)).toContain('By continuing you confirm that you have read the seller privacy notice.');
+    expect(html).toMatch(/href="\/seller\/privacy"[^>]*>seller privacy notice</);
   });
 });
 

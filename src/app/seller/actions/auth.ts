@@ -6,6 +6,7 @@ import { SELLER_PASSWORD_SAVED_LOGIN, SELLER_PASSWORD_STEP, safeSellerNext } fro
 import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerRequest } from '@/lib/seller/pys-seller';
 import { LINK_PROBLEM, NOT_SET_UP, PASSWORD_ALREADY_SET, TOKEN_HASH_PATTERN, passwordProblem } from '@/lib/seller/messages';
 import { PysError } from '@/lib/pys/client';
+import { askToSignIn, signInWorked } from '@/lib/sign-in-limit';
 
 // Nothing here logs or rethrows what a person typed or what the invite link held: no console
 // calls, fixed messages only (checked by a test).
@@ -48,7 +49,11 @@ export async function sellerSignIn(_prev: SellerFormState, formData: FormData): 
   const supabase = await createSupabaseServer();
   if (!supabase) return { error: NOT_SET_UP };
 
-  let data: { user: unknown } | null = null;
+  // PYS counts the try first; without its yes the password is not checked.
+  const asked = await askToSignIn('seller', email);
+  if (!asked.ok) return { error: asked.error };
+
+  let data: { user: unknown; session?: { access_token: string } | null } | null = null;
   let error: unknown = null;
   try {
     ({ data, error } = await supabase.auth.signInWithPassword({ email, password }));
@@ -63,6 +68,7 @@ export async function sellerSignIn(_prev: SellerFormState, formData: FormData): 
     if (status === 0 || status >= 500) return { error: 'We could not reach the sign-in service. Please try again in a minute.' };
     return { error: 'Email or password is wrong.' };
   }
+  if (data.session) await signInWorked('seller', data.session.access_token);
   // Where they go next is decided by /seller (PYS says whether a first password is still due).
   redirect(safeSellerNext(text(formData, 'next')) ?? '/seller');
 }

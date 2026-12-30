@@ -1,10 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Smartphone } from 'lucide-react';
+import { IndianRupee, Smartphone } from 'lucide-react';
+import { Nothing } from '@/components/dash/cards';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { buttonStyles } from '@/components/ui/button';
-import { AccountTabs, BackLink, EmptyState, PortalFallback, linkClass } from '@/components/account/portal-ui';
+import { BackLink, Panel, PortalFallback, controlLink } from '@/components/account/portal-ui';
 import { PrintButton } from '@/components/account/print-button';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { billStatusBadge, formatDate, formatRupees, paymentMethodLabel } from '@/lib/portal-format';
@@ -20,37 +20,41 @@ export async function BillingScreen() {
   if (r.kind !== 'ok') return <PortalFallback result={r} />;
   const { totals, bills } = r.data;
   return (
-    <>
-      <AccountTabs current="billing" />
-      <h2 className="mb-4 text-2xl">Billing</h2>
-      <section aria-labelledby="bill-totals" className="mb-6">
-        <h3 id="bill-totals" className="sr-only">
+    <div className="flex flex-col gap-4">
+      <section aria-labelledby="bill-totals">
+        <h2 id="bill-totals" className="sr-only">
           Totals
-        </h3>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="glass rounded-3xl p-5 text-ink">
-            <dt className="text-sm text-muted">Total due</dt>
+        </h2>
+        <dl className="p-grid">
+          <div className="p-card p-panel" data-span="6">
+            <dt className="p-muted">Total due</dt>
             <dd className="tabular text-2xl font-extrabold">{formatRupees(totals.due)}</dd>
           </div>
-          <div className="glass rounded-3xl p-5 text-ink">
-            <dt className="text-sm text-muted">Paid this year (from 1 April)</dt>
+          <div className="p-card p-panel" data-span="6">
+            <dt className="p-muted">Paid this year (from 1 April)</dt>
             <dd className="tabular text-2xl font-extrabold">{formatRupees(totals.paidThisYear)}</dd>
           </div>
         </dl>
       </section>
       {bills.length === 0 ? (
-        <EmptyState title="No bills yet">Bills for your services and AMC show here, with a copy you can print.</EmptyState>
+        <div className="p-grid">
+          <Panel>
+            <Nothing icon={<IndianRupee size={20} />} title="No bills yet" text="Bills for your services and AMC show here, with a copy you can print." />
+          </Panel>
+        </div>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="p-grid">
           {bills.map((b) => (
-            <li key={b.number} className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-ink">
+            <li key={b.number} className="p-card col-span-full flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">
-                <h3 className="text-lg">
-                  <Link href={accountHref.bill(b.number)} className="hover:text-cool hover:underline">
-                    Invoice <span className="tabular">{b.number}</span>
+                <h2 className="text-lg">
+                  <Link href={accountHref.bill(b.number)} className={controlLink}>
+                    <span>
+                      Invoice <span className="tabular">{b.number}</span>
+                    </span>
                   </Link>
-                </h3>
-                <p className="text-sm text-muted">
+                </h2>
+                <p className="p-muted">
                   {formatDate(b.date)} · {b.forLabel}
                 </p>
                 <p className="tabular mt-1 text-sm">
@@ -62,7 +66,7 @@ export async function BillingScreen() {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
 
@@ -85,9 +89,8 @@ export async function BillScreen({ number }: { number: string }) {
 
   return (
     <>
-      <AccountTabs current="billing" />
       <BackLink href={accountHref.billing()}>All bills</BackLink>
-      <article aria-labelledby="inv-title" className="print-sheet glass flex flex-col gap-6 rounded-3xl p-5 text-ink sm:p-8">
+      <article aria-labelledby="inv-title" className="print-sheet p-card flex flex-col gap-6 p-4 sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xl font-extrabold">{business.legalName}</p>
@@ -111,7 +114,7 @@ export async function BillScreen({ number }: { number: string }) {
               {b.requestNumber && (
                 <>
                   {' · '}
-                  <Link href={accountHref.request(b.requestNumber)} className={linkClass}>
+                  <Link href={accountHref.request(b.requestNumber)} className={controlLink}>
                     Request {b.requestNumber}
                   </Link>
                 </>
@@ -198,7 +201,7 @@ export async function BillScreen({ number }: { number: string }) {
             <p className="mt-2 text-muted">No payments received yet.</p>
           ) : (
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[420px]">
+              <table className="w-full text-sm sm:text-base">
                 <caption className="sr-only">Payments received for this invoice</caption>
                 <thead>
                   <tr className="border-b border-line">
@@ -219,13 +222,13 @@ export async function BillScreen({ number }: { number: string }) {
                 <tbody className="tabular">
                   {b.payments.map((p, i) => (
                     <tr key={i} className="border-b border-line last:border-0">
-                      <td className="py-2 pr-4">{formatDate(p.date)}</td>
-                      <td className="py-2 pr-4">
+                      <td className="py-2 pr-2 sm:pr-4">{formatDate(p.date)}</td>
+                      <td className="py-2 pr-2 sm:pr-4">
                         {paymentMethodLabel(p.method)}
                         {p.kind === 'REVERSAL' ? ' (reversed)' : ''}
                       </td>
-                      <td className="py-2 pr-4">{p.referenceLast4 ? `••••${p.referenceLast4}` : '—'}</td>
-                      <td className="py-2 text-right">{formatRupees(p.amount)}</td>
+                      <td className="py-2 pr-2 sm:pr-4">{p.referenceLast4 ? `••••${p.referenceLast4}` : '—'}</td>
+                      <td className="py-2 text-right whitespace-nowrap">{formatRupees(p.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -240,7 +243,7 @@ export async function BillScreen({ number }: { number: string }) {
               Pay by UPI
             </h3>
             <p className="mt-1 text-muted">Pay the balance of {formatRupees(b.balance)} with any UPI app on your phone.</p>
-            <a href={upi} className={`${buttonStyles({ size: 'lg' })} mt-4`}>
+            <a href={upi} className="p-btn mt-4">
               <Smartphone aria-hidden="true" size={20} />
               Pay {formatRupees(b.balance)} by UPI
             </a>

@@ -232,7 +232,7 @@ export function SellerUsers({ sellerId, users, canInvite, loadFailed = false }: 
   }
 
   return (
-    <section aria-label="Seller users" className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <section aria-label="Seller users" className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 className="text-xl font-bold">Seller users</h2>
       <p className="text-muted">Up to 3 people can sign in for this seller. You send each one a link; they set their own password.</p>
 
