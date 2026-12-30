@@ -52,6 +52,8 @@ export function SecondStepForm({ isSetUp, next }: { isSetUp: boolean; next: stri
   }
   return (
     <form action={start} className="flex flex-col gap-4">
+      {next && <input type="hidden" name="next" value={next} />}
+      <p>The second step protects your account with a code from your phone.</p>
       <p>Install an authenticator app on your phone (for example Google Authenticator), then press Start.</p>
       <p className="text-sm text-muted">If you are signed in somewhere else, you will have to sign in there again.</p>
       {state.error && <Alert>{state.error}</Alert>}

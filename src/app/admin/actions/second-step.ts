@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { SECOND_STEP_PAGE, safeAdminNext } from '@/lib/admin/gate';
+import { SECOND_STEP_PAGE, safeAdminNext, secondStepUrl } from '@/lib/admin/gate';
 import { qrPicture } from '@/lib/admin/second-step';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
 
@@ -15,6 +15,7 @@ export interface CodeState {
 }
 
 const TRY_AGAIN = 'We could not check the code. Please try again in a minute.';
+const NOT_STARTED = 'We could not start the set-up. Please try again in a minute.';
 const SIGN_IN = `/admin/login?${new URLSearchParams({ expired: '1', next: SECOND_STEP_PAGE })}`;
 
 /** The signed-in person's authenticator apps (asked fresh), or null when Supabase gives no answer. */
@@ -30,16 +31,17 @@ async function open() {
 }
 
 /** Starts afresh: a set-up that was never finished is removed first. */
-export async function startSecondStep(): Promise<SetUpState> {
+export async function startSecondStep(_prev: SetUpState, formData: FormData): Promise<SetUpState> {
   const { mfa, apps } = await open();
-  if (!apps) return { error: TRY_AGAIN };
+  if (!apps) return { error: NOT_STARTED };
+  // Finished meanwhile in another tab: the page looks again.
+  if (apps.some((f) => f.status === 'verified')) redirect(secondStepUrl(safeAdminNext(formData.get('next'))));
   for (const old of apps) {
-    if (old.status === 'verified') continue;
     const { error } = await mfa.unenroll({ factorId: old.id });
-    if (error) return { error: TRY_AGAIN };
+    if (error) return { error: NOT_STARTED };
   }
   const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator app', issuer: 'Place Your Service' });
-  if (error) return { error: TRY_AGAIN };
+  if (error) return { error: NOT_STARTED };
   return { setUp: { picture: qrPicture(data.totp.qr_code), key: data.totp.secret } };
 }
 
@@ -48,8 +50,10 @@ export async function checkSecondStep(_prev: CodeState, formData: FormData): Pro
   const code = String(formData.get('code') ?? '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) return { error: 'Type the 6 numbers from the app.' };
   const { mfa, apps } = await open();
-  const app = apps?.find((f) => f.status === 'verified') ?? apps?.[0];
-  if (!app) return { error: TRY_AGAIN };
+  if (!apps) return { error: TRY_AGAIN };
+  const next = safeAdminNext(formData.get('next'));
+  const app = apps.find((f) => f.status === 'verified') ?? apps[0];
+  if (!app) redirect(secondStepUrl(next)); // removed after a lost phone: the page offers the set-up
 
   let { error } = await mfa.challengeAndVerify({ factorId: app.id, code });
   // Question and answer left this server from two different addresses: one more go.
@@ -59,5 +63,5 @@ export async function checkSecondStep(_prev: CodeState, formData: FormData): Pro
     if (error.status === 429) return { error: 'Too many tries. Please wait a minute and try again.' };
     return { error: TRY_AGAIN };
   }
-  redirect(safeAdminNext(formData.get('next')) ?? '/admin');
+  redirect(next ?? '/admin');
 }

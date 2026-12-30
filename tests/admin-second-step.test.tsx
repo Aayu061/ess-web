@@ -145,15 +145,27 @@ describe('checkSecondStep', () => {
 describe('startSecondStep', () => {
   it('removes only an unfinished set-up, then gives a picture and the key', async () => {
     apps = [app('old', 'unverified')];
-    expect(await startSecondStep()).toEqual({ setUp: { picture: 'data:image/svg+xml;utf-8,%3Csvg%20fill%3D%22%23000%22%2F%3E', key: 'KEY234' } });
+    expect(await startSecondStep({}, form({ next: '/admin/prices' }))).toEqual({ setUp: { picture: 'data:image/svg+xml;utf-8,%3Csvg%20fill%3D%22%23000%22%2F%3E', key: 'KEY234' } });
     expect(mfa.unenroll).toHaveBeenCalledExactlyOnceWith({ factorId: 'old' });
     expect(logged).toEqual([]);
   });
 
   it('Supabase gives no answer: nothing is started', async () => {
     mfa.listFactors.mockResolvedValueOnce({ data: null, error: { status: 0 } });
-    expect((await startSecondStep()).error).toBeTruthy();
+    expect((await startSecondStep({}, form({ next: '/admin/prices' }))).error).toBeTruthy();
     expect(mfa.enroll).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page that is out of date', () => {
+  it('Start when it is set up already: no second set-up, the page looks again', async () => {
+    expect(await whereTo(startSecondStep({}, form({ next: '/admin/prices' })))).toBe('/admin/second-step?next=%2Fadmin%2Fprices');
+    expect(mfa.enroll).not.toHaveBeenCalled();
+  });
+
+  it('a code when the app was removed (lost phone): the page looks again and offers the set-up', async () => {
+    apps = [];
+    expect(await whereTo(checkSecondStep({}, form({ code: '123456', next: '/admin/prices' })))).toBe('/admin/second-step?next=%2Fadmin%2Fprices');
   });
 });
 
@@ -174,6 +186,7 @@ describe('the page', () => {
     };
     await shown();
     expect(screen.getByLabelText(/^Code from/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to the overview' }).getAttribute('href')).toBe('/admin');
     expect(document.querySelector('input[name="next"]')!.getAttribute('value')).toBe('/admin/prices');
 
     person = {};

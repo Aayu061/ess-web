@@ -26,17 +26,26 @@ async function Step({ searchParams }: { searchParams: SearchParams }) {
   } = await supabase.auth.getSession();
   if (!user || !session) redirect(`/admin/login?${new URLSearchParams({ next: SECOND_STEP_PAGE })}`);
 
+  const back = (
+    <Link href="/admin" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+      Go to the overview
+    </Link>
+  );
   if (tokenLevel(session.access_token) === 'aal2') {
     return (
       <>
         <p role="status">The second step is on for your account.</p>
-        <Link href="/admin" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
-          Go to the overview
-        </Link>
+        {back}
       </>
     );
   }
-  return <SecondStepForm isSetUp={hasSecondStep(user)} next={safeAdminNext(Array.isArray(rawNext) ? rawNext[0] : rawNext)} />;
+  // The way back opens nothing: PYS sends a person who needs the code straight here again.
+  return (
+    <>
+      <SecondStepForm isSetUp={hasSecondStep(user)} next={safeAdminNext(Array.isArray(rawNext) ? rawNext[0] : rawNext)} />
+      {back}
+    </>
+  );
 }
 
 /** Signed-in only (the proxy sends others to sign in). PYS sends people here who still need to give the code. */
