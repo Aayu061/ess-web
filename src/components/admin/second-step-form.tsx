@@ -41,7 +41,7 @@ export function SecondStepForm({ isSetUp, next }: { isSetUp: boolean; next: stri
       <div className="flex flex-col gap-4">
         <p>1. Scan this picture with the app.</p>
         {/* eslint-disable-next-line @next/next/no-img-element -- a picture made for this person, not a file */}
-        <img src={state.setUp.picture} alt="Picture to scan with the authenticator app" width={200} height={200} className="self-center rounded-2xl bg-white p-2" />
+        <img src={state.setUp.picture} alt="Picture to scan with the authenticator app" width={224} height={224} className="p-scan self-center" />
         <p className="text-sm text-muted">
           On the same phone? Type this key into the app instead: <code className="break-all select-all text-ink">{state.setUp.key}</code>
         </p>
