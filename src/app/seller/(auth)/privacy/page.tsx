@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { SellerCard } from '@/components/seller/seller-forms';
 import { FALLBACK_HERO, FALLBACK_IDENTITY, getSiteBasics } from '@/lib/data';
 import { formatDate } from '@/lib/format';
+import { SELLER_PRIVACY_PUBLISHED } from '@/lib/seller/privacy-published';
 
 export const metadata: Metadata = { title: 'Seller privacy notice' };
 
@@ -80,6 +82,7 @@ function sections(seller: { legalName: string; address: string; officer: string;
 }
 
 export default async function SellerPrivacyPage() {
+  if (!SELLER_PRIVACY_PUBLISHED) notFound();
   const { identity } = await getSiteBasics().catch(() => ({ identity: FALLBACK_IDENTITY, hero: FALLBACK_HERO }));
   const { name, email, phone } = identity.grievanceOfficer;
   return (

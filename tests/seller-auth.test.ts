@@ -11,6 +11,8 @@ const cookieStore = {
   set: vi.fn((name: string, value: string) => void jar.set(name, value)),
   delete: vi.fn(),
 };
+// As it will be once the text is approved; tests/seller-privacy-hidden.test.tsx has it hidden, as now.
+vi.mock('@/lib/seller/privacy-published', () => ({ SELLER_PRIVACY_PUBLISHED: true }));
 vi.mock('next/headers', () => ({ cookies: async () => cookieStore, headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.7' }) }));
 vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), connection: async () => undefined }));
 

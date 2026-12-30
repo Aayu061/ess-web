@@ -6,6 +6,7 @@ import { Field, Input } from '@/components/ui/field';
 import { Alert } from '@/components/admin/alert';
 import { SlowNote } from '@/components/admin/slow-note';
 import { SELLER_PRIVACY_PATH } from '@/lib/seller/gate';
+import { SELLER_PRIVACY_PUBLISHED } from '@/lib/seller/privacy-published';
 import { passwordProblem } from '@/lib/seller/messages';
 import { sellerSignIn, setSellerPassword, verifyWelcomeLink, type SellerFormState } from '@/app/seller/actions/auth';
 
@@ -82,9 +83,11 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
         </form>
       )}
       {/* A new tab: a full page load would empty the form. */}
-      <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="Seller privacy notice (opens in a new tab)" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
-        Seller privacy notice
-      </a>
+      {SELLER_PRIVACY_PUBLISHED && (
+        <a href={SELLER_PRIVACY_PATH} target="_blank" rel="noopener noreferrer" aria-label="Seller privacy notice (opens in a new tab)" className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+          Seller privacy notice
+        </a>
+      )}
     </SellerCard>
   );
 }

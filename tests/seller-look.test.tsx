@@ -11,6 +11,8 @@ const UUID = '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11';
 const at = { path: '/seller' };
 const seller = { status: 'ACTIVE' };
 
+// As it will be once the text is approved; tests/seller-privacy-hidden.test.tsx has it hidden, as now.
+vi.mock('@/lib/seller/privacy-published', () => ({ SELLER_PRIVACY_PUBLISHED: true }));
 vi.mock('next/navigation', () => ({
   usePathname: () => at.path,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
