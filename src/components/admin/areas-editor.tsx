@@ -283,7 +283,7 @@ export function AreasEditor({ areas: fromServer }: { areas: AdminServiceArea[] }
                       <span>{a.label}</span>
                     </p>
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', a.isActive ? 'bg-cool/12 text-cool' : 'bg-heat/12 text-heat-text')}>
+                      <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', a.isActive ? 'bg-cool/12 text-cool [.portal_&]:bg-(--card-solid)' : 'bg-heat/12 text-heat-text')}>
                         {a.isActive ? 'Covered' : 'Not covered'}
                       </span>
                       {a.notes && <span className="text-sm break-words text-muted">{a.notes}</span>}

@@ -330,7 +330,7 @@ export function UsersEditor({ users: fromServer, myEmail }: { users: AdminUser[]
                       </p>
                       {u.email && u.email !== who && <p className="text-sm break-words text-muted">{u.email}</p>}
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', u.role === 'ESS_ADMIN' ? 'bg-heat/12 text-heat-text' : 'bg-cool/12 text-cool')}>{label}</span>
+                        <span className={cn('rounded-full px-3 py-0.5 text-sm font-semibold', u.role === 'ESS_ADMIN' ? 'bg-heat/12 text-heat-text' : 'bg-cool/12 text-cool [.portal_&]:bg-(--card-solid)')}>{label}</span>
                         {since && <span className="text-sm text-muted">Since {since}</span>}
                       </span>
                     </div>

@@ -587,7 +587,7 @@ function Timing({ line }: { line: AdminEnquiryLine }) {
 }
 
 const STATUS_BADGE: Record<string, { text: string; className: string }> = {
-  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool' },
+  FULFILLED: { text: 'Sold', className: 'bg-cool/10 text-cool [.portal_&]:bg-(--card-solid)' },
   CANCELLED: { text: 'Not taken', className: 'bg-line/60 text-ink' },
 };
 

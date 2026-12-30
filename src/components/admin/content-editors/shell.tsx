@@ -222,7 +222,7 @@ export function ContentEditor({ blockKey, saved, fallback, isAdmin }: Props) {
           ) : unpublished ? (
             <span className="rounded-full bg-heat/12 px-3 py-1 text-sm font-semibold text-heat-text">Unpublished changes</span>
           ) : (
-            <span className="rounded-full bg-cool/12 px-3 py-1 text-sm font-semibold text-cool">Up to date</span>
+            <span className="rounded-full bg-cool/12 px-3 py-1 text-sm font-semibold text-cool [.portal_&]:bg-(--card-solid)">Up to date</span>
           )}
           <span className="text-muted tabular-nums">
             {stored.version > 0 ? `Version ${stored.version}${stored.publishedAt ? ` · published ${formatReceived(stored.publishedAt)}` : ''}` : 'Not published yet'}
