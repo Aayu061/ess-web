@@ -143,7 +143,7 @@ describe('invite', () => {
     expect(router.refresh).not.toHaveBeenCalled();
     // Done clears it, and only then the page is refreshed.
     fireEvent.click(within(region).getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull());
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
