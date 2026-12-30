@@ -100,7 +100,7 @@ function WaitingForYou({ overview, waiting }: SellerHomeData) {
           items={waiting.slice(0, SHOWN).map((line) => {
             const by = line.priceDueAt ? formatReceived(line.priceDueAt) : null;
             return {
-              icon: <AirVent size={20} />,
+              icon: line.late ? <Clock size={20} /> : <AirVent size={20} />,
               title: line.quantity > 1 ? `${line.productName} (${line.quantity})` : line.productName,
               text: line.late ? (by ? `Late, reply was due ${by}` : 'Late') : by ? `Reply by ${by}` : 'Waiting for your price',
               href: SELLER_ENQUIRIES_PATH,
