@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { serverEnv } from '@/lib/env';
-import { CHANGE_PASSWORD_PAGE, safeAdminNext } from '@/lib/admin/gate';
+import { CHANGE_PASSWORD_PAGE, safeAdminNext, secondStepUrl } from '@/lib/admin/gate';
 import { DEV_TOKEN_COOKIE, DEV_TOKENS, devLoginEnabled } from '@/lib/admin/dev-login';
 import { createSupabaseServer } from '@/lib/admin/supabase-server';
 import { askToSignIn, signInWorked } from '@/lib/sign-in-limit';
@@ -82,6 +82,7 @@ export async function setNewPassword(_prev: AuthFormState, formData: FormData): 
   const { error } = await supabase.auth.updateUser({ password, data: { must_change_password: false } });
   if (error) {
     const code = (error as { code?: string }).code;
+    if (code === 'insufficient_aal') redirect(secondStepUrl(CHANGE_PASSWORD_PAGE)); // has set up the second step
     if (code === 'same_password') return { error: 'Choose a password that is different from your old one.' };
     if (code === 'weak_password') return { error: 'This password is too easy to guess. Try a longer one.' };
     return { error: 'We could not save your new password. Please try again in a minute.' };

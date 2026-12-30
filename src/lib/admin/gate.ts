@@ -12,6 +12,9 @@ export const SIGN_OUT_PATH = '/admin/sign-out';
 /** Pages anyone can open: signing in, asking for a password reset link, and signing out. */
 const OPEN_PAGES = ['/admin/login', '/admin/reset', SIGN_OUT_PATH];
 export const CHANGE_PASSWORD_PAGE = '/admin/change-password';
+/** The code from the authenticator app. PYS decides who needs it (lib/admin/guard.ts), not the proxy. */
+export const SECOND_STEP_PAGE = '/admin/second-step';
+export const secondStepUrl = (next: string | null) => (next ? `${SECOND_STEP_PAGE}?${new URLSearchParams({ next })}` : SECOND_STEP_PAGE);
 
 export function isAdminPath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
@@ -33,8 +36,9 @@ export function adminGate(pathname: string, hasSession: boolean, mustChangePassw
     const next = safeAdminNext(pathname);
     return { redirect: next ? `/admin/login?${new URLSearchParams({ next })}` : '/admin/login' };
   }
-  // A first sign-in (or an account an admin just made) must choose its own password first.
-  if (mustChangePassword && pathname !== CHANGE_PASSWORD_PAGE) return { redirect: CHANGE_PASSWORD_PAGE };
+  // A first sign-in (or an account an admin just made) must choose its own password first. The code page stays open:
+  // Supabase wants the code before the password of somebody who has set it up can change.
+  if (mustChangePassword && pathname !== CHANGE_PASSWORD_PAGE && pathname !== SECOND_STEP_PAGE) return { redirect: CHANGE_PASSWORD_PAGE };
   return null;
 }
 

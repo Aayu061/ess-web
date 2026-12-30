@@ -1,8 +1,9 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { PortalShell } from '@/components/shell/portal-shell';
-import { ADMIN_PATH_HEADER, safeAdminNext } from '@/lib/admin/gate';
+import { ADMIN_PATH_HEADER, SECOND_STEP_PAGE, safeAdminNext } from '@/lib/admin/gate';
 import { loadAdmin } from '@/lib/admin/guard';
 import { AdminForbiddenError, getMe } from '@/lib/admin/pys-admin';
 import { roleLabel } from '@/lib/admin/nav';
@@ -77,12 +78,18 @@ export async function AdminPanel({ children }: { children: React.ReactNode }) {
         ),
       }}
       signOut={
-        <SignOutForm>
-          <button type="submit">
-            <LogOut aria-hidden="true" size={20} />
-            Sign out
-          </button>
-        </SignOutForm>
+        <>
+          <Link href={SECOND_STEP_PAGE}>
+            <ShieldCheck aria-hidden="true" size={20} />
+            Second sign-in step
+          </Link>
+          <SignOutForm>
+            <button type="submit">
+              <LogOut aria-hidden="true" size={20} />
+              Sign out
+            </button>
+          </SignOutForm>
+        </>
       }
     >
       {children}
