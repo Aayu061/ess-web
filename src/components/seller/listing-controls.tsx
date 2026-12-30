@@ -74,7 +74,7 @@ function NoteLine({ note, onReload }: { note: Note | null; onReload: () => void 
   return (
     <div className="flex flex-wrap items-center gap-3">
       {note.tone === 'done' ? (
-        <p ref={ref} tabIndex={-1} role="status" className="font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool">
+        <p ref={ref} tabIndex={-1} role="status" className="p-say font-semibold text-cool outline-none focus-visible:ring-3 focus-visible:ring-cool">
           {note.text}
         </p>
       ) : (
@@ -119,7 +119,7 @@ export function ProductControls({ productId, stock, isPublished, takenDownBy }: 
   }
 
   return (
-    <section aria-labelledby="stock-heading" className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+    <section aria-labelledby="stock-heading" className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 id="stock-heading" className="text-lg font-bold">
         Stock and website
       </h2>

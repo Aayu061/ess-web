@@ -63,8 +63,8 @@ const AREA_HOMES = new Set(['/admin', '/seller', '/account', '/']);
 
 /** The longest address in the menu that this page is, or is under. */
 function currentHref(path: string, hrefs: readonly string[]): string | null {
-  // A customer's report has no menu item of its own: it is part of Service history.
-  const at = path.replace(/^\/account\/reports\//, '/account/requests/');
+  // A customer's report has no menu item of its own: it is part of Service history. A seller's listing is part of Products.
+  const at = path.replace(/^\/account\/reports\//, '/account/requests/').replace(/^\/seller\/listings\//, '/seller/products/');
   let best: string | null = null;
   for (const href of hrefs) {
     const match = at === href || (!AREA_HOMES.has(href) && at.startsWith(`${href}/`));

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/admin/alert';
 import { SellerCard, SellerPasswordForm, WelcomeLinkForm } from '@/components/seller/seller-forms';
@@ -51,9 +50,9 @@ export default async function SellerWelcomePage({ searchParams }: { searchParams
   if (tokenHash === undefined) {
     return (
       <SellerCard title="Welcome" intro="Open the link ESS sent you to set up your account.">
-        <Link href={SELLER_LOGIN_PATH} className="inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+        <a href={SELLER_LOGIN_PATH} className="inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
           Already set up? Sign in
-        </Link>
+        </a>
       </SellerCard>
     );
   }

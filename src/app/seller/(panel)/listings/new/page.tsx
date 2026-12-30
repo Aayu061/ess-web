@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListingForm } from '@/components/seller/listing-form';
-import { ReadOnlyNotice, SellerMessage, linkStyles, loadSellerPage, orNull } from '@/components/seller/listings-view';
+import { ReadOnlyNotice, SellerMessage, loadSellerPage, orNull, pageLinkStyles } from '@/components/seller/listings-view';
 import { SELLER_PRODUCTS_PATH, canReuse, isRevisionId, type SellerRevision } from '@/lib/seller/listings';
 import { sellerRequest } from '@/lib/seller/pys-seller';
 
@@ -26,9 +25,9 @@ export default async function SellerNewListingPage({ searchParams }: { searchPar
   if (from && result.notice === null && !(earlier && earlier.kind === 'NEW' && canReuse(earlier, true))) notFound();
   return (
     <>
-      <Link href={SELLER_PRODUCTS_PATH} className={linkStyles}>
+      <a href={SELLER_PRODUCTS_PATH} className={`self-start ${pageLinkStyles}`}>
         Your products
-      </Link>
+      </a>
       <h1 className="text-2xl font-bold text-ink">New listing</h1>
       {result.notice ? <ReadOnlyNotice notice={result.notice} /> : <ListingForm mode="create" reuse={earlier?.payload} sellerCode={result.me.seller.code} sellerName={result.me.seller.name} />}
     </>

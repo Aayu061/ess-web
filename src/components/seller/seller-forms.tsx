@@ -1,7 +1,6 @@
 'use client';
 
 import { useActionState, useState, type FormEvent, type ReactNode } from 'react';
-import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Alert } from '@/components/admin/alert';
@@ -12,7 +11,7 @@ import { sellerSignIn, setSellerPassword, verifyWelcomeLink, type SellerFormStat
 
 export function SellerCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="glass-strong rounded-[30px] p-6 text-ink sm:p-8">
+    <div className="p-card rounded-[30px] p-6 text-ink sm:p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
       {intro && <p className="mt-2 text-muted">{intro}</p>}
       <div className="mt-6">{children}</div>
@@ -82,9 +81,9 @@ export function SellerLoginForm({ configured, next, expired = false, notice = nu
           </div>
         </form>
       )}
-      <Link href={SELLER_PRIVACY_PATH} className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
+      <a href={SELLER_PRIVACY_PATH} className="mt-4 inline-flex min-h-11 items-center text-cool underline-offset-4 hover:underline">
         Seller privacy notice
-      </Link>
+      </a>
     </SellerCard>
   );
 }
@@ -138,9 +137,9 @@ export function SellerPasswordForm() {
       {state.error && <Alert>{state.error}</Alert>}
       <p className="text-sm text-muted">
         By continuing you confirm that you have read the{' '}
-        <Link href={SELLER_PRIVACY_PATH} className="text-cool underline underline-offset-4">
+        <a href={SELLER_PRIVACY_PATH} className="text-cool underline underline-offset-4">
           seller privacy notice
-        </Link>
+        </a>
         .
       </p>
       <Button type="submit" disabled={pending}>

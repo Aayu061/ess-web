@@ -2,6 +2,7 @@ import 'server-only';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CircleCheck, Clock } from 'lucide-react';
 import { Alert } from '@/components/admin/alert';
 import { ChangeTable, ListingStatusBadge } from '@/components/admin/listing-review';
 import { PhotoThumb } from '@/components/admin/photo-thumb';
@@ -22,7 +23,10 @@ import { SellerAuthError, SellerDisabledError, SellerForbiddenError, sellerReque
 /** For the read-only notice on the pages that are not about products (S14 R2.4). */
 export const READ_ONLY_PAGE = 'You can read this page, but you cannot change anything.';
 
+/** A link inside a card. */
 export const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
+/** A link straight on the background: ink, underlined (see the text rule in app/portal.css). */
+export const pageLinkStyles = 'p-link-page inline-flex min-h-11 min-w-11 items-center';
 
 /* ------------------------------------------------------------- loading */
 
@@ -85,7 +89,7 @@ export function SellerMessage({ title, children }: { title: string; children: st
 export function ReadOnlyNotice({ notice, rest = 'You can look at your products, but not change them.' }: { notice: string | null; rest?: string }) {
   if (!notice) return null;
   return (
-    <p role="note" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text">
+    <p role="note" className="rounded-2xl bg-heat/10 px-4 py-3 text-sm font-semibold text-heat-text [.portal_&]:bg-(--card-solid)">
       <span>{notice}</span> {rest}
     </p>
   );
@@ -100,10 +104,18 @@ function Labels({ labels }: { labels: string[] }) {
         <span
           key={l}
           className={cn(
-            'inline-flex rounded-full px-3 py-0.5 text-sm font-semibold break-words',
-            l === SELLER_LISTING_TEXT.live ? 'bg-cool/12 text-cool' : l === SELLER_LISTING_TEXT.changeWaiting ? 'bg-taxi/25 text-ink' : l === SELLER_LISTING_TEXT.draftNotSent || l === SELLER_LISTING_TEXT.essDraftLabel ? 'bg-line/60 text-ink' : 'bg-heat/12 text-heat-text',
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-sm font-semibold break-words',
+            l === SELLER_LISTING_TEXT.live
+              ? 'bg-cool/12 text-cool [.portal_&]:bg-(--card-solid)'
+              : l === SELLER_LISTING_TEXT.changeWaiting
+                ? 'bg-taxi/25 text-ink'
+                : l === SELLER_LISTING_TEXT.draftNotSent || l === SELLER_LISTING_TEXT.essDraftLabel
+                  ? 'bg-line/60 text-ink'
+                  : 'bg-heat/12 text-heat-text [.portal_&]:bg-(--card-solid)',
           )}
         >
+          {l === SELLER_LISTING_TEXT.live && <CircleCheck aria-hidden="true" size={15} className="shrink-0" />}
+          {l === SELLER_LISTING_TEXT.changeWaiting && <Clock aria-hidden="true" size={15} className="shrink-0" />}
           {l}
         </span>
       ))}
@@ -115,46 +127,50 @@ const price = (p: number | null) => (p === null || p === 0 ? 'Price on request' 
 
 /** Small label in front of a value, only on phones (the table header says it on wide screens). */
 function CellLabel({ children }: { children: string }) {
-  return <span className="mr-2 text-sm text-muted md:hidden">{children}</span>;
+  return <span className="mr-2 text-sm text-muted @2xl:hidden">{children}</span>;
 }
 
-const cell = 'align-middle max-md:block md:px-4 md:py-3';
+const cell = 'align-middle @max-2xl:block @2xl:px-4 @2xl:py-3';
 
 export function SellerProductsTable({ products }: { products: readonly ProductSummary[] }) {
   return (
-    <table aria-label="Your products" className="w-full text-left text-ink max-md:block">
-      <thead className="max-md:sr-only">
-        <tr className="text-sm text-muted">
-          {['Product', 'Price', 'Stock', 'Status'].map((h) => (
-            <th key={h} scope="col" className="px-4 py-3 font-semibold">
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="max-md:block">
-        {products.map((p) => (
-          <tr key={p.productId} className="border-line max-md:mb-3 max-md:block max-md:rounded-[24px] max-md:border max-md:bg-surface/85 max-md:p-4 md:border-t">
-            <td className={cell}>
-              <Link href={sellerProductHref(p.productId)} className={cn(linkStyles, 'break-words')}>
-                {p.name ?? p.productId}
-              </Link>
-            </td>
-            <td className={cn(cell, 'whitespace-nowrap tabular-nums max-md:mt-1')}>
-              <CellLabel>Price</CellLabel>
-              {price(p.price)}
-            </td>
-            <td className={cn(cell, 'tabular-nums max-md:mt-1')}>
-              <CellLabel>Stock</CellLabel>
-              {p.stock}
-            </td>
-            <td className={cn(cell, 'max-md:mt-2')}>
-              <Labels labels={productLabels(p)} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="@container">
+      <div className="p-card rounded-[24px] p-2 @max-2xl:contents">
+        <table aria-label="Your products" className="w-full text-left text-ink @max-2xl:block">
+          <thead className="@max-2xl:sr-only">
+            <tr className="text-sm text-muted">
+              {['Product', 'Price', 'Stock', 'Status'].map((h) => (
+                <th key={h} scope="col" className="px-4 py-3 font-semibold">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="@max-2xl:block">
+            {products.map((p) => (
+              <tr key={p.productId} className="border-line @max-2xl:mb-3 @max-2xl:block @max-2xl:rounded-[24px] @max-2xl:border @max-2xl:bg-surface/85 @max-2xl:p-4 @2xl:border-t">
+                <td className={cell}>
+                  <a href={sellerProductHref(p.productId)} className={cn(linkStyles, 'wrap-anywhere')}>
+                    {p.name ?? p.productId}
+                  </a>
+                </td>
+                <td className={cn(cell, 'whitespace-nowrap tabular-nums @max-2xl:mt-1')}>
+                  <CellLabel>Price</CellLabel>
+                  {price(p.price)}
+                </td>
+                <td className={cn(cell, 'tabular-nums @max-2xl:mt-1')}>
+                  <CellLabel>Stock</CellLabel>
+                  {p.stock}
+                </td>
+                <td className={cn(cell, '@max-2xl:mt-2')}>
+                  <Labels labels={productLabels(p)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -165,7 +181,7 @@ export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'N
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 text-ink">
       {page > 0 ? (
-        <Anchor href={href(page - 1)} className={linkStyles}>
+        <Anchor href={href(page - 1)} className={pageLinkStyles}>
           {back}
         </Anchor>
       ) : (
@@ -173,7 +189,7 @@ export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'N
       )}
       <span className="text-sm text-muted">Page {page + 1}</span>
       {hasMore ? (
-        <Anchor href={href(page + 1)} className={linkStyles}>
+        <Anchor href={href(page + 1)} className={pageLinkStyles}>
           {next}
         </Anchor>
       ) : (
@@ -186,7 +202,7 @@ export function Pager({ label, page, hasMore, href, back = 'Previous', next = 'N
 /** ESS closed this seller's unsent draft: what happened and why. */
 export function ClosedNotice({ reason, children }: { reason: string | null; children?: ReactNode }) {
   return (
-    <div role="note" className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+    <div role="note" className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
       <p className="font-semibold">{SELLER_LISTING_TEXT.closedDraft}</p>
       {reason && <p className="break-words">Reason: {reason}</p>}
       {children}
@@ -197,21 +213,23 @@ export function ClosedNotice({ reason, children }: { reason: string | null; chil
 /** New listings that are not live (drafts, waiting for review, rejected, withdrawn, closed by ESS). */
 export function SellerNewListings({ revisions }: { revisions: readonly SellerRevision[] }) {
   return (
-    <ul aria-label="New listings" className="flex flex-col gap-3">
-      {revisions.map((rev) => {
-        const name = typeof rev.payload.name === 'string' && rev.payload.name.trim() ? rev.payload.name : 'New listing';
-        return (
-          <li key={rev.id} className="glass flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[24px] p-4 text-ink">
-            <Link href={sellerListingHref(rev.id)} className={cn(linkStyles, 'break-words')}>
-              {name}
-            </Link>
-            <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
-            {(rev.status === 'REJECTED' || rev.closedByEss) && rev.reviewReason && <span className="break-words text-muted">Reason: {rev.reviewReason}</span>}
-            {rev.authorKind === 'STAFF' && rev.status === 'DRAFT' && <span className="text-muted">{SELLER_LISTING_TEXT.essDraft}</span>}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="@container">
+      <ul aria-label="New listings" className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 @3xl:grid-cols-[repeat(2,minmax(0,1fr))]">
+        {revisions.map((rev) => {
+          const name = typeof rev.payload.name === 'string' && rev.payload.name.trim() ? rev.payload.name : 'New listing';
+          return (
+            <li key={rev.id} className="p-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[24px] p-4 text-ink">
+              <a href={sellerListingHref(rev.id)} className={cn(linkStyles, 'break-words')}>
+                {name}
+              </a>
+              <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
+              {(rev.status === 'REJECTED' || rev.closedByEss) && rev.reviewReason && <span className="break-words text-muted">Reason: {rev.reviewReason}</span>}
+              {rev.authorKind === 'STAFF' && rev.status === 'DRAFT' && <span className="text-muted">{SELLER_LISTING_TEXT.essDraft}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -222,7 +240,7 @@ export function LiveDetails({ live, isPublished, takenDownBy }: { live: LiveList
   const values = live as Record<string, unknown>;
   const shown = LISTING_FIELDS.filter((f) => f !== 'isCustomQuote' && !(f === 'price' && live.isCustomQuote === true) && formatValue(f, values[f]) !== 'Not set');
   return (
-    <section aria-labelledby="live-heading" className="glass rounded-[24px] p-4 text-ink sm:p-5">
+    <section aria-labelledby="live-heading" className="p-card @container rounded-[24px] p-4 text-ink sm:p-5">
       <h2 id="live-heading" className="text-lg font-bold">
         {isPublished ? 'On the website now' : SELLER_LISTING_TEXT.notOnWebsite}
       </h2>
@@ -231,7 +249,7 @@ export function LiveDetails({ live, isPublished, takenDownBy }: { live: LiveList
           {takenDownBy === 'SELLER' ? 'You took this product down.' : 'ESS took this product down.'} Customers cannot see it. These are its approved details.
         </p>
       )}
-      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+      <dl className="mt-3 grid gap-x-6 gap-y-3 @md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] @4xl:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(0,12rem)_minmax(0,1fr)]">
         {live.isCustomQuote === true && (
           <>
             <dt className="font-semibold">{fieldLabel('price')}</dt>
@@ -260,7 +278,7 @@ const when = (v: string | null) => (v ? (formatDate(v) ?? v) : null);
 export function SellerHistory({ revisions }: { revisions: readonly SellerRevision[] }) {
   if (revisions.length === 0) {
     return (
-      <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
+      <div className="p-card rounded-[24px] p-4 text-ink sm:p-5">
         <p className="text-muted">No changes have been made to this product yet.</p>
       </div>
     );
@@ -271,14 +289,14 @@ export function SellerHistory({ revisions }: { revisions: readonly SellerRevisio
         const fields = changedFields(rev.kind === 'NEW' ? null : rev.before, rev.payload);
         const decision = decisionWord(rev);
         return (
-          <li key={rev.id} className="glass flex flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
+          <li key={rev.id} className="p-card flex min-w-0 flex-col gap-3 rounded-[24px] p-4 text-ink sm:p-5">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <ListingStatusBadge status={rev.status} closed={rev.closedByEss} />
               <span className="font-semibold">{rev.kind === 'NEW' ? 'New listing' : 'Change'}</span>
               {rev.authorKind === 'SELLER' && (
-                <Link href={sellerListingHref(rev.id)} className={linkStyles}>
+                <a href={sellerListingHref(rev.id)} className={cn(linkStyles, 'min-w-11')}>
                   Open
-                </Link>
+                </a>
               )}
             </div>
             <p className="text-sm break-words text-muted">
@@ -301,7 +319,7 @@ export function ListingSummary({ revision: rev }: { revision: SellerRevision }) 
   const decision = decisionWord(rev);
   return (
     <div className="flex flex-col gap-5">
-      <div className="glass flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
+      <div className="p-card flex flex-col gap-2 rounded-[24px] p-4 text-ink sm:p-5">
         <p className="text-sm break-words text-muted">
           Drafted by {authorName(rev)} on {when(rev.createdAt)}
           {rev.submittedAt ? ` · Sent for review on ${when(rev.submittedAt)}` : ''}
@@ -309,7 +327,7 @@ export function ListingSummary({ revision: rev }: { revision: SellerRevision }) 
         </p>
         {rev.reviewReason && !rev.closedByEss && <p className="break-words">Reason: {rev.reviewReason}</p>}
       </div>
-      <section aria-label="Changes" className="glass rounded-[24px] p-2 text-ink sm:p-3">
+      <section aria-label="Changes" className="p-card rounded-[24px] p-2 text-ink sm:p-3">
         {fields.length > 0 ? (
           <ChangeTable forSeller fields={fields} before={rev.kind === 'NEW' ? null : rev.before} after={rev.payload} noBefore={rev.kind === 'NEW' ? 'New listing' : 'Not recorded'} />
         ) : (

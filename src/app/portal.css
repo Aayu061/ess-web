@@ -1650,9 +1650,12 @@
   }
 
   /* ---- Admin pages (components/admin): only what the shared parts do not cover. ---- */
-  /* Second buttons (Button variant="glass") look like .p-btn-quiet. components/ui is shared with the public pages. */
+  /* Second buttons (Button variant="glass") look like .p-btn-quiet, on the seller pages too. components/ui is shared
+     with the public pages. */
   .portal[data-area='admin'] a.glass,
-  .portal[data-area='admin'] button.glass {
+  .portal[data-area='admin'] button.glass,
+  .portal[data-area='seller'] a.glass,
+  .portal[data-area='seller'] button.glass {
     color: var(--quiet-ink);
     background: linear-gradient(145deg, var(--quiet-a), var(--quiet-b));
     border: 1px solid var(--quiet-line);
@@ -1661,7 +1664,9 @@
     box-shadow: var(--up2);
   }
   .portal[data-area='admin'] a.glass:hover,
-  .portal[data-area='admin'] button.glass:hover:not(:disabled) {
+  .portal[data-area='admin'] button.glass:hover:not(:disabled),
+  .portal[data-area='seller'] a.glass:hover,
+  .portal[data-area='seller'] button.glass:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--quiet-ink) 55%, transparent);
   }
   /* A message or coloured words that would otherwise lie straight on the background. */
@@ -1709,7 +1714,7 @@
   }
 }
 
-/* ---- Seller pages only. The pages that are not the Home keep their narrow column for now. ---- */
+/* ---- Seller pages only. Their layouts follow the room the page has (@container), as the menu takes 280px. ---- */
 @layer components {
   .portal .p-seller,
   .portal .p-seller-home {
@@ -1719,9 +1724,30 @@
   .portal .p-seller {
     gap: 24px;
   }
-  .portal .p-seller > :not(.p-seller-home) {
-    max-width: 42rem;
+  /* A very long name or number breaks inside its card; table columns keep their words. */
+  .portal[data-area='seller'] .p-card {
+    overflow-wrap: anywhere;
   }
+  .portal[data-area='seller'] .p-card table {
+    overflow-wrap: break-word;
+  }
+}
+
+/* The shared "what changes" table keeps a wide minimum for phones; beside the menu it would scroll inside its card.
+   Outside the layer, as the rule below, so that it wins over the table's own class. */
+@media (min-width: 761px) {
+  .portal[data-area='seller'] .overflow-x-auto > table {
+    min-width: 0;
+  }
+  .portal[data-area='seller'] .overflow-x-auto td {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The shared photo picker counts its columns by the screen; here the menu takes part of it. Outside the layer, so that
+   it wins over the picker's own column classes. */
+.portal[data-area='seller'] [role='radiogroup'] {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 }
 
 /* Printing stays black on white whatever was chosen. !important because the palette rules above are more specific. */

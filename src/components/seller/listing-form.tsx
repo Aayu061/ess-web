@@ -79,12 +79,15 @@ const FIELD_ORDER: readonly ProductField[] = [
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="glass min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
+    <fieldset className="p-card min-w-0 rounded-[24px] p-4 text-ink sm:p-5">
       <legend className="sr-only">{title}</legend>
       <h2 aria-hidden="true" className="text-lg font-bold">
         {title}
       </h2>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
+      {/* Two columns by the room the card has, not by the screen: the menu takes part of it. */}
+      <div className="@container mt-4">
+        <div className="grid gap-4 @lg:grid-cols-2">{children}</div>
+      </div>
     </fieldset>
   );
 }
@@ -289,159 +292,163 @@ export function ListingForm(props: Props) {
   const card = props.sellerName ? { ...preview, seller: { ...preview.seller, code: sellerCode, name: props.sellerName, legalName: props.sellerName, isFirstParty: false } } : preview;
 
   return (
-    <div className="flex flex-col gap-6">
-      <form ref={formRef} method="post" onSubmit={(e) => { e.preventDefault(); send(false); }} noValidate className="flex min-w-0 flex-col gap-5">
-        {notice && (
-          <p role="status" className="rounded-2xl bg-cool/12 px-4 py-3 font-semibold text-cool">
-            {notice}
+    <div className="@container">
+      {/* The preview stands beside the form when there is room for both. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:items-start">
+        <form ref={formRef} method="post" onSubmit={(e) => { e.preventDefault(); send(false); }} noValidate className="flex min-w-0 flex-col gap-5">
+          {notice && (
+            <p role="status" className="p-say font-semibold text-cool">
+              {notice}
+            </p>
+          )}
+          <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink">
+            Your changes are saved as a draft. Nothing goes on the website until ESS approves it.
           </p>
-        )}
-        <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink">
-          Your changes are saved as a draft. Nothing goes on the website until ESS approves it.
-        </p>
-        {props.reuse && (
-          <p role="note" className="rounded-2xl bg-cool/12 px-4 py-3 text-sm font-semibold text-ink">
-            {SELLER_LISTING_TEXT.reused}
-          </p>
-        )}
+          {props.reuse && (
+            <p role="note" className="p-say text-sm font-semibold text-ink">
+              {SELLER_LISTING_TEXT.reused}
+            </p>
+          )}
 
-        <Section title="The AC">
-          <div className="sm:col-span-2">{text('name', 'Name', { required: true, maxLength: 200, hint: 'As customers see it, e.g. Daikin 1.5 Ton 5 Star Inverter Split AC.' })}</div>
-          {text('brand', 'Brand', { maxLength: TEXT_LIMITS.brand })}
-          {text('modelNumber', 'Model number', { maxLength: TEXT_LIMITS.modelNumber })}
-          <Field label="Category" error={errors.category}>
-            {({ id, describedBy, invalid }) => (
-              <Select id={id} name="category" value={values.category} onChange={set('category')} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
-                {categories.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </Select>
+          <Section title="The AC">
+            <div className="@lg:col-span-2">{text('name', 'Name', { required: true, maxLength: 200, hint: 'As customers see it, e.g. Daikin 1.5 Ton 5 Star Inverter Split AC.' })}</div>
+            {text('brand', 'Brand', { maxLength: TEXT_LIMITS.brand })}
+            {text('modelNumber', 'Model number', { maxLength: TEXT_LIMITS.modelNumber })}
+            <Field label="Category" error={errors.category}>
+              {({ id, describedBy, invalid }) => (
+                <Select id={id} name="category" value={values.category} onChange={set('category')} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
+                  {categories.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {text('tonnage', 'Tonnage', { maxLength: TEXT_LIMITS.tonnage, hint: 'e.g. 1.5 TR' })}
+            {text('starRating', 'Star rating', { maxLength: TEXT_LIMITS.starRating, hint: 'Needed to send for review. e.g. 3 Star' })}
+          </Section>
+
+          <Section title="Price">
+            {text('price', 'Price (incl. GST)', {
+              inputMode: 'decimal',
+              tabular: true,
+              hint: 'For one AC, GST included, e.g. 45,990. Leave empty for "Price on request".',
+            })}
+            {text('mrp', 'MRP', { inputMode: 'decimal', tabular: true, hint: 'Needed to send for review. The price cannot be more than the MRP.' })}
+          </Section>
+
+          <Section title="Description">
+            <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink @lg:col-span-2">
+              Everything here is shown on the website. Only write what is true about this AC: don&apos;t promise arrival times, don&apos;t call it
+              &ldquo;genuine&rdquo; or &ldquo;OEM&rdquo;, don&apos;t mention &ldquo;certified&rdquo; or &ldquo;verified&rdquo; technicians, and don&apos;t add
+              reviews.
+            </p>
+            <div className="@lg:col-span-2">
+              <Field label="Description" error={errors.description}>
+                {({ id, describedBy, invalid }) => (
+                  <Textarea id={id} name="description" rows={4} maxLength={TEXT_LIMITS.description} value={values.description} onChange={set('description')} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
+                )}
+              </Field>
+            </div>
+            <div className="@lg:col-span-2">
+              <Field label="Key features" hint={`One per line, up to ${MAX_FEATURES}.`} error={errors.keyFeatures}>
+                {({ id, describedBy, invalid }) => (
+                  <Textarea id={id} name="keyFeatures" rows={5} value={values.keyFeatures} onChange={set('keyFeatures')} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
+                )}
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Details">
+            <div className="@lg:col-span-2">{text('warranty', 'Warranty', { maxLength: TEXT_LIMITS.warranty })}</div>
+            {text('coolingCapacity', 'Cooling capacity', { maxLength: TEXT_LIMITS.coolingCapacity })}
+            {text('powerConsumption', 'Power use', { maxLength: TEXT_LIMITS.powerConsumption })}
+            {text('refrigerant', 'Refrigerant', { maxLength: TEXT_LIMITS.refrigerant })}
+            {text('noiseLevel', 'Noise', { maxLength: TEXT_LIMITS.noiseLevel })}
+            {text('dimensions', 'Size', { maxLength: TEXT_LIMITS.dimensions })}
+            {text('countryOfOrigin', 'Country of origin', { maxLength: TEXT_LIMITS.countryOfOrigin })}
+            <div className="@lg:col-span-2">
+              {text('manufacturerName', 'Manufacturer or importer', { maxLength: TEXT_LIMITS.manufacturerName, hint: 'Needed to send for review. Shown on the product page.' })}
+            </div>
+            <div className="@lg:col-span-2">
+              {text('manufacturerAddress', 'Manufacturer or importer address', { maxLength: TEXT_LIMITS.manufacturerAddress, hint: 'Needed to send for review. Shown on the product page.' })}
+            </div>
+            <div className="@lg:col-span-2">
+              {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can reach you for help.' })}
+            </div>
+          </Section>
+
+          <div className="p-card rounded-[24px] p-4 text-ink sm:p-5">
+            <PhotoPicker
+              photos={[]}
+              uploaded={uploaded}
+              onUploaded={(url) => setUploaded((list) => (list.includes(url) ? list : [url, ...list]))}
+              savedAs="listing"
+              siteFiles={false}
+              emptyLabel="No photo yet"
+              hint={SELLER_LISTING_TEXT.photoHint}
+              getUploadLink={sellerPhotoUploadLinkAction}
+              value={values.photo}
+              onChange={(photo) => setValues((v) => ({ ...v, photo }))}
+              error={errors.photo}
+            />
+          </div>
+
+          <div className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+            {message && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Alert>{message}</Alert>
+                {reloadable && (
+                  <Button type="button" variant="glass" size="sm" onClick={() => router.refresh()}>
+                    Reload
+                  </Button>
+                )}
+              </div>
             )}
-          </Field>
-          {text('tonnage', 'Tonnage', { maxLength: TEXT_LIMITS.tonnage, hint: 'e.g. 1.5 TR' })}
-          {text('starRating', 'Star rating', { maxLength: TEXT_LIMITS.starRating, hint: 'Needed to send for review. e.g. 3 Star' })}
-        </Section>
-
-        <Section title="Price">
-          {text('price', 'Price (incl. GST)', {
-            inputMode: 'decimal',
-            tabular: true,
-            hint: 'For one AC, GST included, e.g. 45,990. Leave empty for "Price on request".',
-          })}
-          {text('mrp', 'MRP', { inputMode: 'decimal', tabular: true, hint: 'Needed to send for review. The price cannot be more than the MRP.' })}
-        </Section>
-
-        <Section title="Description">
-          <p role="note" className="rounded-2xl border border-line bg-surface/85 px-4 py-3 text-sm text-ink sm:col-span-2">
-            Everything here is shown on the website. Only write what is true about this AC: don&apos;t promise arrival times, don&apos;t call it
-            &ldquo;genuine&rdquo; or &ldquo;OEM&rdquo;, don&apos;t mention &ldquo;certified&rdquo; or &ldquo;verified&rdquo; technicians, and don&apos;t add
-            reviews.
-          </p>
-          <div className="sm:col-span-2">
-            <Field label="Description" error={errors.description}>
-              {({ id, describedBy, invalid }) => (
-                <Textarea id={id} name="description" rows={4} maxLength={TEXT_LIMITS.description} value={values.description} onChange={set('description')} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
-              )}
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field label="Key features" hint={`One per line, up to ${MAX_FEATURES}.`} error={errors.keyFeatures}>
-              {({ id, describedBy, invalid }) => (
-                <Textarea id={id} name="keyFeatures" rows={5} value={values.keyFeatures} onChange={set('keyFeatures')} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
-              )}
-            </Field>
-          </div>
-        </Section>
-
-        <Section title="Details">
-          <div className="sm:col-span-2">{text('warranty', 'Warranty', { maxLength: TEXT_LIMITS.warranty })}</div>
-          {text('coolingCapacity', 'Cooling capacity', { maxLength: TEXT_LIMITS.coolingCapacity })}
-          {text('powerConsumption', 'Power use', { maxLength: TEXT_LIMITS.powerConsumption })}
-          {text('refrigerant', 'Refrigerant', { maxLength: TEXT_LIMITS.refrigerant })}
-          {text('noiseLevel', 'Noise', { maxLength: TEXT_LIMITS.noiseLevel })}
-          {text('dimensions', 'Size', { maxLength: TEXT_LIMITS.dimensions })}
-          {text('countryOfOrigin', 'Country of origin', { maxLength: TEXT_LIMITS.countryOfOrigin })}
-          <div className="sm:col-span-2">
-            {text('manufacturerName', 'Manufacturer or importer', { maxLength: TEXT_LIMITS.manufacturerName, hint: 'Needed to send for review. Shown on the product page.' })}
-          </div>
-          <div className="sm:col-span-2">
-            {text('manufacturerAddress', 'Manufacturer or importer address', { maxLength: TEXT_LIMITS.manufacturerAddress, hint: 'Needed to send for review. Shown on the product page.' })}
-          </div>
-          <div className="sm:col-span-2">
-            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can reach you for help.' })}
-          </div>
-        </Section>
-
-        <div className="glass rounded-[24px] p-4 text-ink sm:p-5">
-          <PhotoPicker
-            photos={[]}
-            uploaded={uploaded}
-            onUploaded={(url) => setUploaded((list) => (list.includes(url) ? list : [url, ...list]))}
-            savedAs="listing"
-            siteFiles={false}
-            emptyLabel="No photo yet"
-            hint={SELLER_LISTING_TEXT.photoHint}
-            getUploadLink={sellerPhotoUploadLinkAction}
-            value={values.photo}
-            onChange={(photo) => setValues((v) => ({ ...v, photo }))}
-            error={errors.photo}
-          />
-        </div>
-
-        <div className="glass flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-          {message && (
+            {state.problems && state.problems.length > 1 && (
+              <ul className="list-disc pl-6 text-sm font-semibold text-heat-text">
+                {state.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            )}
             <div className="flex flex-wrap items-center gap-3">
-              <Alert>{message}</Alert>
-              {reloadable && (
-                <Button type="button" variant="glass" size="sm" onClick={() => router.refresh()}>
-                  Reload
-                </Button>
+              <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing}>
+                Save draft
+              </PendingButton>
+              {mode === 'draft' && (
+                <>
+                  <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
+                    Save and send for review
+                  </Button>
+                  <Button type="button" variant="glass" disabled={busy} onClick={() => setAsking(true)}>
+                    Withdraw
+                  </Button>
+                </>
               )}
             </div>
-          )}
-          {state.problems && state.problems.length > 1 && (
-            <ul className="list-disc pl-6 text-sm font-semibold text-heat-text">
-              {state.problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing}>
-              Save draft
-            </PendingButton>
-            {mode === 'draft' && (
-              <>
-                <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
-                  Save and send for review
-                </Button>
-                <Button type="button" variant="glass" disabled={busy} onClick={() => setAsking(true)}>
-                  Withdraw
-                </Button>
-              </>
-            )}
           </div>
-        </div>
-      </form>
+        </form>
 
-      <WithdrawDialog
-        open={asking}
-        onCancel={() => setAsking(false)}
-        onConfirm={() => {
-          setAsking(false);
-          void withdraw();
-        }}
-      />
+        <WithdrawDialog
+          open={asking}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void withdraw();
+          }}
+        />
 
-      <section aria-label="Preview" className="flex flex-col gap-3">
-        <h2 className="text-lg font-bold text-ink">Preview</h2>
-        <p className="text-sm text-muted">How this AC looks in the shop.</p>
-        <div inert className="max-w-sm">
-          <ProductCard product={card} />
-        </div>
-      </section>
+        <section aria-label="Preview" className="flex min-w-0 flex-col gap-3 @4xl:sticky @4xl:top-4">
+          <h2 className="text-lg font-bold text-ink">Preview</h2>
+          <p className="text-sm text-muted">How this AC looks in the shop.</p>
+          {/* The shop card's small blue labels are under 4.5:1 by day in here, so they get a solid ground. */}
+          <div inert className="max-w-sm [&_span.text-cool]:bg-(--card-solid)">
+            <ProductCard product={card} />
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
