@@ -16,8 +16,8 @@ export interface LegalBody {
   sections: Array<{ heading: string; paragraphs: string[] }>;
 }
 
-/** Date of the built-in terms: the wording for the open marketplace, or the draft in which ESS itself sells the AC. */
-const DEFAULT_UPDATED = SHOP_OPEN ? '2026-12-14' : '2026-12-27';
+/** Date of the built-in terms, shown as "Last updated". Set it to the day a changed text goes live. */
+const DEFAULT_UPDATED = '2026-12-30';
 /**
  * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
  * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.
@@ -60,8 +60,9 @@ const MARKETPLACE_AC_TERMS: LegalBody['sections'] = [
 ];
 
 /**
- * "New ACs" while the marketplace is closed (src/lib/shop-mode.ts) and ESS itself sells the AC. DRAFT for the owner.
- * Says nothing about cancelling, refunds or returns: the client's answers on those are not clear yet.
+ * "New ACs" while the marketplace is closed (src/lib/shop-mode.ts) and ESS itself sells the AC. Payment, delivery,
+ * cancelling and damage follow the client's answers confirmed on 27 Dec 2026. The installation price is not fixed, so no
+ * amount is given.
  */
 const ESS_AC_TERMS: LegalBody['sections'] = [
   {
@@ -71,6 +72,22 @@ const ESS_AC_TERMS: LegalBody['sections'] = [
       'Asking for a price is not an order and not a payment. The price and whether the AC is available are confirmed when we reply.',
       'The brand’s warranty applies to the AC, and we help you with a claim.',
       'Nothing in these terms takes away any right you have under consumer protection law.',
+    ],
+  },
+  {
+    heading: 'Buying a new AC: payment, delivery and installation',
+    paragraphs: [
+      'You pay the full price before we order the AC.',
+      'Delivery usually takes 2 to 3 days after you pay. We deliver in Mumbai, Navi Mumbai and Thane. Delivery is free inside the municipal limits of these cities; outside them it costs ₹500.',
+      'We tell you the price of installation, and of any extra work, before you order. Some brands include a 3 metre pipe kit; we tell you this with the price.',
+    ],
+  },
+  {
+    heading: 'Cancelling or returning a new AC',
+    paragraphs: [
+      'You can cancel any time before the AC is delivered. We return the full amount you paid within 2 to 3 days.',
+      'If the AC arrives damaged or does not work, tell us within 5 days of delivery and we replace it.',
+      'After delivery, we do not take an AC back only because you changed your mind.',
     ],
   },
 ];
@@ -199,7 +216,10 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
       },
       {
         heading: 'Visits',
-        paragraphs: ['Your preferred date and time help us plan; the visit is fixed when we confirm it with you. Please make sure someone is at home and the AC can be reached safely.'],
+        paragraphs: [
+          'Your preferred date and time help us plan; the visit is fixed when we confirm it with you. Please make sure someone is at home and the AC can be reached safely.',
+          'You can cancel a visit free of charge until 24 hours before it. If you cancel later than that, we charge ₹150.',
+        ],
       },
       {
         heading: 'Our warranty',
@@ -215,7 +235,10 @@ export const LEGAL_DEFAULTS: Readonly<Record<LegalDoc, LegalBody>> = {
       },
       {
         heading: 'AMC plans',
-        paragraphs: ['An AMC covers the visits and items listed for the plan you choose, per AC, for one year. Anything not listed is quoted separately before the work is done.'],
+        paragraphs: [
+          'An AMC covers the visits and items listed for the plan you choose, per AC, for one year. Anything not listed is quoted separately before the work is done.',
+          'If you cancel an AMC during the year, we return the price before GST for the visits you have not used. The GST is not returned. For example, if a plan with 4 visits costs ₹4,000 plus GST and you cancel after 1 visit, we return ₹3,000.',
+        ],
       },
       ...(SHOP_OPEN ? MARKETPLACE_AC_TERMS : ESS_AC_TERMS),
       {
