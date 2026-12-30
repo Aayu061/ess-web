@@ -651,8 +651,8 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
 
   return (
     <article aria-label={line.productName} className="p-card rounded-[24px] p-5 text-ink">
-      <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid items-start gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] xl:grid-cols-3 xl:grid-rows-none">
+        <div className="flex min-w-0 flex-col gap-5 lg:row-span-2 xl:row-span-1">
           <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-lg font-bold">{line.productName}</h3>
             <p className="text-sm text-muted tabular-nums">
@@ -683,7 +683,7 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
           {line.status === 'QUOTED' && <ChangePrice key={line.quote?.at ?? ''} line={line} onResult={onResult} blockedReason={needsHandover(line) ? ENQUIRY_MESSAGES.detailsFirst : undefined} />}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 md:col-start-2 xl:col-start-auto">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 xl:col-start-auto">
           {/* S08: a line can be closed while it still waits for a price, as well as after one was sent */}
           {(line.status === 'QUOTED' || line.status === 'QUOTE_PENDING') && <CloseButtons
               lineId={line.lineId}

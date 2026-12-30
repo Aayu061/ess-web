@@ -14,7 +14,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 /** Which seller's lines to show (GET, so the choice is in the address and can be reloaded). */
 function SellerFilter({ sellers, tab, seller }: { sellers: readonly AdminSeller[]; tab: string; seller: string | null }) {
   return (
-    <form method="get" action="/admin/enquiries" className="p-card mt-6 flex flex-wrap items-end gap-4 rounded-[24px] p-4 text-ink">
+    <form method="get" action="/admin/enquiries" className="p-card mb-5 mt-6 flex flex-wrap items-end gap-4 rounded-[24px] p-4 text-ink">
       <input type="hidden" name="tab" value={tab} />
       <Field label="Seller">
         {({ id }) => (

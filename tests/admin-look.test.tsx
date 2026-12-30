@@ -156,3 +156,21 @@ describe('admin files fix no colour of their own', () => {
     expect(source.match(/bg-white|text-black|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}(?![\w-])|(?<![\w-])text-(success|danger|warning|heat)(?![\w-])/g)).toBeNull();
   });
 });
+
+describe('admin rules the pages lean on', () => {
+  // The second buttons and tabs get their look from this attribute (portal.css).
+  it.each(['src/app/admin/(auth)/layout.tsx', 'src/components/admin/admin-panel.tsx'])('%s: every wrapper names its area', (file) => {
+    const wrappers = readFileSync(file, 'utf8').match(/<div className="portal"[^>]*>/g) ?? [];
+    expect(wrappers.length).toBeGreaterThan(0);
+    for (const w of wrappers) expect(w).toContain('data-area="admin"');
+  });
+  it('the menu shell names its area', async () => {
+    at.path = '/admin';
+    expect(await html(<h1>Overview</h1>)).toMatch(/<div class="portal p-shell" data-area="admin"/);
+  });
+  it('links straight on the background are ink, not coloured', () => {
+    const source = readFileSync('src/components/admin/change-requests-view.tsx', 'utf8');
+    expect(source).toContain('p-link-page');
+    expect(source).not.toContain('text-cool');
+  });
+});

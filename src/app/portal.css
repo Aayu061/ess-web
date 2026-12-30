@@ -1653,6 +1653,10 @@
     backdrop-filter: none;
     box-shadow: var(--up2);
   }
+  .portal[data-area='admin'] a.glass:hover,
+  .portal[data-area='admin'] button.glass:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--quiet-ink) 55%, transparent);
+  }
   /* A message or coloured words that would otherwise lie straight on the background. */
   .portal .p-say {
     padding: 8px 14px;
@@ -1692,6 +1696,7 @@
 @media print {
   .portal {
     --base: #ffffff !important;
+    --card-solid: #ffffff !important;
     --page: #ffffff !important;
     --surface: #ffffff !important;
     --ink: #111111 !important;

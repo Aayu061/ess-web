@@ -20,7 +20,7 @@ function ShownBadge({ shown }: { shown: boolean }) {
     <span
       className={cn(
         'inline-flex items-center rounded-full border px-3 py-0.5 text-sm font-semibold whitespace-nowrap',
-        shown ? 'border-cool/40 bg-cool/12 text-cool' : 'border-heat/40 bg-heat/12 text-heat-text',
+        shown ? 'border-cool/40 bg-cool/12 text-cool [.portal_&]:bg-(--card-solid)' : 'border-heat/40 bg-heat/12 text-heat-text',
       )}
     >
       {shown ? 'Shown' : 'Hidden'}
@@ -30,7 +30,7 @@ function ShownBadge({ shown }: { shown: boolean }) {
 
 /** Small label in front of a value, only on phones (the table header says it on wide screens). */
 function CellLabel({ children }: { children: string }) {
-  return <span className="mr-2 text-sm text-muted md:hidden">{children}</span>;
+  return <span className="mr-2 text-sm text-muted lg:hidden">{children}</span>;
 }
 
 /** A whole number as typed ("12"), or null. */
@@ -116,18 +116,18 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
   };
 
   return (
-    <tr className="border-line max-md:mb-3 max-md:block max-md:rounded-[24px] max-md:border max-md:bg-surface/85 max-md:p-4 md:border-t">
-      <td className="align-middle max-md:block md:px-4 md:py-3">
+    <tr className="border-line max-lg:mb-3 max-lg:block max-lg:rounded-[24px] max-lg:border max-lg:bg-surface/85 max-lg:p-4 lg:border-t">
+      <td className="align-middle max-lg:block lg:px-4 lg:py-3">
         <Link href={editHref(p.id)} className="font-semibold break-words text-ink underline-offset-4 hover:text-cool hover:underline">
           {p.name}
         </Link>
         <p className="text-sm break-words text-muted">{[p.brand, p.modelNumber].filter(Boolean).join(' · ') || p.id}</p>
       </td>
-      <td className="align-middle whitespace-nowrap max-md:mt-2 max-md:block md:px-4 md:py-3">
+      <td className="align-middle whitespace-nowrap max-lg:mt-2 max-lg:block lg:px-4 lg:py-3">
         <CellLabel>Price</CellLabel>
         {p.price !== null && p.price > 0 && !p.isCustomQuote ? <span className="tabular-nums">{formatInr(p.price)}</span> : <span>Price on request</span>}
       </td>
-      <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
+      <td className="align-middle max-lg:mt-2 max-lg:block lg:px-4 lg:py-3">
         <CellLabel>On the website</CellLabel>
         <span className="inline-flex flex-wrap items-center gap-2">
           <ShownBadge shown={shown} />
@@ -142,8 +142,8 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
           )}
         </span>
       </td>
-      <td className="align-middle max-md:mt-2 max-md:block md:px-4 md:py-3">
-        <div className="flex flex-col gap-2 md:min-w-56">
+      <td className="align-middle max-lg:mt-2 max-lg:block lg:px-4 lg:py-3">
+        <div className="flex flex-col gap-2 xl:min-w-56">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* The accessible names start with the visible word and say which AC. */}
             <Link href={editHref(p.id)} aria-label={`Edit ${p.name}`} className={`${linkStyles} min-w-11`}>
@@ -229,9 +229,9 @@ export function ProductsTable({ products, filtered = false, empty, roles = [] }:
 
 function ProductList({ products, roles, onDone }: { products: readonly AdminProduct[]; roles: readonly string[]; onDone: (text: string) => void }) {
   return (
-    <div className="p-card rounded-[24px] max-md:contents">
-      <table className="w-full text-left text-ink max-md:block">
-        <thead className="max-md:sr-only">
+    <div className="p-card rounded-[24px] max-lg:contents">
+      <table className="w-full text-left text-ink max-lg:block">
+        <thead className="max-lg:sr-only">
           <tr className="text-sm text-muted">
             <th scope="col" className="px-4 py-3 font-semibold">
               AC
@@ -247,7 +247,7 @@ function ProductList({ products, roles, onDone }: { products: readonly AdminProd
             </th>
           </tr>
         </thead>
-        <tbody className="max-md:block">
+        <tbody className="max-lg:block">
           {products.map((p) => (
             <ProductRow key={p.id} product={p} roles={roles} onDone={onDone} />
           ))}

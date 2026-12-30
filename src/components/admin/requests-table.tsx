@@ -83,10 +83,10 @@ export function RequestsTable({ items, canCreateSeller = false }: { items: Admin
             <p className="text-sm text-muted">
               {kindLabel(it.kind)} · <span className="tabular-nums">{formatReceived(it.createdAt)}</span>
             </p>
-            <PysLink label={`Open in PYS: ${it.intakeNumber}`} className="mt-1">
-              Open in PYS
-            </PysLink>
-            {canCreateSeller && <CreateSellerLink lead={it} />}
+            <div className="mt-1 flex flex-wrap gap-x-6">
+              <PysLink label={`Open in PYS: ${it.intakeNumber}`}>Open in PYS</PysLink>
+              {canCreateSeller && <CreateSellerLink lead={it} />}
+            </div>
           </li>
         ))}
       </ul>

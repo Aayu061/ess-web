@@ -9,7 +9,7 @@ import { NoAccess } from './no-access';
 import { PysUnreachable } from './pys-link';
 import { StatusTabs } from './status-tabs';
 
-const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool underline-offset-4 hover:underline';
+const linkStyles = 'p-link-page inline-flex min-h-11 items-center';
 
 /** "Change requests (2)", for an ESS Admin only. Nothing when PYS sends no number (an older PYS has no such list). */
 export function ChangeRequestsLink({ count }: { count: number | undefined }) {
