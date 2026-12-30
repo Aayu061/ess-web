@@ -343,7 +343,7 @@ describe('/seller home', () => {
     expect(html).toContain('CoolCo Appliances');
     expect(html).toContain('COOLCO');
     expect(html).toContain('owner');
-    expect(html).toContain('Add listings, change your products, and keep your stock up to date.');
+    expect(html).toContain('Hello, CoolCo Appliances');
     const [target, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }];
     expect(target).toBe('https://pys.test/api/v1/ess/seller/me');
     expect(init.headers['X-PYS-Actor-Token']).toBe(ACTOR_TOKEN);

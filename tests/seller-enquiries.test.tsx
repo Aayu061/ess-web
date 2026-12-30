@@ -31,7 +31,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 // The page is left with window.location, never the router, so the fake keeps what was asked for.
-const page = { replace: vi.fn(), reload: vi.fn() };
+// href: next/image in the menu resolves against it
+const page = { href: 'http://localhost/', replace: vi.fn(), reload: vi.fn() };
 class Redirected extends Error {}
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
@@ -187,7 +188,8 @@ describe('the enquiries page', () => {
 
   it('the seller menu has Enquiries', () => {
     render(<SellerPanelLayout>x</SellerPanelLayout>);
-    expect(screen.getByRole('link', { name: 'Enquiries' }).getAttribute('href')).toBe('/seller/enquiries');
+    const menu = within(screen.getByRole('navigation', { name: 'Seller area' }));
+    expect(menu.getByRole('link', { name: 'Enquiries' }).getAttribute('href')).toBe('/seller/enquiries');
   });
 });
 
@@ -544,14 +546,16 @@ describe('the ways into and out of the enquiries page are full page loads', () =
         <p />
       </SellerPanelLayout>,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    // six in the menu, four in the bottom bar
+    expect(screen.getAllByRole('link')).toHaveLength(10);
     expect(soft()).toEqual([]);
   });
 
-  it("Home's enquiry line", async () => {
-    pys({ overview: { enquiries: { waiting: 1, overdue: 0, escalated: 0 } } });
+  it("Home's enquiry links", async () => {
+    pys({ overview: { enquiries: { waiting: 1, overdue: 0, escalated: 0 } }, lines: [line()] });
     await showHome();
-    expect(soft()).not.toContain('1 enquiry is waiting for your price');
+    expect(screen.getByRole('link', { name: 'Give price' })).toBeTruthy();
+    expect(soft()).toEqual([]);
   });
 
   it('the tabs and the pages', async () => {
@@ -573,22 +577,26 @@ describe('the ways into and out of the enquiries page are full page loads', () =
 });
 
 describe('the home page', () => {
+  const card = () => screen.getByText('Waiting for your price', { selector: '.p-stat-label' }).closest('a')!;
+
   it.each([
-    [{ waiting: 2, overdue: 1, escalated: 0 }, '2 enquiries are waiting for your price (1 late)'],
-    [{ waiting: 3, overdue: 1, escalated: 2 }, '3 enquiries are waiting for your price (3 late)'],
-    [{ waiting: 1, overdue: 0, escalated: 0 }, '1 enquiry is waiting for your price'],
-    [{ waiting: 0, overdue: 0, escalated: 0 }, 'No enquiries are waiting for your price'],
-  ])('says %o as "%s", with a link', async (enquiries, text) => {
+    [{ waiting: 2, overdue: 1, escalated: 0 }, '2', '1 is late'],
+    [{ waiting: 3, overdue: 1, escalated: 2 }, '3', '3 are late'],
+    [{ waiting: 1, overdue: 0, escalated: 0 }, '1', 'Send your price'],
+    [{ waiting: 0, overdue: 0, escalated: 0 }, '0', 'Nobody is waiting'],
+  ])('says %o as %s and "%s", with a link', async (enquiries, value, note) => {
     pys({ overview: { enquiries } });
     await showHome();
-    expect(screen.getByRole('link', { name: text }).getAttribute('href')).toBe('/seller/enquiries');
+    expect(within(card()).getByText(value)).toBeTruthy();
+    expect(within(card()).getByText(note)).toBeTruthy();
+    expect(card().getAttribute('href')).toBe('/seller/enquiries');
   });
 
   it('leaves the rest working when /overview fails', async () => {
-    pys({ overview: new PysError(500, 'X', 'x') });
+    pys({ overview: new PysError(500, 'X', 'x'), lines: [line()] });
     await showHome();
-    expect(screen.getByRole('heading', { name: 'CoolCo' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Your products' })).toBeTruthy();
-    expect(screen.queryByText(/waiting for your price/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Hello, CoolCo' })).toBeTruthy();
+    expect(screen.getByText('Could not load your ACs')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Give price' })).toBeTruthy();
   });
 });

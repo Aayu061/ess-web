@@ -28,7 +28,3 @@ export const getSellerOverview = cache(async (): Promise<SellerOverviewAnswer | 
 export function unreadText(count: number): string {
   return `${count > 99 ? '99+' : count} unread ${count === 1 ? 'message' : 'messages'}`;
 }
-
-export function listingsText({ live, waiting, drafts }: NonNullable<SellerOverviewAnswer['listings']>): string {
-  return `Your listings: ${live} live, ${waiting} waiting for review, ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`;
-}

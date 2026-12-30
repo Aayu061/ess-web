@@ -203,34 +203,33 @@ describe('the unread badge', () => {
 
 describe('the home page', () => {
   const overview = { enquiries: { waiting: 2, overdue: 0, escalated: 0 }, listings: { live: 1, waiting: 2, drafts: 1 }, unread: 3 };
+  const card = (label: string) => screen.getByText(label, { selector: '.p-stat-label' }).closest('.p-card') as HTMLElement;
 
-  it('shows the listing counts, the waiting enquiries and the unread messages', async () => {
-    pys({ overview });
+  it('shows the listing counts, the waiting enquiries and the newest messages', async () => {
+    pys({ overview, messages: [msg(1)] });
     await showHome();
-    expect(screen.getByText('Your listings: 1 live, 2 waiting for review, 1 draft')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '2 enquiries are waiting for your price' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: '3 unread messages' }).getAttribute('href')).toBe('/seller/messages');
+    expect(within(card('ACs on sale')).getByText('1')).toBeTruthy();
+    expect(within(card('ACs on sale')).getByText('2 being checked by ESS')).toBeTruthy();
+    expect(within(card('Waiting for your price')).getByText('2')).toBeTruthy();
+    expect(screen.getByText('New enquiry WEB-2026-1. Open it and send your price.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See all messages' }).getAttribute('href')).toBe('/seller/messages');
   });
 
   it.each([
-    [{ listings: overview.listings }, /Your listings/],
-    [{ enquiries: overview.enquiries }, /waiting for your price/],
-    [{ unread: 0 }, /No unread messages/],
-  ])('shows only what PYS sends: %o', async (only, text) => {
+    [{ listings: overview.listings }, 'ACs on sale', 'Waiting for your price'],
+    [{ enquiries: overview.enquiries }, 'Waiting for your price', 'ACs on sale'],
+  ])('shows only what PYS sends: %o', async (only, shown, missing) => {
     pys({ overview: only });
-    const { container } = await showHome();
-    expect(screen.getByText(text)).toBeTruthy();
-    const lines = [/Your listings/, /waiting for your price/, /unread message/].filter((r) => r.test(container.textContent ?? ''));
-    expect(lines).toHaveLength(1);
+    await showHome();
+    expect(within(card(shown)).queryByText('Could not load')).toBeNull();
+    expect(within(card(missing)).getByText('Could not load')).toBeTruthy();
   });
 
-  it('for a suspended seller: the notice, the counts and links to what can still be read', async () => {
+  it('for a suspended seller: the notice and links to what can still be read, no numbers', async () => {
     pys({ status: 'SUSPENDED', overview });
     const { container } = await showHome();
     expect(screen.getByRole('alert').textContent).toBe('Your seller account is suspended.');
-    expect(container.textContent).toContain('Your listings: 1 live, 2 waiting for review, 1 draft');
-    expect(container.textContent).toContain('2 enquiries are waiting for your price');
-    expect(container.textContent).toContain('3 unread messages');
+    expect(container.textContent).not.toMatch(/\d/);
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/seller/messages', '/seller/activity', '/seller/company']);
     expect(screen.queryByRole('button')).toBeNull();
   });

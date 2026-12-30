@@ -6,7 +6,7 @@ export async function UnreadBadge() {
   if (typeof unread !== 'number' || unread < 1) return null;
   return (
     <>
-      <span aria-hidden="true" className="ml-1.5 inline-flex min-w-6 justify-center rounded-full bg-heat/12 px-2 text-sm tabular-nums text-heat-text">
+      <span aria-hidden="true" className="p-count tabular">
         {unread > 99 ? '99+' : unread}
       </span>
       <span className="sr-only"> {unreadText(unread)}</span>

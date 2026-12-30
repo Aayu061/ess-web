@@ -46,13 +46,6 @@ export interface SellerOverview {
   enquiries: { waiting: number; overdue: number; escalated: number };
 }
 
-/** Home's line about the waiting enquiries; late = overdue and escalated together. */
-export function waitingEnquiriesText({ waiting, overdue, escalated }: SellerOverview['enquiries']): string {
-  if (waiting === 0) return 'No enquiries are waiting for your price';
-  const late = overdue + escalated;
-  return `${waiting === 1 ? '1 enquiry is' : `${waiting} enquiries are`} waiting for your price${late > 0 ? ` (${late} late)` : ''}`;
-}
-
 export type SellerEnquiryTabKey = 'waiting' | 'sent' | 'closed';
 
 export const SELLER_ENQUIRY_TABS: ReadonlyArray<{ key: SellerEnquiryTabKey; label: string; empty: string }> = [

@@ -9,12 +9,13 @@ import { cleanup, render } from '@testing-library/react';
 vi.mock('@/app/seller/actions/enquiries', () => ({ sendSellerPrice: vi.fn(), closeSellerEnquiry: vi.fn() }));
 // The badge is an async server component with its own tests (seller-messages).
 vi.mock('@/components/seller/unread-badge', () => ({ UnreadBadge: () => null }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/seller', useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 import { SellerEnquiryList } from '@/components/seller/enquiry-card';
 import SellerAuthLayout from '@/app/seller/(auth)/layout';
 
-const page = { replace: vi.fn(), reload: vi.fn() };
+// href: next/image in the menu resolves against it
+const page = { href: 'http://localhost/', replace: vi.fn(), reload: vi.fn() };
 const signInPages = () =>
   render(
     <SellerAuthLayout>
