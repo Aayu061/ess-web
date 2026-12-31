@@ -13,6 +13,7 @@ export const AC_PRICE_MESSAGES = {
   percent: 'Enter a percent from 0 to 100, e.g. 18.',
   name: 'Enter a name for this line.',
   incomplete: 'Complete or correct the lines above to see the total.',
+  noModels: 'We could not load the AC list. You can still work out the price.',
   belowZero: 'The total is below zero. Check the minus amounts.',
   copied: 'Copied. Paste it in the message to the customer.',
   copyFailed: "This browser didn't let us copy. The text is selected: copy it yourself.",

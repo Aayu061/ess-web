@@ -4,9 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactElement } from 'react';
 
 const getMe = vi.fn<() => Promise<unknown>>();
+const adminRequest = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 vi.mock('@/lib/admin/pys-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/admin/pys-admin')>()),
   getMe: () => getMe(),
+  adminRequest: (...args: unknown[]) => adminRequest(...args),
 }));
 class Redirected extends Error {
   constructor(public url: string) {
@@ -26,6 +28,14 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-ess-admin
 import { AcPriceScreen } from '@/components/admin/ac-price-view';
 import { AC_PRICE_MESSAGES as M, acPrice, customerPays, customerText, linePlusGst, lineWithGstInside, readPaise, readPercent } from '@/lib/admin/ac-price';
 import { AdminAuthError } from '@/lib/admin/pys-admin';
+import { acModelName, type AcModel } from '@/lib/ac-models';
+import { PysError } from '@/lib/pys/client';
+
+const MODELS: AcModel[] = [
+  { id: 'lg-w1', brand: 'LG', model: 'W1', ton: 1, stars: null, type: 'window', inverter: false },
+  { id: 'daikin-f50', brand: 'Daikin', model: 'F50', ton: 1.5, stars: 3, type: 'split', inverter: true },
+  { id: 'daikin-old', brand: 'Daikin', model: 'OLD9', ton: 2, stars: 3, type: 'split', inverter: true, hidden: true },
+];
 
 describe('the sums', () => {
   it("the owner's example: 35,400 + 10%, installation 1,500 + 18% = 40,710", () => {
@@ -86,11 +96,16 @@ describe('the sums', () => {
   });
 });
 
+it('names a model with its size, stars, type and inverter', () => {
+  expect(MODELS.slice(0, 2).map(acModelName)).toEqual(['LG W1, 1 ton, Window, Non-inverter', 'Daikin F50, 1.5 ton, 3 star, Split, Inverter']);
+});
+
 describe('the page', () => {
   const writeText = vi.fn<(text: string) => Promise<void>>();
   const fetchSpy = vi.fn();
   beforeEach(() => {
     getMe.mockReset().mockResolvedValue({ roles: ['ESS_STAFF'] });
+    adminRequest.mockReset().mockResolvedValue({ published: { models: MODELS } });
     writeText.mockReset().mockResolvedValue();
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     vi.stubGlobal('fetch', fetchSpy);
@@ -250,6 +265,46 @@ describe('the page', () => {
     const text = (await screen.findByLabelText('Text for the customer')) as HTMLTextAreaElement;
     expect(text.value).toContain('Total to pay: ₹31,770');
     expect(document.activeElement).toBe(text);
+  });
+
+  it('offers the models on the website by brand, none chosen; a hidden one is left out', async () => {
+    await open();
+    const select = screen.getByLabelText('AC model') as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect([...select.querySelectorAll('optgroup')].map((g) => [g.label, ...[...g.children].map((o) => o.textContent)])).toEqual([
+      ['Daikin', 'F50, 1.5 ton, 3 star, Split, Inverter'],
+      ['LG', 'W1, 1 ton, Window, Non-inverter'],
+    ]);
+  });
+
+  it('the chosen model names the AC line, on the page and in the text; without one it says AC', async () => {
+    await open();
+    type(AC, '30000');
+    type('AC model', 'daikin-f50');
+    expect(screen.getByRole('table').textContent).toContain('Daikin F50, 1.5 ton, 3 star, Split, Inverter');
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(M.copied));
+    expect(writeText.mock.calls[0][0]).toMatch(/^Daikin F50, 1\.5 ton, 3 star, Split, Inverter: ₹30,000 \(includes 18% GST/);
+    // Another choice: the copied text is old. The price typed stays.
+    type('AC model', '');
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(box(AC).value).toBe('30000');
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    expect(writeText.mock.calls[1][0]).toMatch(/^AC: ₹30,000/);
+  });
+
+  it.each([
+    ['PYS gives no answer', new PysError(503, 'UNAVAILABLE', 'no')],
+    ['the stored list cannot be read', null],
+  ])('still calculates when %s, and says that the list is missing', async (_how, err) => {
+    if (err) adminRequest.mockRejectedValue(err);
+    else adminRequest.mockResolvedValue({ published: { models: 'x' } });
+    await open();
+    expect(screen.queryByLabelText('AC model')).toBeNull();
+    expect(screen.getByText(M.noModels)).toBeTruthy();
+    type(AC, '30000');
+    expect(pays()).toBe('₹31,770');
   });
 
   it('sends an ended session to sign in, back to this page', async () => {
