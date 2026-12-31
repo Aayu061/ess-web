@@ -115,6 +115,9 @@ export function acModelSpecs(m: AcModel): string[] {
   ];
 }
 
+/** One model on one line, for the ESS office: "Daikin F50, 1.5 ton, 3 star, Split, Inverter". */
+export const acModelName = (m: AcModel): string => [`${m.brand} ${m.model}`, ...acModelSpecs(m)].join(', ');
+
 /** The button's name for screen readers. One model number is sold in several sizes and ratings, so both are said. */
 export function acModelAskName(m: AcModel): string {
   return `Ask for a price: ${[`${m.brand} ${m.model}`, `${m.ton} ton`, ...(m.stars === null ? [] : [`${m.stars} star`])].join(', ')}`;

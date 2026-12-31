@@ -16,6 +16,7 @@ import {
   readPercent,
   type PriceLine,
 } from '@/lib/admin/ac-price';
+import { acModelById, acModelFacets, acModelName, acModelSpecs, type AcModel } from '@/lib/ac-models';
 import { cn } from '@/lib/cn';
 
 interface Row {
@@ -73,9 +74,10 @@ const percentError = (text: string) => (readPercent(text) === null ? MSG.percent
 
 /**
  * The AC price calculator. Everything stays in this page's memory: nothing is stored, sent or put in the address.
- * The text for the customer is made from the customer's lines only.
+ * The text for the customer is made from the customer's lines only. `models`: null when the list could not be loaded.
  */
-export function AcPriceCalculator() {
+export function AcPriceCalculator({ models }: { models: readonly AcModel[] | null }) {
+  const [modelId, setModelId] = useState('');
   const [vendor, setVendor] = useState('');
   const [add, setAdd] = useState('');
   const [unit, setUnit] = useState<'%' | 'Rs'>('%');
@@ -109,12 +111,13 @@ export function AcPriceCalculator() {
     apply();
   }
 
+  const model = acModelById(modelId, models ?? []);
   const calculated = acPrice(vendor, add, unit);
   const acText = typed ?? (calculated === null ? '' : paiseInput(calculated));
   const acPaise = typed === null ? calculated : readPaise(typed) || null;
   const acError = typed?.trim() && !acPaise ? MSG.amount : undefined;
   const acPercent = readPercent(acGst);
-  const ac = acPaise && acPercent !== null ? lineWithGstInside('AC', acPaise, acPercent) : null;
+  const ac = acPaise && acPercent !== null ? lineWithGstInside(model ? acModelName(model) : 'AC', acPaise, acPercent) : null;
 
   const installPaise = readPaise(install.price);
   const installPercent = readPercent(install.gst);
@@ -174,6 +177,30 @@ export function AcPriceCalculator() {
         <h2 id="calc-ac" className="text-xl font-bold">
           1. AC
         </h2>
+        <div className="mt-4">
+          {models ? (
+            <Field label="AC model" hint="Optional. The name goes into the text for the customer.">
+              {({ id, describedBy }) => (
+                <Select id={id} aria-describedby={describedBy} value={modelId} onChange={(e) => change(() => setModelId(e.target.value))}>
+                  <option value="">Not chosen</option>
+                  {acModelFacets(models).brands.map((brand) => (
+                    <optgroup key={brand} label={brand}>
+                      {models
+                        .filter((m) => m.brand === brand)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {[m.model, ...acModelSpecs(m)].join(', ')}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          ) : (
+            <p className="text-muted">{MSG.noModels}</p>
+          )}
+        </div>
         <div className="mt-4 grid items-start gap-4 min-[1100px]:grid-cols-[1.2fr_1fr_1fr]">
           <Field label="Vendor's price (GST included)" error={vendor.trim() && !readPaise(vendor) ? MSG.amount : undefined}>
             {({ id, describedBy, invalid }) => (
@@ -250,7 +277,10 @@ export function AcPriceCalculator() {
             </thead>
             <tbody className="max-lg:block">
               <tr className={rowStyles}>
-                <td className={cn(cell, 'font-semibold max-lg:col-span-full lg:pt-6')}>AC</td>
+                <td className={cn(cell, 'font-semibold max-lg:col-span-full lg:pt-6')}>
+                  AC
+                  {model && <span className="block text-sm font-normal break-words text-muted">{acModelName(model)}</span>}
+                </td>
                 <td className={cell}>
                   <CellLabel>Price</CellLabel>
                   <Amount note="GST included">{acPaise ? paiseText(acPaise) : '–'}</Amount>
