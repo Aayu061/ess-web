@@ -2,14 +2,15 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { PysError } from '@/lib/pys/client';
-import { ADMIN_PATH_HEADER, safeAdminNext } from './gate';
-import { AdminAuthError, AdminForbiddenError } from './pys-admin';
+import { ADMIN_PATH_HEADER, safeAdminNext, secondStepUrl } from './gate';
+import { AdminAuthError, AdminForbiddenError, AdminSecondStepError } from './pys-admin';
 
 /**
  * R7: a session can end, or a role be taken away, while someone is using the admin area (layouts
  * do not run again on every click). Every admin page reads PYS through guardAdmin, so it always
  * ends up on the right page:
  *   - session no longer accepted → /admin/login?expired=1&next=<this admin page>
+ *   - the code is missing         → /admin/second-step?next=<this admin page>
  *   - no access                  → /admin/no-access
  *   - anything else              → thrown on, for the page to show
  */
@@ -28,6 +29,9 @@ export async function guardAdmin<T>(promise: Promise<T>, currentPath?: string): 
   try {
     return await promise;
   } catch (err) {
+    if (err instanceof AdminSecondStepError) {
+      redirect(secondStepUrl(safeAdminNext(currentPath ?? (await headers()).get(ADMIN_PATH_HEADER))));
+    }
     if (err instanceof AdminAuthError) {
       redirect(expiredLoginUrl(currentPath ?? (await headers()).get(ADMIN_PATH_HEADER)));
     }

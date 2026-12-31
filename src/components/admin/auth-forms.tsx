@@ -69,7 +69,7 @@ export function LoginForm({
   }
 
   return (
-    <AuthCard title="Sign in to ESS admin" intro="Use the email and password of your Place Your Service account.">
+    <AuthCard title="Sign in to ESS office" intro="Use the email and password of your Place Your Service account.">
       {expired && (
         <div className="mb-4">
           <Note>Please sign in again.</Note>

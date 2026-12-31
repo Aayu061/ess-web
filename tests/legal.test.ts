@@ -63,10 +63,24 @@ describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
     expect(newAcs).toContain('Nothing in these terms takes away any right you have under consumer protection law.');
   });
 
-  it('has nothing about other sellers, and promises nothing about cancelling, refunds or returns', () => {
+  it('has nothing about other sellers', () => {
     expect(terms().sections.map((s) => s.heading)).not.toContain('ACs sold by other sellers');
-    expect(JSON.stringify(terms())).not.toMatch(/seller|vendor|marketplace|cancel|refund|return/i);
-    expect(terms().updatedOn).toBe('2026-12-27');
+    expect(JSON.stringify(terms())).not.toMatch(/seller|vendor|marketplace/i);
+    expect(terms().updatedOn).toBe('2026-12-31');
+  });
+
+  it('states the payment, delivery and cancelling rules the client confirmed on 27 Dec', () => {
+    const all = JSON.stringify(terms());
+    expect(all).toContain('You pay the full price before we order the AC.');
+    expect(all).toContain('Delivery is free inside the municipal limits of these cities; outside them it costs ₹500.');
+    expect(all).toContain('You can cancel any time before the AC is delivered. We return the full amount you paid within 2 to 3 days.');
+    expect(all).toContain('tell us within 5 days of delivery and we replace it');
+    expect(all).toContain('free of charge until 24 hours before it. If you cancel later than that, we charge ₹150.');
+    expect(all).toContain('you cancel after 1 visit, we return ₹3,000');
+  });
+
+  it('gives no installation amount: staff set it for each price', () => {
+    expect(JSON.stringify(terms())).not.toMatch(/1,500/);
   });
 
   it('keeps the complaint timelines', () => {

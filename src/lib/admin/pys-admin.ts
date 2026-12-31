@@ -19,6 +19,14 @@ export class AdminAuthError extends Error {
   }
 }
 
+/** The password was right, PYS still wants the code from the authenticator app. Where only AdminAuthError is known: sign in again. */
+export class AdminSecondStepError extends AdminAuthError {
+  constructor(options?: ErrorOptions) {
+    super(options);
+    this.name = 'AdminSecondStepError';
+  }
+}
+
 /** The person has no ESS role, or the action is for ESS Admin only. */
 export class AdminForbiddenError extends Error {
   constructor(options?: ErrorOptions) {
@@ -68,6 +76,7 @@ export async function adminRequest<T>(method: Method, path: string, body?: unkno
   } catch (err) {
     if (err instanceof PysError) {
       if (err.status === 401 && err.code !== 'INVALID_SIGNATURE') throw new AdminAuthError({ cause: err });
+      if (err.status === 403 && err.code === 'SECOND_STEP_REQUIRED') throw new AdminSecondStepError({ cause: err });
       if (err.status === 403 && err.code !== 'INSUFFICIENT_SCOPE') throw new AdminForbiddenError({ cause: err });
       if (err.status === 422) throw new AdminValidationError(fieldErrors(err.details), { cause: err });
     }

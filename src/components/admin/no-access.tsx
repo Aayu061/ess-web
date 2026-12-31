@@ -15,7 +15,7 @@ export function NoAccess({ hasRole, reason }: { hasRole: boolean; reason?: strin
         {reason ??
           (hasRole
             ? 'This screen is only for an ESS Admin. Ask an ESS Admin if you need it.'
-            : 'You are signed in, but this account has no access to the ESS admin area. Ask an ESS Admin to give you access.')}
+            : 'You are signed in, but this account has no access to the ESS office area. Ask an ESS Admin to give you access.')}
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         {hasRole ? (

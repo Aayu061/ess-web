@@ -124,7 +124,7 @@ const PAGES: [string, () => ReactNode, string | null][] = [
 
 async function html(node: ReactNode): Promise<string> {
   const stream = await renderToReadableStream(
-    <PortalShell area="admin" title="ESS admin" groups={adminMenu(['ESS_ADMIN'])} signOut={null}>
+    <PortalShell area="admin" title="ESS office" groups={adminMenu(['ESS_ADMIN'])} signOut={null}>
       {node}
     </PortalShell>,
   );

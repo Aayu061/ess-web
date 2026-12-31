@@ -605,6 +605,13 @@
     box-shadow: var(--up2);
     font-weight: 800;
   }
+  /* A picture to scan: always dark on white, in every colour set. */
+  .portal .p-scan {
+    padding: 12px;
+    border-radius: 16px;
+    background: #fff;
+  }
+
   .portal .p-pop {
     position: absolute;
     right: 0;

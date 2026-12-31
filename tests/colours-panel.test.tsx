@@ -27,7 +27,7 @@ afterEach(cleanup);
 function open() {
   const view = render(
     <>
-      <PortalShell area="admin" groups={adminMenu(['ESS_ADMIN'])} title="ESS admin" person={{ name: 'Asha Patel', detail: 'ESS Admin' }} signOut={null}>
+      <PortalShell area="admin" groups={adminMenu(['ESS_ADMIN'])} title="ESS office" person={{ name: 'Asha Patel', detail: 'ESS Admin' }} signOut={null}>
         <p>Page body</p>
       </PortalShell>
       <ThemeSwitch />
