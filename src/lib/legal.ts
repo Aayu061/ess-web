@@ -17,7 +17,7 @@ export interface LegalBody {
 }
 
 /** Date of the built-in terms, shown as "Last updated". Set it to the day a changed text goes live. */
-const DEFAULT_UPDATED = '2026-12-30';
+const DEFAULT_UPDATED = '2026-12-31';
 /**
  * The date the built-in privacy text was last approved, shown as "Last updated". M-4 (S14 R1): it IS the notice version
  * recorded with each request's consent, so the page a customer reads and the version stamped on their consent agree.

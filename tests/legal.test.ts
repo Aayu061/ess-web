@@ -66,7 +66,7 @@ describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
   it('has nothing about other sellers', () => {
     expect(terms().sections.map((s) => s.heading)).not.toContain('ACs sold by other sellers');
     expect(JSON.stringify(terms())).not.toMatch(/seller|vendor|marketplace/i);
-    expect(terms().updatedOn).toBe('2026-12-30');
+    expect(terms().updatedOn).toBe('2026-12-31');
   });
 
   it('states the payment, delivery and cancelling rules the client confirmed on 27 Dec', () => {
