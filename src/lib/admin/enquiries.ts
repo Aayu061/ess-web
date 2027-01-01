@@ -50,7 +50,7 @@ export const enquiriesPath = (sellerId?: string | null): string => (sellerId ? `
 
 /** Close reasons for "Not taken" (exactly these three, as PYS accepts). */
 export const CLOSE_REASONS: ReadonlyArray<{ value: EnquiryCloseReason; label: string }> = [
-  { value: 'SELLER_NO_RESPONSE', label: 'Seller did not answer' },
+  { value: 'SELLER_NO_RESPONSE', label: 'Vendor did not answer' },
   { value: 'CUSTOMER_NOT_INTERESTED', label: 'Customer not interested' },
   { value: 'OTHER', label: 'Other' },
 ];
@@ -120,15 +120,15 @@ export const ENQUIRY_MESSAGES = {
   priceUnchanged: 'Nothing changed: that is already the price and note sent. No email was sent.',
   sold: 'Marked as sold.',
   notTaken: 'Marked as not taken.',
-  handedOver: 'Marked as sent to the seller. You can now send a price.',
-  alreadyHandedOver: 'The seller was already told about this enquiry.',
-  copied: 'Details copied. Paste them to the seller, then mark them as sent.',
+  handedOver: 'Marked as sent to the vendor. You can now send a price.',
+  alreadyHandedOver: 'The vendor was already told about this enquiry.',
+  copied: 'Details copied. Paste them to the vendor, then mark them as sent.',
   copyFailed: "We couldn't copy the details. Select and copy them yourself, or try again.",
   noteSaved: 'Note saved.',
-  detailsFirst: 'Send details to the seller first',
-  removeQuestion: 'The seller will no longer see this customer. This cannot be undone.',
-  removeLimit: 'Details the seller has already seen or received cannot be taken back.',
-  removed: "Removed from the seller's view.",
+  detailsFirst: 'Send details to the vendor first',
+  removeQuestion: 'The vendor will no longer see this customer. This cannot be undone.',
+  removeLimit: 'Details the vendor has already seen or received cannot be taken back.',
+  removed: "Removed from the vendor's view.",
 } as const;
 
 /** Quote, close and chase notes: up to 500 characters (PYS). */

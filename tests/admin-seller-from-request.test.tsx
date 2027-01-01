@@ -61,14 +61,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('New seller from a dealer request', () => {
+describe('New vendor from a dealer request', () => {
   it('loads the request, pre-fills only phone and email, and shows the request as plain text', async () => {
     adminRequest.mockResolvedValueOnce(PREFILL);
     const { container } = render(await screenFor({ fromRequest: INTAKE }));
     expect(adminRequest).toHaveBeenCalledWith('GET', `/sellers/from-request/${INTAKE}`, undefined);
     expect((screen.getByLabelText('Phone') as HTMLInputElement).value).toBe('+91 98765 43210');
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('ravi@dealer.example');
-    for (const l of [/^Seller code/, /^Legal name/, 'Trade name', 'GSTIN', 'Address']) {
+    for (const l of [/^Vendor code/, /^Legal name/, 'Trade name', 'GSTIN', 'Address']) {
       expect((screen.getByLabelText(l) as HTMLInputElement).value).toBe('');
     }
     expect(screen.getByText('WEB-2026-000042', { exact: false })).toBeTruthy();
@@ -82,11 +82,11 @@ describe('New seller from a dealer request', () => {
   it('submits to the from-request route with the form body and never sends the intake id in the body', async () => {
     adminRequest.mockResolvedValueOnce(PREFILL);
     render(await screenFor({ fromRequest: INTAKE }));
-    type(/^Seller code/, 'ravi-ac');
+    type(/^Vendor code/, 'ravi-ac');
     type(/^Legal name/, 'Ravi Air Conditioning');
     adminRequest.mockReset();
     adminRequest.mockResolvedValueOnce({ id: 'a3a3a3a3-0000-4000-8000-000000000001' });
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
     await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(1));
     const [method, path, body] = adminRequest.mock.calls[0]!;
     expect(method).toBe('POST');
@@ -100,12 +100,12 @@ describe('New seller from a dealer request', () => {
   it('a duplicate GSTIN asks first, then resends to the same route with the confirmation', async () => {
     adminRequest.mockResolvedValueOnce(PREFILL);
     render(await screenFor({ fromRequest: INTAKE }));
-    type(/^Seller code/, 'ravi-ac');
+    type(/^Vendor code/, 'ravi-ac');
     type(/^Legal name/, 'Ravi Air Conditioning');
     type('GSTIN', '27AAPFU0939F1ZV');
     adminRequest.mockReset();
     adminRequest.mockRejectedValueOnce(new PysError(409, 'DUPLICATE_GSTIN', 'dup', { sellerCodes: ['OTHER'] }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
     const saveAnyway = await screen.findByRole('button', { name: 'Save anyway' });
     await waitFor(() => expect((saveAnyway as HTMLButtonElement).disabled).toBe(false));
     adminRequest.mockReset();
@@ -119,18 +119,18 @@ describe('New seller from a dealer request', () => {
   it('shows PYS own words when the submit is refused as 409, in the form', async () => {
     adminRequest.mockResolvedValueOnce(PREFILL);
     render(await screenFor({ fromRequest: INTAKE }));
-    type(/^Seller code/, 'ravi-ac');
+    type(/^Vendor code/, 'ravi-ac');
     type(/^Legal name/, 'Ravi Air Conditioning');
     adminRequest.mockReset();
-    adminRequest.mockRejectedValueOnce(new PysError(409, 'INTAKE_ALREADY_CONVERTED', 'A seller was already created from this request'));
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
-    expect(await screen.findByText('A seller was already created from this request')).toBeTruthy();
+    adminRequest.mockRejectedValueOnce(new PysError(409, 'INTAKE_ALREADY_CONVERTED', 'A vendor was already created from this request'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
+    expect(await screen.findByText('A vendor was already created from this request')).toBeTruthy();
   });
 
   it('a 409 on load shows the PYS message and a link back to Requests, with no form', async () => {
-    adminRequest.mockRejectedValueOnce(new PysError(409, 'INTAKE_ALREADY_CONVERTED', 'A seller was already created from this request'));
+    adminRequest.mockRejectedValueOnce(new PysError(409, 'INTAKE_ALREADY_CONVERTED', 'A vendor was already created from this request'));
     render(await screenFor({ fromRequest: INTAKE }));
-    expect(screen.getByText('A seller was already created from this request')).toBeTruthy();
+    expect(screen.getByText('A vendor was already created from this request')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Requests/ }).getAttribute('href')).toBe('/admin/requests');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByLabelText(/^Legal name/)).toBeNull();
@@ -152,11 +152,11 @@ describe('New seller from a dealer request', () => {
     render(await screenFor({ fromRequest: bad }));
     expect(adminRequest).not.toHaveBeenCalled();
     expect((screen.getByLabelText('Phone') as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('heading', { name: 'Add a seller' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/^Seller code/), { target: { value: 'acme' } });
+    expect(screen.getByRole('heading', { name: 'Add a vendor' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Vendor code/), { target: { value: 'acme' } });
     fireEvent.change(screen.getByLabelText(/^Legal name/), { target: { value: 'Acme Traders Private Limited' } });
     adminRequest.mockResolvedValueOnce({ id: 'a3a3a3a3-0000-4000-8000-000000000001' });
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
     await waitFor(() => expect(adminRequest).toHaveBeenCalledTimes(1));
     expect(adminRequest.mock.calls[0]![1]).toBe('/sellers');
   });

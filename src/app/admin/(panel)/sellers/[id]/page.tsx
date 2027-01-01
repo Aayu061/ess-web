@@ -8,7 +8,7 @@ import { adminRequest, getMe } from '@/lib/admin/pys-admin';
 import { canInviteSellerUser, sellerHref, type AdminSeller, type SellerUserView } from '@/lib/admin/sellers';
 import { SellerUserLinkProvider, SellerUsers } from './seller-users';
 
-export const metadata: Metadata = { title: 'Seller' };
+export const metadata: Metadata = { title: 'Vendor' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -70,13 +70,13 @@ export default function AdminSellerPage({ params, searchParams }: { params: Para
   return (
     <>
       <Link href="/admin/sellers" className="p-link-page inline-flex min-h-11 items-center">
-        All sellers
+        All vendors
       </Link>
       <SellerUserLinkProvider>
         <Suspense
           fallback={
             <p role="status" className="text-muted">
-              Loading the seller…
+              Loading the vendor…
             </p>
           }
         >

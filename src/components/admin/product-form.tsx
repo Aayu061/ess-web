@@ -28,7 +28,7 @@ import {
 import type { AdminProduct } from '@/lib/admin/types';
 import { isUploadedPhoto } from '@/lib/product-photo';
 import { PendingButton } from './pending-button';
-import { PhotoPicker, usePhotoList } from './photo-picker';
+import { PhotoPicker } from './photo-picker';
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
 import { Alert } from './alert';
 
@@ -104,6 +104,7 @@ export function ProductForm(props: Props) {
   const [checked, setChecked] = useState<ProductFieldErrors | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [reloadable, setReloadable] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<string | null>(props.mode === 'draft' && props.added ? LISTING_MESSAGES.saved : null);
   const [sellerId, setSellerId] = useState('');
   const [sellerError, setSellerError] = useState<string | null>(null);
@@ -127,7 +128,6 @@ export function ProductForm(props: Props) {
       setNotice(PRODUCT_MESSAGES.changedElsewhere);
     }
   }
-  const { photos, uploaded, failed, addUploaded, removeUploaded } = usePhotoList();
   // A second submit while one is on its way is ignored: the buttons are disabled once React has
   // re-rendered, and this ref covers a click that lands before that.
   const inFlight = useRef(false);
@@ -179,12 +179,13 @@ export function ProductForm(props: Props) {
 
   function focusFirst(fields: ProductFieldErrors) {
     const first = FIELD_ORDER.find((f) => fields[f]);
-    const el = first ? formRef.current?.elements.namedItem(first) : null;
+    // The photo's own field is hidden: its upload button takes the focus.
+    const el = first === 'photo' ? formRef.current?.querySelector('[data-photo-file]') : first ? formRef.current?.elements.namedItem(first) : null;
     if (el instanceof HTMLElement) el.focus();
   }
 
   function send(thenSubmit: boolean) {
-    if (pending || inFlight.current || !formRef.current) return;
+    if (pending || uploading || inFlight.current || !formRef.current) return;
     const fd = new FormData(formRef.current);
     if (mode === 'create' && !sellerId) {
       setSellerError(LISTING_MESSAGES.chooseSeller);
@@ -286,12 +287,12 @@ export function ProductForm(props: Props) {
         </p>
 
         {mode === 'create' && (
-          <Section title="Seller">
+          <Section title="Vendor">
             <div className="sm:col-span-2">
-              <Field label="Seller" hint="Whose product this is. Only active sellers and sellers waiting for review are listed." error={sellerError ?? undefined} required>
+              <Field label="Vendor" hint="Whose product this is. Only active vendors and vendors waiting for review are listed." error={sellerError ?? undefined} required>
                 {({ id, describedBy, invalid }) => (
                   <Select id={id} name="sellerId" value={sellerId} onChange={(e) => setSellerId(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
-                    <option value="">Choose a seller…</option>
+                    <option value="">Choose a vendor…</option>
                     {props.sellers.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.code}{s.status === 'PENDING_REVIEW' ? ', waiting for review' : ''})
@@ -386,12 +387,12 @@ export function ProductForm(props: Props) {
             {text('manufacturerAddress', 'Manufacturer or importer address', { maxLength: TEXT_LIMITS.manufacturerAddress, hint: 'Needed to send for review. Shown on the product page.' })}
           </div>
           <div className="sm:col-span-2">
-            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can reach the seller for help.' })}
+            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can get help.' })}
           </div>
         </Section>
 
         <div className="p-card rounded-[24px] p-4 text-ink sm:p-5">
-          <PhotoPicker photos={photos} uploaded={uploaded} onUploaded={addUploaded} onDeleted={removeUploaded} failed={failed} siteFiles={false} emptyLabel="No photo yet" value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} error={errors.photo} />
+          <PhotoPicker drawing={values.name || undefined} value={values.photo} onChange={(photo) => setValues((v) => ({ ...v, photo }))} onUploading={setUploading} error={errors.photo} />
         </div>
 
         <div className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
@@ -413,12 +414,12 @@ export function ProductForm(props: Props) {
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing}>
+            <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing || uploading}>
               Save draft
             </PendingButton>
             {mode === 'draft' && (
               <>
-                <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
+                <Button type="button" variant="glass" disabled={busy || uploading} onClick={() => send(true)}>
                   Save and send for review
                 </Button>
                 <Button type="button" variant="glass" disabled={busy} onClick={withdraw}>

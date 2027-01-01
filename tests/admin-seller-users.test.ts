@@ -92,18 +92,18 @@ describe('user states', () => {
 
 describe('who sees the invite form', () => {
   const active = { status: 'ACTIVE' as const, isFirstParty: false };
-  it('ESS Admin, ACTIVE seller, fewer than 3 active users', () => {
+  it('ESS Admin, ACTIVE vendor, fewer than 3 active users', () => {
     expect(canInviteSellerUser(active, ['ESS_ADMIN'], [user(), user({ state: 'INVITED' })])).toBe(true);
     // removed users do not count
     expect(canInviteSellerUser(active, ['ESS_ADMIN'], [user(), user(), user({ state: 'REVOKED' }), user({ state: 'REVOKED' })])).toBe(true);
   });
-  it('not for staff, not for a seller that is not ACTIVE, not at 3 users', () => {
+  it('not for staff, not for a vendor that is not ACTIVE, not at 3 users', () => {
     expect(canInviteSellerUser(active, ['ESS_STAFF'], [])).toBe(false);
     expect(canInviteSellerUser({ ...active, status: 'PENDING_REVIEW' }, ['ESS_ADMIN'], [])).toBe(false);
     expect(canInviteSellerUser({ ...active, status: 'SUSPENDED' }, ['ESS_ADMIN'], [])).toBe(false);
     expect(canInviteSellerUser(active, ['ESS_ADMIN'], [user(), user(), user()])).toBe(false);
   });
-  it("not for ESS's own seller, which never has seller users", () => {
+  it("not for ESS's own vendor, which never has vendor users", () => {
     expect(canInviteSellerUser({ ...active, isFirstParty: true }, ['ESS_ADMIN'], [])).toBe(false);
   });
   it('the form is rendered only when canInvite', () => {
@@ -128,7 +128,7 @@ describe('invite', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
     const region = await screen.findByRole('region', { name: 'One-time link' });
     expect(adminRequest).toHaveBeenCalledWith('POST', `/sellers/${SELLER}/users`, { email: 'meera@acme.example', fullName: 'Meera Shah', role: 'OWNER' });
-    expect(within(region).getByText('Send this link to the seller by WhatsApp. It works once and expires in 24 hours. It will not be shown again.')).toBeTruthy();
+    expect(within(region).getByText('Send this link to the vendor by WhatsApp. It works once and expires in 24 hours. It will not be shown again.')).toBeTruthy();
     expect(within(region).getByText(/\(Member\)/)).toBeTruthy();
     expect((within(region).getByLabelText('One-time link') as HTMLInputElement).value).toBe(LINK);
     fireEvent.click(within(region).getByRole('button', { name: 'Copy' }));
@@ -157,12 +157,12 @@ describe('invite', () => {
   });
 
   it('shows the PYS 409 sentence as given', async () => {
-    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This email belongs to PYS or ESS staff and cannot be a seller user.'));
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This email belongs to PYS or ESS staff and cannot be a vendor user.'));
     ui([]);
     type('Full name', 'Meera Shah');
     type('Email', 'staff@ess.example');
     fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('This email belongs to PYS or ESS staff and cannot be a seller user.');
+    expect((await screen.findByRole('alert')).textContent).toBe('This email belongs to PYS or ESS staff and cannot be a vendor user.');
     expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
   });
 });
@@ -202,7 +202,7 @@ describe('reissue and revoke', () => {
     // The page is refreshed (by another form on it); this time the list could not be read.
     view.rerender(createElement(SellerUsers, { sellerId: SELLER, users: [], canInvite: false, loadFailed: true }));
     expect((within(screen.getByRole('region', { name: 'One-time link' })).getByLabelText('One-time link') as HTMLInputElement).value).toBe(LINK);
-    expect(screen.getByText("We couldn't load this seller's users. Reload the page to try again.")).toBeTruthy();
+    expect(screen.getByText("We couldn't load this vendor's users. Reload the page to try again.")).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'Invite a user' })).toBeNull();
   });
 
@@ -258,7 +258,7 @@ describe('F-1: the one-time link stays on screen until Done', () => {
     expect(screen.queryByRole('region', { name: 'One-time link' })).toBeNull();
   });
 
-  it('the seller page holds the link above the part that loads and refreshes (outside its <Suspense>)', () => {
+  it('the vendor page holds the link above the part that loads and refreshes (outside its <Suspense>)', () => {
     const tree = AdminSellerPage({ params: Promise.resolve({ id: SELLER }), searchParams: Promise.resolve({}) }) as ReactElement;
     // Walk the page's element tree and record the element types above the <Suspense> boundary.
     const above: unknown[][] = [];

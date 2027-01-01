@@ -6,6 +6,7 @@ import { buttonStyles } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { ProductArt } from '@/components/shop/product-art';
 import {
+  AC_DRAWING_NAME,
   AC_TYPE_LABELS,
   NO_AC_FILTERS,
   acModelAskName,
@@ -22,8 +23,6 @@ import { NEW_AC_CONTACT_HREF } from '@/lib/shop-mode';
 
 /** All the cards at once are very long on a phone; the rest wait behind "Show more". */
 const PAGE_SIZE = 12;
-/** ProductArt reads the drawing from a name; the floor-standing drawing is the one it calls a tower. */
-const DRAWING_NAME = { split: 'split', window: 'window', cassette: 'cassette', floor: 'floor standing' } as const;
 
 /** One AC: its uploaded photo or else a drawing of its type, the facts, and the way to ask its price. */
 function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
@@ -31,7 +30,7 @@ function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
     <li hidden={hidden} className="glass flex flex-col overflow-hidden rounded-3xl text-ink">
       {/* The picture adds nothing to the facts below for a screen reader. */}
       <div aria-hidden="true">
-        <ProductArt product={{ name: DRAWING_NAME[model.type], imageUrl: model.photo ?? null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
+        <ProductArt product={{ name: AC_DRAWING_NAME[model.type], imageUrl: model.photo ?? null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div>

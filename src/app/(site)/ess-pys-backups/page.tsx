@@ -30,9 +30,7 @@ export default function EssPysBackupsPage() {
               Your Service), encrypts the copy and stores it in a private folder in our business Google Drive, so that our
               records can be restored after a technical failure.
             </p>
-            <p className="mt-2 text-muted">
-              Status: ready and tested; it runs only with test data until we switch it on for our live records.
-            </p>
+            <p className="mt-2 text-muted">Status: switched on since 2 December 2026.</p>
           </section>
 
           <section aria-labelledby="google">

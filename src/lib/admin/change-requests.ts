@@ -14,7 +14,7 @@ export function changeRequestsHref(view: ChangeRequestView, page = 1): string {
 
 export const CHANGE_REQUEST_ALREADY_DECIDED = 'This request was already decided.';
 
-/** PYS's own 409 sentences for these routes; any other conflict text is replaced by `changed`. */
+/** PYS's own 409 sentences for these routes, word for word (PYS still says "seller" for a vendor); any other conflict text is replaced by `changed`. */
 export const CHANGE_REQUEST_CONFLICTS: readonly string[] = [
   CHANGE_REQUEST_ALREADY_DECIDED,
   'These details changed after the request was sent. Reject it and ask the seller to send a new one.',
@@ -26,7 +26,7 @@ export const CHANGE_REQUEST_TEXT = {
   gone: 'This request is no longer there. Reload the list.',
   reason: 'Write a reason.',
   reasonLong: 'Keep the reason to 500 characters or fewer.',
-  reasonHint: 'The seller will see this reason.',
-  clearsVerification: 'Applying this clears the verification. Verify the seller again.',
-  keepDetails: 'An active seller must keep its required details:',
+  reasonHint: 'The vendor will see this reason.',
+  clearsVerification: 'Applying this clears the verification. Verify the vendor again.',
+  keepDetails: 'An active vendor must keep its required details:',
 } as const;

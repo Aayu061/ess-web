@@ -524,12 +524,12 @@ describe('admin side', () => {
     cleanup();
     adminRequest.mockResolvedValue({ products: [adminProduct({ isPublished: false, takenDownBy: 'SELLER' })] });
     render(await ProductEditScreen({ params: Promise.resolve({ id: PRODUCT_ID }) }));
-    expect(screen.getByText(/Taken down by the seller/)).toBeTruthy();
+    expect(screen.getByText(/Taken down by the vendor/)).toBeTruthy();
   });
 
   it('a SELLER draft shows approve and reject only, with the note', () => {
     render(createElement(ListingReview, { revision: revision({ status: 'SUBMITTED', reviewedAt: null, reviewedBy: null, reviewedByName: null }), roles: ['ESS_ADMIN'] }));
-    expect(screen.getByText('Sent by the seller. You can approve or reject it.')).toBeTruthy();
+    expect(screen.getByText('Sent by the vendor. You can approve or reject it.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
@@ -596,7 +596,7 @@ describe('a draft closed by ESS', () => {
     expect(button.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Reason \(needed to close\)/), { target: { value: '  Left open  ' } });
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByText(/^Closed\. The seller sees the reason/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^Closed\. The vendor sees the reason/)).toBeTruthy());
     expect(adminRequest).toHaveBeenCalledExactlyOnceWith('POST', `/listings/${REV_ID}/close`, { reason: 'Left open', expectedUpdatedAt: UPDATED_AT });
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     cleanup();
@@ -616,7 +616,7 @@ describe('ESS takes over a take-down by the seller', () => {
   it('"Keep down as ESS" only on a product the seller hid; it calls take-down once and never put-back', async () => {
     adminRequest.mockResolvedValue({});
     render(createElement(ProductsTable, { products: [row({ isPublished: false, takenDownBy: 'SELLER' })], roles: ['ESS_STAFF'] }));
-    expect(screen.getByText('Taken down by the seller')).toBeTruthy();
+    expect(screen.getByText('Taken down by the vendor')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Keep down as ESS/ }));
     await waitFor(() => expect(screen.getByText(/now taken down by ESS/)).toBeTruthy());
     expect(adminRequest).toHaveBeenCalledExactlyOnceWith('POST', `/products/${PRODUCT_ID}/take-down`, undefined);

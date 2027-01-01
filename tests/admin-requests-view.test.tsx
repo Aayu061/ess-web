@@ -269,12 +269,12 @@ describe('Overview', () => {
   });
 });
 
-describe('Create seller link on dealer requests (F7-03)', () => {
+describe('Create vendor link on dealer requests (F7-03)', () => {
   const list = (items: unknown[]) => answers.set('/leads?hideRejected=1&page=1&pageSize=25', { items, total: items.length, page: 1, pageSize: 25 });
   const ME = (roles: string[]) => answers.set('/me', { roles, isPysAdmin: false, name: 'X', email: null });
-  const links = (container: HTMLElement) => [...container.querySelectorAll('a')].filter((a) => /Create seller/.test(a.textContent ?? ''));
+  const links = (container: HTMLElement) => [...container.querySelectorAll('a')].filter((a) => /Create vendor/.test(a.textContent ?? ''));
 
-  it('shows "Create seller" only on SELLER_INTEREST rows, only for ESS Admin', async () => {
+  it('shows "Create vendor" only on SELLER_INTEREST rows, only for ESS Admin', async () => {
     list([lead(1, { kind: 'SELLER_INTEREST' }), lead(2, { kind: 'CONTACT' }), lead(3, { kind: 'PRODUCT_ENQUIRY' })]);
     ME(['ESS_ADMIN']);
     const { container } = await requests({});
@@ -283,9 +283,9 @@ describe('Create seller link on dealer requests (F7-03)', () => {
     expect(found.length).toBe(2);
     for (const a of found) expect(a.getAttribute('href')).toBe('/admin/sellers/new?fromRequest=intake-1');
     const table = screen.getByRole('table');
-    expect(within(within(table).getAllByRole('row')[1]).getByRole('link', { name: /Create seller/ })).toBeTruthy();
-    expect(within(within(table).getAllByRole('row')[2]).queryByRole('link', { name: /Create seller/ })).toBeNull();
-    expect(within(within(table).getAllByRole('row')[3]).queryByRole('link', { name: /Create seller/ })).toBeNull();
+    expect(within(within(table).getAllByRole('row')[1]).getByRole('link', { name: /Create vendor/ })).toBeTruthy();
+    expect(within(within(table).getAllByRole('row')[2]).queryByRole('link', { name: /Create vendor/ })).toBeNull();
+    expect(within(within(table).getAllByRole('row')[3]).queryByRole('link', { name: /Create vendor/ })).toBeNull();
   });
 
   it('shows no link to ESS Staff', async () => {

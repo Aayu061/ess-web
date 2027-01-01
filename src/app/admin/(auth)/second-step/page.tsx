@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { AuthCard } from '@/components/admin/auth-forms';
 import { SecondStepForm } from '@/components/admin/second-step-form';
@@ -16,6 +17,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function Step({ searchParams }: { searchParams: SearchParams }) {
   const { next: rawNext } = await searchParams;
+  // Supabase reads the clock for the session, which Next refuses while it prepares a page ahead of a visit.
+  await connection();
   const supabase = await createSupabaseServer();
   if (!supabase) return <p className="text-muted">Sign-in isn&apos;t set up here.</p>;
   const {

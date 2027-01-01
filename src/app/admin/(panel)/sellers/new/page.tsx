@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { NewSellerScreen } from '@/components/admin/sellers-view';
 
-export const metadata: Metadata = { title: 'Add a seller' };
+export const metadata: Metadata = { title: 'Add a vendor' };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,7 +15,7 @@ export default function AdminNewSellerPage({ searchParams }: { searchParams: Sea
   return (
     <>
       <Link href="/admin/sellers" className="p-link-page inline-flex min-h-11 items-center">
-        All sellers
+        All vendors
       </Link>
       <Suspense
         fallback={

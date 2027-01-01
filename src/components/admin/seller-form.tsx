@@ -142,13 +142,13 @@ export function SellerForm(props: Props) {
   const clearsVerification = edit && seller && !seller.isFirstParty;
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate aria-label={edit ? 'Seller details' : 'New seller'} className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
-      {!edit && text('sellerCode', 'Seller code', { required: true, max: 31, hint: 'Short and fixed once added, like ACME-PUNE. Capital letters, digits and dashes.' })}
+    <form ref={formRef} onSubmit={submit} noValidate aria-label={edit ? 'Vendor details' : 'New vendor'} className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
+      {!edit && text('sellerCode', 'Vendor code', { required: true, max: 31, hint: 'Short and fixed once added, like ACME-PUNE. Capital letters, digits and dashes.' })}
       <div className="grid gap-4 md:grid-cols-2">
         {text('legalName', 'Legal name', { required: true, max: 200, hint: clearsVerification ? 'Changing the legal name, GSTIN or address clears the verification.' : undefined })}
         {text('tradeName', 'Trade name', { max: 200, hint: 'The name shoppers see. Leave blank to use the legal name.' })}
         {text('gstin', 'GSTIN', { max: 15, hint: '15 characters. PYS checks the format and state code.' })}
-        {text('agreementAcceptedOn', 'Agreement accepted on', { type: 'date', hint: 'The date the seller accepted the marketplace agreement.' })}
+        {text('agreementAcceptedOn', 'Agreement accepted on', { type: 'date', hint: 'The date the vendor accepted the agreement with ESS.' })}
         {text('phone', 'Phone', { max: 20, inputMode: 'tel' })}
         {text('email', 'Email', { max: 254, inputMode: 'email' })}
       </div>
@@ -158,7 +158,7 @@ export function SellerForm(props: Props) {
         {text('grievanceOfficerEmail', 'Grievance officer email', { max: 254, inputMode: 'email' })}
         {text('grievanceOfficerPhone', 'Grievance officer phone', { max: 20, inputMode: 'tel' })}
       </div>
-      {area('returnPolicy', 'Return policy', 2000, 'Shown to shoppers on the seller\u2019s products.')}
+      {area('returnPolicy', 'Return policy', 2000, 'The vendor\u2019s own return rules.')}
 
       {problems.length > 0 && (
         <ul role="alert" className="list-disc pl-6 font-semibold text-heat-text">
@@ -188,7 +188,7 @@ export function SellerForm(props: Props) {
         </p>
       )}
       <PendingButton pending={pending} pendingLabel="Saving…" className="self-start">
-        {edit ? 'Save changes' : 'Add seller'}
+        {edit ? 'Save changes' : 'Add vendor'}
       </PendingButton>
     </form>
   );

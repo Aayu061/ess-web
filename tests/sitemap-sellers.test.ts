@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // S14 R1 Task 8: the sitemap lists exactly the products the API returns (sellable ones), when the shop is open.
-vi.mock('@/lib/shop-mode', () => ({ SHOP_OPEN: true, SELL_PAGE_OPEN: false }));
+vi.mock('@/lib/shop-mode', () => ({ SHOP_OPEN: true }));
 vi.mock('@/lib/env', () => ({ serverEnv: () => ({ SITE_URL: 'https://x.test' }) }));
 vi.mock('@/lib/data', () => ({
   getCatalog: async () => ({ services: [] }),

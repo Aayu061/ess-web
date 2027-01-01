@@ -58,7 +58,7 @@ describe('the admin area and the browser', () => {
     expect(page.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('a seller page marks the document for the admin sign-in too', async () => {
+  it('a vendor page marks the document for the admin sign-in too', async () => {
     const { signIn } = await layouts();
     const { SellerDocument } = await import('@/components/seller/fresh-document');
     render(<SellerDocument />);

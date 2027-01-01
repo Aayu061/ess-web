@@ -62,7 +62,7 @@ const request = (over: Partial<AdminChangeRequest> = {}): AdminChangeRequest => 
   clearsVerification: false,
   ...over,
 });
-const WARNING = 'Applying this clears the verification. Verify the seller again.';
+const WARNING = 'Applying this clears the verification. Verify the vendor again.';
 
 /** What PYS answers: the list for a GET, and `write` for a POST. */
 let write: () => unknown;
@@ -103,14 +103,14 @@ function boundaries(node: ReactNode): ReactElement<{ children: ReactElement; fal
 
 describe('the link to change requests', () => {
   it.each([
-    ['Sellers', () => SellersChangeRequests()],
+    ['Vendors', () => SellersChangeRequests()],
   ])('%s shows it with the number to an ESS Admin', async (_name, screenOf) => {
     pys();
     render((await screenOf()) as ReactElement);
     expect(screen.getByRole('link', { name: 'Change requests (2)' }).getAttribute('href')).toBe('/admin/sellers/changes');
   });
 
-  it('Sellers does not show it to ESS Staff, and does not ask for the number', async () => {
+  it('Vendors does not show it to ESS Staff, and does not ask for the number', async () => {
     me.current = STAFF;
     pys();
     expect(await SellersChangeRequests()).toBeNull();
@@ -120,7 +120,7 @@ describe('the link to change requests', () => {
   it('Overview lists them under "Do these first" for an ESS Admin', async () => {
     pys();
     render((await DoFirst()) as ReactElement);
-    expect(screen.getByText('Decide 2 seller change requests')).toBeTruthy();
+    expect(screen.getByText('Decide 2 vendor change requests')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/admin/sellers/changes');
   });
 
@@ -131,7 +131,7 @@ describe('the link to change requests', () => {
     expect(screen.queryByText(/change request/)).toBeNull();
   });
 
-  it('the Sellers list does not wait for the number', async () => {
+  it('the Vendors list does not wait for the number', async () => {
     adminRequest.mockImplementation((_m, path) => (path === '/sellers' ? Promise.resolve({ sellers: [] }) : new Promise(() => undefined)));
     const tree = await SellersScreen();
     expect(adminRequest.mock.calls.map(([, path]) => path)).toEqual(['/sellers']);
@@ -165,7 +165,7 @@ describe('the change requests page', () => {
     expect(screen.queryByRole('article')).toBeNull();
   });
 
-  it('lists open requests with the seller and old, asked and current values', async () => {
+  it('lists open requests with the vendor and old, asked and current values', async () => {
     pys();
     await show();
     expect(adminRequest).toHaveBeenCalledWith('GET', '/change-requests?status=PENDING&page=1', undefined);
@@ -217,7 +217,7 @@ describe('the change requests page', () => {
 });
 
 describe('deciding a request', () => {
-  it('Apply asks first, then applies and refreshes the shop and the sellers', async () => {
+  it('Apply asks first, then applies and refreshes the shop and the vendors', async () => {
     pys([request({ clearsVerification: true })]);
     await show();
     click('Apply');
@@ -226,7 +226,7 @@ describe('deciding a request', () => {
     await waitFor(() => expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'Yes, apply' })));
     click('Yes, apply');
     const done = await screen.findByText(/CoolCo: the changes are saved\./);
-    expect(done.textContent).toContain('Verify the seller again.');
+    expect(done.textContent).toContain('Verify the vendor again.');
     await waitFor(() => expect(document.activeElement).toBe(done));
     expect(posts()).toEqual([{ path: `/change-requests/${ID}/apply`, body: {} }]);
     expect(updateTag).toHaveBeenCalledWith('products');
@@ -249,7 +249,7 @@ describe('deciding a request', () => {
     await show();
     click('Reject');
     const box = screen.getByLabelText(/^Reason/) as HTMLTextAreaElement;
-    expect(screen.getByText('The seller will see this reason.')).toBeTruthy();
+    expect(screen.getByText('The vendor will see this reason.')).toBeTruthy();
     expect(box.getAttribute('maxlength')).toBe('500');
     await waitFor(() => expect(document.activeElement).toBe(box));
     click('Yes, reject');
@@ -263,10 +263,10 @@ describe('deciding a request', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/admin/sellers', 'layout');
   });
 
-  it('a GSTIN another seller has asks before it is saved', async () => {
+  it('a GSTIN another vendor has asks before it is saved', async () => {
     let calls = 0;
     write = () => {
-      if (calls++ === 0) throw new PysError(409, 'DUPLICATE_GSTIN', 'Another seller already has this GSTIN. Confirm to save it anyway.', { sellerCodes: ['ACME'] });
+      if (calls++ === 0) throw new PysError(409, 'DUPLICATE_GSTIN', 'Another vendor already has this GSTIN. Confirm to save it anyway.', { sellerCodes: ['ACME'] });
       return { request: request({ status: 'APPLIED' }) };
     };
     pys();
@@ -274,7 +274,7 @@ describe('deciding a request', () => {
     click('Apply');
     click('Yes, apply');
     const group = await screen.findByRole('group', { name: 'Duplicate GSTIN' });
-    expect(group.textContent).toContain('Another seller already has this GSTIN (ACME). Save it anyway?');
+    expect(group.textContent).toContain('Another vendor already has this GSTIN (ACME). Save it anyway?');
     expect(updateTag).not.toHaveBeenCalled();
     const anyway = await within(group).findByRole('button', { name: 'Save anyway' });
     await waitFor(() => expect(document.activeElement).toBe(anyway));
@@ -379,11 +379,11 @@ describe('deciding a request', () => {
     click('Apply');
     click('Yes, apply');
     const alert = await within(card()).findByRole('alert');
-    expect(alert.textContent).toContain('An active seller must keep its required details');
+    expect(alert.textContent).toContain('An active vendor must keep its required details');
     expect(alert.textContent).toContain('Agreement date is required (and cannot be in the future)');
     expect(alert.textContent).toContain('Grievance officer phone or email is required');
     expect(alert.textContent).not.toContain('agreementAcceptedOn');
-    expect(screen.getByRole('link', { name: 'Open the seller’s page' }).getAttribute('href')).toBe('/admin/sellers/22222222-2222-4222-8222-222222222222');
+    expect(screen.getByRole('link', { name: 'Open the vendor’s page' }).getAttribute('href')).toBe('/admin/sellers/22222222-2222-4222-8222-222222222222');
   });
 
   it.each([
@@ -411,7 +411,7 @@ describe('the actions', () => {
     expect(adminRequest).not.toHaveBeenCalled();
   });
 
-  it('refresh the shop and the sellers when an apply may have been saved', async () => {
+  it('refresh the shop and the vendors when an apply may have been saved', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const refusal of [new TypeError('fetch failed'), new PysError(500, 'INTERNAL_SERVER_ERROR', 'x'), new PysError(409, 'CONFLICT', 'This request was already decided.')]) {
       updateTag.mockClear();

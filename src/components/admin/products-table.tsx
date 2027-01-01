@@ -103,7 +103,7 @@ function ProductRow({ product: p, roles, onDone }: { product: AdminProduct; role
   };
   // S14 R2.2b: the seller hid it. ESS can take that over, so the seller can no longer put it back; it stays hidden throughout.
   const sellerHid = !shown && !p.isPublished && p.takenDownBy === 'SELLER';
-  const takeOver = () => run(() => takeDownAction(p.id), () => `${p.name} is now taken down by ESS. The seller cannot put it back.`);
+  const takeOver = () => run(() => takeDownAction(p.id), () => `${p.name} is now taken down by ESS. The vendor cannot put it back.`);
   const saveStock = () => {
     const n = wholeNumber(stock);
     if (n === null) return setNote({ tone: 'problem', text: LISTING_MESSAGES.stock });

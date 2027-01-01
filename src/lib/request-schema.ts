@@ -125,22 +125,6 @@ const contact = z.object({
   message: z.string({ message: 'Write a short message.' }).trim().min(5, 'Write a short message (at least 5 characters).').max(2000, 'Keep the message under 2000 characters.'),
 });
 
-const seller = z.object({
-  kind: z.literal('SELLER_INTEREST'),
-  ...common,
-  business: z.object({
-    name: z.string({ message: 'Enter your business name.' }).trim().min(2, 'Enter your business name.').max(120),
-    city: z.string({ message: 'Enter your city.' }).trim().min(2, 'Enter your city.').max(80),
-    gstin: z.preprocess(
-      (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : v.trim().toUpperCase()) : v),
-      z.string().regex(/^[0-9A-Z]{15}$/, 'GSTIN has 15 letters and digits.').optional(),
-    ),
-    sells: z.string({ message: 'Tell us what you sell.' }).trim().min(2, 'Tell us what you sell.').max(300),
-  }),
-  // PYS takes 2000 characters in total; the business details use up to ~560 of them.
-  message: optText(1400, 'Keep the message under 1400 characters.'),
-});
-
 const enquiry = z.object({
   kind: z.literal('PRODUCT_ENQUIRY'),
   ...common,
@@ -151,7 +135,7 @@ const enquiry = z.object({
   message: optText(1900, 'Keep the message under 1900 characters.'),
 });
 
-export const requestSchema = z.discriminatedUnion('kind', [basket, enquiry, contact, seller]);
+export const requestSchema = z.discriminatedUnion('kind', [basket, enquiry, contact]);
 export type SiteRequest = z.infer<typeof requestSchema>;
 /** What the browser fills in (before the phone is tidied). */
 export type SiteRequestInput = z.input<typeof requestSchema>;
@@ -191,11 +175,8 @@ export function toPysIntake(r: SiteRequest, clientIpHash: string | undefined, no
     // PYS needs a street line for an address; without an area the city goes in the message.
     if (r.area && r.area.length >= 3) body.address = { line: r.area, city: r.city, ...(r.pincode ? { pincode: r.pincode } : {}) };
     message = [!body.address ? `City: ${r.city}` : null, r.message].filter(Boolean).join('\n\n') || undefined;
-  } else if (r.kind === 'CONTACT') {
-    message = r.message;
   } else {
-    const b = r.business;
-    message = `Business: ${b.name}\nCity: ${b.city}\nGSTIN: ${b.gstin ?? 'not given'}\nSells: ${b.sells}${r.message ? `\n\n${r.message}` : ''}`;
+    message = r.message;
   }
   if (message) request.message = message;
   if (Object.keys(request).length) body.request = request;

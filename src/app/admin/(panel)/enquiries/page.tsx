@@ -15,7 +15,7 @@ export default function AdminEnquiriesPage({ searchParams }: { searchParams: Sea
     <>
       <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">AC enquiries</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        AC enquiries approved in PYS, for every seller. For an outside seller, send the details first. Then send the customer a price per AC, GST
+        AC enquiries approved in PYS, for every vendor. For a vendor’s AC, send the details first. Then send the customer a price per AC, GST
         included: they get an email and see it on the tracking page. Once you know the outcome, mark it Sold or Not taken.
       </p>
       <div className="mt-6">

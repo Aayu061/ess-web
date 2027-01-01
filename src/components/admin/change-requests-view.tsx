@@ -48,10 +48,10 @@ export async function ChangeRequestsScreen({ searchParams }: { searchParams: Pro
   return (
     <>
       <Link href="/admin/sellers" className={linkStyles}>
-        Back to Sellers
+        Back to Vendors
       </Link>
       <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Change requests</h1>
-      <p className="mt-2 max-w-3xl text-muted">What sellers asked ESS to change in their company details. Nothing changes until you apply it.</p>
+      <p className="mt-2 max-w-3xl text-muted">What vendors asked ESS to change in their company details. Nothing changes until you apply it.</p>
       <div className="mt-6">
         <StatusTabs
           label="Change request status"

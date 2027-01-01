@@ -58,7 +58,7 @@ const ADMIN_GROUPS: readonly MenuGroup[] = [
         children: [item('/admin/products', 'All products', 'box'), item('/admin/listings', 'Listings to check', 'check'), item('/admin/prices', 'Prices', 'rupee')],
       },
       item('/admin/ac-models', 'AC models', 'ac'),
-      item('/admin/sellers', 'Sellers', 'shop'),
+      item('/admin/sellers', 'Vendors', 'shop'),
     ],
   },
   {

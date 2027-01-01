@@ -105,16 +105,16 @@ afterEach(() => {
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('sellerActions (F2-14)', () => {
-  it('staff on a seller pending review can only edit', () => {
+  it('staff on a vendor pending review can only edit', () => {
     expect(sellerActions(seller(), STAFF)).toEqual(['edit']);
   });
-  it('admin on a seller pending review can edit, verify, activate and reject', () => {
+  it('admin on a vendor pending review can edit, verify, activate and reject', () => {
     expect(sellerActions(seller(), ADMIN)).toEqual(['edit', 'verify', 'activate', 'reject']);
   });
-  it('admin on an active seller can edit and suspend', () => {
+  it('admin on an active vendor can edit and suspend', () => {
     expect(sellerActions(seller({ status: 'ACTIVE', verification: { checkedOn: '2026-12-01' } }), ADMIN)).toEqual(['edit', 'suspend']);
   });
-  it('the first-party ESS seller never gets suspend or reject, for anyone', () => {
+  it('the first-party ESS vendor never gets suspend or reject, for anyone', () => {
     for (const roles of [STAFF, ADMIN]) {
       const got = sellerActions(ESS, roles);
       expect(got).not.toContain('suspend');
@@ -124,21 +124,21 @@ describe('sellerActions (F2-14)', () => {
     expect(sellerActions({ ...ESS, status: 'PENDING_REVIEW' }, ADMIN)).not.toContain('activate');
     expect(sellerActions({ ...ESS, status: 'SUSPENDED' }, ADMIN)).not.toContain('reactivate');
   });
-  it('staff get nothing once the seller is past review (the API would refuse)', () => {
+  it('staff get nothing once the vendor is past review (the API would refuse)', () => {
     for (const status of ['ACTIVE', 'SUSPENDED', 'REJECTED'] as const) expect(sellerActions(seller({ status }), STAFF)).toEqual([]);
   });
-  it('admin can reactivate a suspended seller and retry a rejected one', () => {
+  it('admin can reactivate a suspended vendor and retry a rejected one', () => {
     expect(sellerActions(seller({ status: 'SUSPENDED', verification: { checkedOn: '2026-12-01' } }), ADMIN)).toEqual(['edit', 'reactivate']);
     expect(sellerActions(seller({ status: 'REJECTED' }), ADMIN)).toEqual(['edit', 'retry']);
   });
-  it('an overdue re-check lets admin record a verification on an active seller', () => {
+  it('an overdue re-check lets admin record a verification on an active vendor', () => {
     expect(sellerActions(seller({ status: 'ACTIVE', reverifyOverdue: true }), ADMIN)).toEqual(['edit', 'verify', 'suspend']);
   });
-  it('a cleared verification (identity edit) lets admin verify at once, so a suspended seller can be reactivated', () => {
+  it('a cleared verification (identity edit) lets admin verify at once, so a suspended vendor can be reactivated', () => {
     expect(sellerActions(seller({ status: 'SUSPENDED', verification: null }), ADMIN)).toEqual(['edit', 'verify', 'reactivate']);
     expect(sellerActions(seller({ status: 'ACTIVE', verification: null }), ADMIN)).toEqual(['edit', 'verify', 'suspend']);
   });
-  it('staff never get verify, and the first-party seller gets only edit', () => {
+  it('staff never get verify, and the first-party vendor gets only edit', () => {
     for (const status of ['PENDING_REVIEW', 'ACTIVE', 'SUSPENDED'] as const) {
       expect(sellerActions(seller({ status, verification: null, reverifyOverdue: true }), STAFF)).not.toContain('verify');
     }
@@ -159,15 +159,15 @@ describe('sellerStatusLabel', () => {
 });
 
 describe('nav', () => {
-  it('has Sellers after Products, for staff too', () => {
+  it('has Vendors after Products, for staff too', () => {
     const hrefs = ADMIN_NAV.map((n) => n.href);
     expect(hrefs.indexOf('/admin/sellers')).toBe(hrefs.indexOf('/admin/products') + 2); // "AC models" sits between
     expect(visibleNav(['ESS_STAFF']).map((n) => n.href)).toContain('/admin/sellers');
   });
 });
 
-describe('Sellers list', () => {
-  it('F2-13: a seller name with HTML renders as text', async () => {
+describe('Vendors list', () => {
+  it('F2-13: a vendor name with HTML renders as text', async () => {
     const evil = '<img src=x onerror=alert(1)>';
     adminRequest.mockResolvedValueOnce({ sellers: [ESS, seller({ name: evil, legalName: evil })] });
     const { container } = render((await SellersScreen()) as ReactElement);
@@ -175,7 +175,7 @@ describe('Sellers list', () => {
     expect(container.textContent).toContain(evil);
   });
 
-  it('F2-17: an overdue re-check shows "Re-check overdue" and the seller is still Active', async () => {
+  it('F2-17: an overdue re-check shows "Re-check overdue" and the vendor is still Active', async () => {
     adminRequest.mockResolvedValueOnce({ sellers: [seller({ status: 'ACTIVE', reverifyOverdue: true, reverifyDueOn: '2026-11-01' })] });
     render((await SellersScreen()) as ReactElement);
     const row = screen.getByRole('listitem');
@@ -183,22 +183,22 @@ describe('Sellers list', () => {
     expect(within(row).getByText('Active')).toBeTruthy();
   });
 
-  it('links each seller to its page and offers "Add a seller"', async () => {
+  it('links each vendor to its page and offers "Add a vendor"', async () => {
     adminRequest.mockResolvedValueOnce({ sellers: [seller()] });
     render((await SellersScreen()) as ReactElement);
     expect(screen.getByRole('link', { name: /Acme Traders/ }).getAttribute('href')).toBe(`/admin/sellers/${SELLER_ID}`);
-    expect(screen.getByRole('link', { name: 'Add a seller' }).getAttribute('href')).toBe('/admin/sellers/new');
+    expect(screen.getByRole('link', { name: 'Add a vendor' }).getAttribute('href')).toBe('/admin/sellers/new');
     expect(adminRequest).toHaveBeenCalledWith('GET', '/sellers', undefined);
   });
 });
 
-describe('Seller page', () => {
+describe('Vendor page', () => {
   const params = Promise.resolve({ id: SELLER_ID });
 
   it('admin sees the missing activation fields next to Activate', async () => {
     adminRequest.mockResolvedValueOnce(seller({ missingForActivation: ['verification', 'grievanceContact'] }));
     render((await SellerDetailScreen({ params })) as ReactElement);
-    const missing = screen.getByRole('region', { name: /Before this seller can be activated/ });
+    const missing = screen.getByRole('region', { name: /Before this vendor can be activated/ });
     expect(within(missing).getByText('Record the verification before activating')).toBeTruthy();
     expect(within(missing).getByText('Grievance officer phone or email is required')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Activate' })).toBeTruthy();
@@ -222,7 +222,7 @@ describe('Seller page', () => {
 });
 
 describe('SellerStatusActions', () => {
-  it('the confirm text names the seller, and a reason is needed to suspend', async () => {
+  it('the confirm text names the vendor, and a reason is needed to suspend', async () => {
     render(<SellerStatusActions seller={seller({ status: 'ACTIVE' })} roles={ADMIN} />);
     fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
     expect(screen.getByText(/Suspend Acme Traders\?/)).toBeTruthy();
@@ -251,18 +251,18 @@ describe('SellerStatusActions', () => {
     expect(adminRequest).toHaveBeenCalledWith('POST', `/sellers/${SELLER_ID}/status`, { to: 'ACTIVE' });
   });
 
-  it('shows no buttons the API would refuse for the first-party seller', () => {
+  it('shows no buttons the API would refuse for the first-party vendor', () => {
     render(<SellerStatusActions seller={ESS} roles={ADMIN} />);
     expect(screen.queryByRole('button', { name: /Suspend|Reject/ })).toBeNull();
   });
 
-  it('a conflict says the seller changed and asks to reload', async () => {
+  it('a conflict says the vendor changed and asks to reload', async () => {
     render(<SellerStatusActions seller={seller()} roles={ADMIN} />);
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     type('Reason', 'Fake GSTIN');
     adminRequest.mockRejectedValueOnce(new PysError(409, 'RETRYABLE_CONFLICT', 'x'));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, reject' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/This seller changed, reload and try again/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/This vendor changed, reload and try again/);
   });
 });
 
@@ -295,7 +295,7 @@ describe('SellerVerificationForm', () => {
 
 describe('SellerForm', () => {
   function fillCreate() {
-    type(/^Seller code/, 'acme');
+    type(/^Vendor code/, 'acme');
     type(/^Legal name/, 'Acme Traders Private Limited');
     type('GSTIN', '27AAPFU0939F1ZV');
   }
@@ -304,7 +304,7 @@ describe('SellerForm', () => {
     render(<SellerForm mode="create" />);
     fillCreate();
     adminRequest.mockRejectedValueOnce(new AdminValidationError({ gstin: 'Enter a valid 15-character GSTIN with a real state code' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
     const field = await screen.findByLabelText('GSTIN');
     await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
     expect(screen.getByText('Enter a valid 15-character GSTIN with a real state code')).toBeTruthy();
@@ -314,8 +314,8 @@ describe('SellerForm', () => {
     render(<SellerForm mode="create" />);
     fillCreate();
     adminRequest.mockRejectedValueOnce(new PysError(409, 'DUPLICATE_GSTIN', 'dup', { sellerCodes: ['OTHER'] }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
-    expect(await screen.findByText(/Another seller already has this GSTIN/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
+    expect(await screen.findByText(/Another vendor already has this GSTIN/)).toBeTruthy();
     expect(screen.getByText(/OTHER/)).toBeTruthy();
     expect(adminRequest).toHaveBeenCalledTimes(1);
     expect((adminRequest.mock.calls[0]![2] as Record<string, unknown>).confirmDuplicateGstin).toBeUndefined();
@@ -331,15 +331,15 @@ describe('SellerForm', () => {
     expect(adminRequest.mock.calls[0]![2]).toMatchObject({ sellerCode: 'ACME', gstin: '27AAPFU0939F1ZV', confirmDuplicateGstin: true });
   });
 
-  it('checks the seller code and legal name before sending', async () => {
+  it('checks the vendor code and legal name before sending', async () => {
     render(<SellerForm mode="create" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add seller' }));
-    await waitFor(() => expect(screen.getByLabelText(/^Seller code/).getAttribute('aria-invalid')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add vendor' }));
+    await waitFor(() => expect(screen.getByLabelText(/^Vendor code/).getAttribute('aria-invalid')).toBe('true'));
     expect(screen.getByLabelText(/^Legal name/).getAttribute('aria-invalid')).toBe('true');
     expect(adminRequest).not.toHaveBeenCalled();
   });
 
-  it('edit mode starts from the seller and saves with PATCH', async () => {
+  it('edit mode starts from the vendor and saves with PATCH', async () => {
     render(<SellerForm mode="edit" seller={seller()} />);
     expect((screen.getByLabelText(/^Legal name/) as HTMLInputElement).value).toBe('Acme Traders Private Limited');
     type('Phone', '+91 90000 00000');

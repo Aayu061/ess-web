@@ -130,7 +130,7 @@ function Decision({ request, headingId, onDone, onFailed, onReload }: { request:
   const apply = (confirmDuplicateGstin: boolean) =>
     send(
       () => applyChangeRequestAction(request.id, confirmDuplicateGstin),
-      `${name}: the changes are saved. The seller gets a message.${request.clearsVerification ? ' Verify the seller again.' : ''}`,
+      `${name}: the changes are saved. The vendor gets a message.${request.clearsVerification ? ' Verify the vendor again.' : ''}`,
     );
 
   function reject() {
@@ -138,7 +138,7 @@ function Decision({ request, headingId, onDone, onFailed, onReload }: { request:
       setState({ fields: { reason: CHANGE_REQUEST_TEXT.reason } });
       return;
     }
-    send(() => rejectChangeRequestAction(request.id, reason), `${name}: request rejected. The seller will see your reason.`);
+    send(() => rejectChangeRequestAction(request.id, reason), `${name}: request rejected. The vendor will see your reason.`);
   }
 
   const escape = (e: { key: string }) => {
@@ -241,7 +241,7 @@ function Decision({ request, headingId, onDone, onFailed, onReload }: { request:
       )}
       {state.missing && (
         <Link href={sellerHref(request.seller.id)} className="inline-flex min-h-11 items-center self-start font-semibold text-cool underline-offset-4 hover:underline">
-          Open the seller’s page
+          Open the vendor’s page
         </Link>
       )}
       {state.conflict && (
@@ -275,7 +275,7 @@ function RequestCard({ request, onDone, onFailed, onReload }: { request: AdminCh
         <p className="text-sm text-muted tabular-nums">
           <span translate="no">{seller.code}</span> · Sent on {formatReceived(request.at)}
         </p>
-        {seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Seller status: {sellerStatusLabel(seller.status as SellerStatus)}</p>}
+        {seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Vendor status: {sellerStatusLabel(seller.status as SellerStatus)}</p>}
         {status !== 'PENDING' && request.decidedAt && (
           <p className="font-semibold">
             {status === 'APPLIED' ? 'Applied' : 'Rejected'} on {formatReceived(request.decidedAt)}
