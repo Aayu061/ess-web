@@ -6,7 +6,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { BackLink, InfoList, Panel, PortalFallback, controlLink } from '@/components/account/portal-ui';
 import { RenewForm } from '@/components/account/renew-form';
 import { isPortalRef, portalGet, portalPath } from '@/lib/account';
-import { acCountText, amcStatusBadge, formatDate, formatMonth, formatRupees, formatTime, humanize, serviceTypeLabel, visitStateBadge, visitsLeftText } from '@/lib/portal-format';
+import { acCountText, amcStatusBadge, formatDate, formatMonth, formatRupees, formatTime, serviceTypeLabel, visitStateBadge, visitsLeftText } from '@/lib/portal-format';
 import { accountHref } from '@/lib/portal-links';
 import type { PortalAmcDetail, PortalAmcList } from '@/lib/portal-types';
 
@@ -121,7 +121,6 @@ export async function AmcDetailScreen({ id }: { id: string }) {
             items={[
               ['Starts', formatDate(c.startDate)],
               ['Ends', formatDate(c.endDate)],
-              ['How often', humanize(c.frequency) || null],
               ['Amount', <span key="amt" className="tabular">{formatRupees(c.amount)}</span>],
             ]}
           />
