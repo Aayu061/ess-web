@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { connection } from 'next/server';
 import { PysError, pysRequest } from '@/lib/pys/client';
 import type { CustomerStatus } from '@/lib/pys/types';
 
@@ -36,6 +37,9 @@ export interface AccountOverview {
 }
 
 export async function accountToken(): Promise<string | null> {
+  // Every account read starts here. The signed PYS call after it uses the time, which Next refuses while it prepares a
+  // page ahead of a visit ("unstable value Date.now()"), so the account waits for the real visit.
+  await connection();
   const v = (await cookies()).get(ACCOUNT_COOKIE)?.value;
   return v && /^[A-Za-z0-9_-]{40,60}$/.test(v) ? v : null;
 }
