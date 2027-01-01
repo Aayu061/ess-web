@@ -286,12 +286,12 @@ export function ProductForm(props: Props) {
         </p>
 
         {mode === 'create' && (
-          <Section title="Seller">
+          <Section title="Vendor">
             <div className="sm:col-span-2">
-              <Field label="Seller" hint="Whose product this is. Only active sellers and sellers waiting for review are listed." error={sellerError ?? undefined} required>
+              <Field label="Vendor" hint="Whose product this is. Only active vendors and vendors waiting for review are listed." error={sellerError ?? undefined} required>
                 {({ id, describedBy, invalid }) => (
                   <Select id={id} name="sellerId" value={sellerId} onChange={(e) => setSellerId(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
-                    <option value="">Choose a seller…</option>
+                    <option value="">Choose a vendor…</option>
                     {props.sellers.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.code}{s.status === 'PENDING_REVIEW' ? ', waiting for review' : ''})
@@ -386,7 +386,7 @@ export function ProductForm(props: Props) {
             {text('manufacturerAddress', 'Manufacturer or importer address', { maxLength: TEXT_LIMITS.manufacturerAddress, hint: 'Needed to send for review. Shown on the product page.' })}
           </div>
           <div className="sm:col-span-2">
-            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can reach the seller for help.' })}
+            {text('consumerCare', 'Consumer care (phone or email)', { maxLength: TEXT_LIMITS.consumerCare, hint: 'Needed to send for review. Where a buyer can get help.' })}
           </div>
         </Section>
 

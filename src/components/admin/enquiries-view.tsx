@@ -16,10 +16,10 @@ function SellerFilter({ sellers, tab, seller }: { sellers: readonly AdminSeller[
   return (
     <form method="get" action="/admin/enquiries" className="p-card mb-5 mt-6 flex flex-wrap items-end gap-4 rounded-[24px] p-4 text-ink">
       <input type="hidden" name="tab" value={tab} />
-      <Field label="Seller">
+      <Field label="Vendor">
         {({ id }) => (
           <Select id={id} name="seller" defaultValue={seller ?? ''}>
-            <option value="">All sellers</option>
+            <option value="">All vendors</option>
             {sellers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}

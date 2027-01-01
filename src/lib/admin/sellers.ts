@@ -109,26 +109,26 @@ export function sellerCodesOf(details: unknown): string[] {
 }
 
 export const duplicateGstinQuestion = (codes: readonly string[]) =>
-  `Another seller already has this GSTIN${codes.length > 0 ? ` (${codes.join(', ')})` : ''}. Save it anyway?`;
+  `Another vendor already has this GSTIN${codes.length > 0 ? ` (${codes.join(', ')})` : ''}. Save it anyway?`;
 
 export const SELLER_MESSAGES = {
   sellerCode: 'Use 2 to 31 capital letters, digits or dashes, like ACME-PUNE.',
-  legalName: 'Enter the seller’s legal name (2 to 200 characters).',
+  legalName: 'Enter the vendor’s legal name (2 to 200 characters).',
   checkFields: 'Please check the highlighted details.',
   portalStatus: 'The GSTIN must show Active on the GST portal before you record this.',
   legalNameSeen: 'Enter the legal name you saw on the GST portal.',
   phoneConfirmedVia: 'Say how the phone number on record was confirmed.',
-  reason: 'A reason is needed to reject or suspend a seller.',
+  reason: 'A reason is needed to reject or suspend a vendor.',
   notSaved: 'PYS could not save this. Please check it and try again.',
-  changed: 'This seller changed, reload and try again.',
+  changed: 'This vendor changed, reload and try again.',
   nothingToSave: 'Nothing to save.',
-  gone: 'This seller is no longer in PYS. Go back to the list.',
-  firstParty: 'ESS is the first-party seller. Its status cannot be changed.',
-  notAllowed: 'PYS did not allow this change for this seller.',
+  gone: 'This vendor is no longer in PYS. Go back to the list.',
+  firstParty: 'ESS itself is in this list. Its status cannot be changed.',
+  notAllowed: 'PYS did not allow this change for this vendor.',
   unreachable: "We couldn't reach PYS. It may be waking up — try again in a minute.",
   signIn: 'Please sign in again.',
   forbidden: "You don't have access to this.",
-  duplicateCode: 'A seller with this code already exists. Choose another code.',
+  duplicateCode: 'A vendor with this code already exists. Choose another code.',
 } as const;
 
 /** Every text box on the seller form. `sellerCode` is only used when adding. */
@@ -308,15 +308,15 @@ export const SELLER_USER_STATE_LABELS: Record<SellerUserState, string> = {
 export const sellerUserStateLabel = (state: SellerUserState): string => SELLER_USER_STATE_LABELS[state] ?? state;
 
 export const SELLER_USER_MESSAGES = {
-  linkNote: 'Send this link to the seller by WhatsApp. It works once and expires in 24 hours. It will not be shown again.',
+  linkNote: 'Send this link to the vendor by WhatsApp. It works once and expires in 24 hours. It will not be shown again.',
   revokeConfirm: "Remove this user's access? They are signed out at once.",
   reissueConfirm: 'Make a new link for this user? Their current password and sessions stop working.',
-  loadFailed: "We couldn't load this seller's users. Reload the page to try again.",
+  loadFailed: "We couldn't load this vendor's users. Reload the page to try again.",
   name: 'Enter the full name (2 to 120 characters).',
   email: 'Enter a valid email address.',
   role: 'Choose a role.',
   notSaved: 'PYS could not do this. Please check it and try again.',
-  gone: 'This seller or user is no longer in PYS. Reload the page.',
+  gone: 'This vendor or user is no longer in PYS. Reload the page.',
   unreachable: SELLER_MESSAGES.unreachable,
   notAllowed: 'PYS did not allow this.',
 } as const;

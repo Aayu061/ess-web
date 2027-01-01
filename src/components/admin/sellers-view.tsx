@@ -57,7 +57,7 @@ export async function SellersScreen() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted tabular-nums">
-          {sellers.length} {sellers.length === 1 ? 'seller' : 'sellers'} · {sellers.filter((s) => s.status === 'PENDING_REVIEW').length} pending review
+          {sellers.length} {sellers.length === 1 ? 'vendor' : 'vendors'} · {sellers.filter((s) => s.status === 'PENDING_REVIEW').length} pending review
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* The list does not wait for the number. */}
@@ -65,17 +65,17 @@ export async function SellersScreen() {
             <SellersChangeRequests />
           </Suspense>
           <ButtonLink href="/admin/sellers/new" size="sm">
-            Add a seller
+            Add a vendor
           </ButtonLink>
         </div>
       </div>
       {sellers.length === 0 ? (
         <div className="p-card rounded-[24px] p-6 text-ink">
-          <p className="text-lg font-bold">No sellers yet</p>
-          <p className="mt-1 text-muted">Add a seller to start listing its products.</p>
+          <p className="text-lg font-bold">No vendors yet</p>
+          <p className="mt-1 text-muted">Add a vendor to start listing its products.</p>
         </div>
       ) : (
-        <ul aria-label="Sellers" className="p-card flex flex-col rounded-[24px] text-ink">
+        <ul aria-label="Vendors" className="p-card flex flex-col rounded-[24px] text-ink">
           {sellers.map((s) => (
             <li key={s.id} className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -129,7 +129,7 @@ export function SellerDetailView({ seller, roles, added = false }: { seller: Adm
       <h1 className="text-[clamp(26px,3.6vw,36px)] font-bold break-words text-ink">{seller.name}</h1>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
         <span className="tabular-nums" translate="no">
-          Seller code: {seller.code}
+          Vendor code: {seller.code}
         </span>
         <SellerBadges seller={seller} />
         <span className="tabular-nums">
@@ -138,7 +138,7 @@ export function SellerDetailView({ seller, roles, added = false }: { seller: Adm
       </div>
       {added && (
         <p role="status" className="p-say mt-4 font-semibold text-cool">
-          Seller added. Fill in what is still missing, record the verification, then activate it.
+          Vendor added. Fill in what is still missing, record the verification, then activate it.
         </p>
       )}
       {seller.statusReason && <p className="mt-3 break-words text-ink">Reason: {seller.statusReason}</p>}
@@ -218,8 +218,8 @@ export async function NewSellerScreen({ searchParams }: { searchParams: Promise<
   const intakeId = typeof raw === 'string' && UUID.test(raw) ? raw : null;
   const heading = (
     <>
-      <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Add a seller</h1>
-      <p className="mt-2 max-w-3xl text-muted">Only the code and legal name are needed to start. The rest must be filled in before the seller can be activated.</p>
+      <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Add a vendor</h1>
+      <p className="mt-2 max-w-3xl text-muted">Only the code and legal name are needed to start. The rest must be filled in before the vendor can be activated.</p>
     </>
   );
   if (!intakeId) {
@@ -240,7 +240,7 @@ export async function NewSellerScreen({ searchParams }: { searchParams: Promise<
       (err: unknown) => {
         // PYS's own fixed sentence ("A seller was already created from this request", "Request not found", …).
         if (err instanceof PysError && (err.status === 404 || err.status === 409)) {
-          return { refused: err.message?.trim() || 'This request cannot become a seller.', data: null };
+          return { refused: err.message?.trim() || 'This request cannot become a vendor.', data: null };
         }
         throw err;
       },

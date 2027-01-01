@@ -13,7 +13,7 @@ import { SHOP_OPEN } from '@/lib/shop-mode';
 export const metadata: Metadata = SHOP_OPEN
   ? {
       title: 'New ACs: split, window, cassette and tower',
-      description: 'Buy new split, window, cassette and floor-standing ACs in Mumbai, Thane and Navi Mumbai. Prices include GST; the seller is shown on every AC.',
+      description: 'Buy new split, window, cassette and floor-standing ACs in Mumbai, Thane and Navi Mumbai. Prices include GST.',
       alternates: { canonical: '/shop' },
     }
   : {
@@ -57,7 +57,7 @@ export default async function ShopPage() {
     <>
       <PageBanner
         title="New ACs"
-        intro="Prices include GST. Sold by Extreme Sales & Services unless shown otherwise."
+        intro="Prices include GST. Sold by Extreme Sales & Services."
         crumbs={[{ href: '/shop', label: 'Shop ACs' }]}
       />
       <Container className="py-8 sm:py-12">

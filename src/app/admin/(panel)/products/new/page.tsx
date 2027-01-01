@@ -13,12 +13,12 @@ export default function AdminNewProductPage() {
         All products
       </Link>
       <h1 className="text-[clamp(28px,4vw,40px)] font-bold text-ink">Add a product</h1>
-      <p className="mt-2 max-w-3xl text-muted">Choose the seller and fill in the details. It is saved as a draft; it appears in the shop only after an ESS Admin approves it.</p>
+      <p className="mt-2 max-w-3xl text-muted">Choose the vendor and fill in the details. It is saved as a draft; it appears in the shop only after an ESS Admin approves it.</p>
       <div className="mt-6">
         <Suspense
           fallback={
             <p role="status" className="text-muted">
-              Loading sellers…
+              Loading vendors…
             </p>
           }
         >

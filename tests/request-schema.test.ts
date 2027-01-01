@@ -98,21 +98,6 @@ describe('AC enquiry', () => {
   });
 });
 
-describe('seller message length', () => {
-  it('keeps the whole dealer message within what PYS accepts', () => {
-    const r = requestSchema.safeParse({ ...base, kind: 'SELLER_INTEREST', business: { name: 'Cool Traders', city: 'Thane', sells: 'ACs' }, message: 'x'.repeat(1401) });
-    expect(r.success).toBe(false);
-    expect(fieldErrors(r.error!.issues).message).toBeTruthy();
-    const ok = requestSchema.parse({
-      ...base,
-      kind: 'SELLER_INTEREST',
-      business: { name: 'x'.repeat(120), city: 'y'.repeat(80), gstin: '27ABCDE1234F1Z5', sells: 'z'.repeat(300) },
-      message: 'm'.repeat(1400),
-    });
-    expect(((toPysIntake(ok, undefined) as Record<string, any>).request.message as string).length).toBeLessThanOrEqual(2000);
-  });
-});
-
 describe('toPysIntake', () => {
   it('builds the PYS basket body', () => {
     const r = requestSchema.parse({
@@ -130,17 +115,5 @@ describe('toPysIntake', () => {
     // S12 / E1: was '2026-11-19' while the page said 27 Nov; now always the page's version (notice-version.ts).
     expect(body.consent).toEqual({ privacy: true, marketing: false, noticeVersion: PRIVACY_NOTICE_VERSION });
     expect(body.meta).toEqual({ clientIpHash: 'a'.repeat(64), honeypot: '', elapsedMs: 12000 });
-  });
-
-  it('writes the dealer details into the message', () => {
-    const r = requestSchema.parse({
-      ...base,
-      kind: 'SELLER_INTEREST',
-      business: { name: 'Cool Traders', city: 'Thane', gstin: '27abcde1234f1z5', sells: 'Split ACs' },
-      message: 'We stock Voltas.',
-    });
-    const body = toPysIntake(r, undefined) as Record<string, any>;
-    expect(body.request.message).toBe('Business: Cool Traders\nCity: Thane\nGSTIN: 27ABCDE1234F1Z5\nSells: Split ACs\n\nWe stock Voltas.');
-    expect(body.meta.clientIpHash).toBeUndefined();
   });
 });

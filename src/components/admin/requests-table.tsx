@@ -15,8 +15,8 @@ const linkStyles = 'inline-flex min-h-11 items-center font-semibold text-cool un
 function CreateSellerLink({ lead, className }: { lead: AdminLead; className?: string }) {
   if (lead.kind !== 'SELLER_INTEREST') return null;
   return (
-    <Link href={`/admin/sellers/new?fromRequest=${encodeURIComponent(lead.id)}`} aria-label={`Create seller from ${lead.intakeNumber}`} className={`${linkStyles} ${className ?? ''}`}>
-      Create seller
+    <Link href={`/admin/sellers/new?fromRequest=${encodeURIComponent(lead.id)}`} aria-label={`Create vendor from ${lead.intakeNumber}`} className={`${linkStyles} ${className ?? ''}`}>
+      Create vendor
     </Link>
   );
 }

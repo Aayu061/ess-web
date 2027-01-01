@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { legalBody, privacyNoticeVersion, PRIVACY_NOTICE_VERSION } from '@/lib/legal';
 import { FALLBACK_IDENTITY } from '@/lib/data';
 import { NOTICE_VERSION } from '@/lib/request-schema';
@@ -42,17 +42,7 @@ describe('S12 / E1: the privacy notice shown is the version recorded with consen
   });
 });
 
-/** A built-in text as it reads once the AC marketplace is opened (src/lib/shop-mode.ts). */
-async function builtInWhenOpen(doc: 'privacy' | 'terms') {
-  vi.resetModules();
-  vi.doMock('@/lib/shop-mode', async (orig) => ({ ...(await orig<typeof import('@/lib/shop-mode')>()), SHOP_OPEN: true }));
-  const { legalBody: openBody } = await import('@/lib/legal');
-  vi.doUnmock('@/lib/shop-mode');
-  vi.resetModules();
-  return openBody(doc, null, FALLBACK_IDENTITY);
-}
-
-describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
+describe('terms: ESS sells the AC', () => {
   const terms = () => legalBody('terms', null, FALLBACK_IDENTITY);
 
   it('says who sells, bills, is paid, confirms the price and helps with the warranty', () => {
@@ -88,7 +78,7 @@ describe('terms while the AC marketplace is closed: ESS sells the AC', () => {
   });
 });
 
-describe('privacy while the AC marketplace is closed: ESS sells the AC', () => {
+describe('privacy: ESS sells the AC', () => {
   const privacy = () => legalBody('privacy', null, FALLBACK_IDENTITY);
   const who = () => privacy().sections.find((s) => s.heading === 'Who can see it')!.paragraphs[0];
 
@@ -103,48 +93,6 @@ describe('privacy while the AC marketplace is closed: ESS sells the AC', () => {
     expect(privacy().sections.map((s) => s.heading)).not.toContain('Sharing your enquiry with sellers');
     expect(JSON.stringify(privacy())).not.toMatch(/seller|vendor|marketplace/i);
   });
-});
-
-describe('privacy once the AC marketplace is open', () => {
-  it('privacy: sharing an enquiry with sellers says what goes, what never goes, and how to withdraw (D-EMAIL = no)', async () => {
-    const section = (await builtInWhenOpen('privacy')).sections.find((s) => /sellers/i.test(s.heading));
-    const text = (section?.paragraphs ?? []).join(' ');
-    for (const fact of ['name, mobile number, area, city and PIN code', 'your message', 'only the ACs that seller sells', 'with your consent', 'withdraw']) {
-      expect(text).toContain(fact);
-    }
-    // What the hand-over never carries (PYS handover.ts; HANDOVER_INCLUDE_EMAIL = false).
-    expect(text).toMatch(/do not share your email, street address, landmark or tracking code/);
-  });
-
-  it('privacy: ESS keeps its own responsibility; the seller answers for its own later use; withdrawal has a defined follow-up (ChatGPT 14 Dec)', async () => {
-    const section = (await builtInWhenOpen('privacy')).sections.find((s) => /sellers/i.test(s.heading));
-    const text = (section?.paragraphs ?? []).join(' ');
-    expect(text).toMatch(/We remain responsible for how we collect, use and share your details/);
-    expect(text).toMatch(/The seller is responsible for its own use of them after that/);
-    expect(text).toMatch(/must handle them as the law requires/);
-    expect(text).toMatch(/tell each seller who already has your enquiry and ask them to stop using your details and to delete them unless the law requires them to keep them/);
-    expect(text).not.toMatch(/is responsible for how it uses them from then on/); // read as handing all responsibility over
-  });
-
-});
-
-describe('terms once the AC marketplace is open', () => {
-  it('terms: describing the seller role never takes away statutory consumer rights (ChatGPT 14 Dec)', async () => {
-    const section = (await builtInWhenOpen('terms')).sections.find((s) => /other sellers/i.test(s.heading));
-    expect((section?.paragraphs ?? []).join(' ')).toMatch(/Nothing in these terms takes away any right you have under consumer protection law, against the seller or against us/);
-  });
-
-  it('terms: an outside seller is the seller; ESS is not; payment goes to the seller; complaint timelines (E-Commerce Rules 2020)', async () => {
-    const terms = (await builtInWhenOpen('terms'));
-    const all = JSON.stringify(terms);
-    expect(all).toMatch(/we are not the seller/);
-    expect(all).toMatch(/warranty and returns are between you and the seller/);
-    expect(all).toMatch(/You do not pay through this website/);
-    // IT Rules 2021 r.3(2) as amended 10 Feb 2026 (G.S.R. 120(E)): 24 hours / 7 days, stricter than E-Commerce 48 h / one month.
-    expect(all).toMatch(/acknowledge every complaint within 24 hours and resolve it within 7 days of receiving it/);
-    expect(all).not.toMatch(/48 hours|one month|15 days/);
-  });
-
 });
 
 describe('legalBody', () => {

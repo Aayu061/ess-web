@@ -191,9 +191,9 @@ describe('handoverAction', () => {
     expect(await handoverAction('line-1-1')).toEqual({ ok: true, alreadySent: true });
   });
 
-  it('shows the 409 words from PYS (e.g. a seller that is not active)', async () => {
-    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This seller is suspended.'));
-    expect(await handoverAction('line-1-1')).toEqual({ conflict: true, error: 'This seller is suspended.' });
+  it('shows the 409 words from PYS (e.g. a vendor that is not active)', async () => {
+    adminRequest.mockRejectedValue(new PysError(409, 'CONFLICT', 'This vendor is suspended.'));
+    expect(await handoverAction('line-1-1')).toEqual({ conflict: true, error: 'This vendor is suspended.' });
   });
 
   it('refuses a bad line id without asking PYS', async () => {
@@ -221,8 +221,8 @@ describe('getHandoverText', () => {
 describe('saveNote (the chase note)', () => {
   it('posts the trimmed note to the note route', async () => {
     adminRequest.mockResolvedValue({ lineId: 'line-1-1' });
-    expect(await saveNote('line-1-1', '  Rang seller, call back Monday  ')).toEqual({ ok: true });
-    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-1-1/note', { note: 'Rang seller, call back Monday' });
+    expect(await saveNote('line-1-1', '  Rang vendor, call back Monday  ')).toEqual({ ok: true });
+    expect(adminRequest).toHaveBeenCalledWith('POST', '/enquiries/line-1-1/note', { note: 'Rang vendor, call back Monday' });
     expect(revalidatePath).toHaveBeenCalledWith('/admin/enquiries');
   });
 
@@ -252,8 +252,8 @@ describe('removeCustomerAction (S14 R2.4)', () => {
   });
 
   it.each([
-    'This enquiry was not passed to a seller.',
-    'Close this seller\'s other lines of this enquiry first.',
+    'This enquiry was not passed to a vendor.',
+    'Close this vendor\'s other lines of this enquiry first.',
     'This enquiry changed, reload it.',
     'This enquiry is not approved yet or is already closed.',
   ])('passes on "%s"', async (sentence) => {

@@ -141,7 +141,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
           )}
         </div>
         <p className="text-sm break-words text-muted">
-          Seller: {rev.sellerName ?? 'Unknown'} · Drafted by {rev.createdByName ?? 'unknown'} on {formatDate(rev.createdAt) ?? rev.createdAt}
+          Vendor: {rev.sellerName ?? 'Unknown'} · Drafted by {rev.createdByName ?? 'unknown'} on {formatDate(rev.createdAt) ?? rev.createdAt}
           {rev.submittedAt ? ` · Sent for review on ${formatDate(rev.submittedAt) ?? rev.submittedAt}` : ''}
         </p>
         {rev.reviewReason && <p className="break-words text-ink">Reason: {rev.reviewReason}</p>}
@@ -157,7 +157,7 @@ export function ListingReview({ revision: rev, roles }: { revision: RevisionView
       {actions.length > 0 && (
         <div className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
           {(actions.includes('reject') || actions.includes('close')) && (
-            <Field label={actions.includes('close') ? 'Reason (needed to close)' : 'Reason (needed to reject)'} hint={rev.authorKind === 'SELLER' ? 'The seller sees this reason.' : 'Staff see this reason.'} error={reasonError}>
+            <Field label={actions.includes('close') ? 'Reason (needed to close)' : 'Reason (needed to reject)'} hint={rev.authorKind === 'SELLER' ? 'The vendor sees this reason.' : 'Staff see this reason.'} error={reasonError}>
               {({ id, describedBy, invalid }) => (
                 <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
               )}

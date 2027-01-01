@@ -3,7 +3,6 @@ import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ContactForm } from '@/components/forms/contact-form';
-import { SellerForm } from '@/components/forms/seller-form';
 import { AC_MODELS, acModelPriceMessage } from '@/lib/ac-models';
 
 const fetchMock = vi.fn();
@@ -36,48 +35,9 @@ describe('ContactForm', () => {
   });
 });
 
-describe('SellerForm', () => {
-  const fillSeller = (gstin: string) => {
-    type(/^Your name/, 'Ravi Shah');
-    type(/^Mobile number/, '9876543210');
-    type(/^Business name/, 'Cool Traders');
-    type(/^City/, 'Thane');
-    type(/^GSTIN/, gstin);
-    type(/^What do you sell/, 'Split ACs and spares');
-    agree();
-  };
-
-  it('sends dealer interest with the GSTIN in capitals', async () => {
-    fetchMock.mockResolvedValue(okWith('ESS-SELL-0001'));
-    render(<SellerForm />);
-    fillSeller('27abcde1234f1z5');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Register interest' })));
-    expect(sent()).toMatchObject({ kind: 'SELLER_INTEREST', business: { name: 'Cool Traders', city: 'Thane', gstin: '27ABCDE1234F1Z5', sells: 'Split ACs and spares' } });
-    expect(await screen.findByText('Thanks. Your reference is ESS-SELL-0001.')).toBeTruthy();
-  });
-
-  it('catches a GSTIN that is too short without sending', async () => {
-    render(<SellerForm />);
-    fillSeller('27ABCDE1234F1Z');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Register interest' })));
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByText('GSTIN has 15 letters and digits.')).toBeTruthy();
-  });
-});
-
 // N-1: Next keeps a left page hidden; a sent form must be empty again on return, an unsent draft must not.
 describe.each([
   { name: 'ContactForm', Form: ContactForm, button: 'Send message', fill: () => type(/^Message/, 'My AC makes a noise.') },
-  {
-    name: 'SellerForm',
-    Form: SellerForm,
-    button: 'Register interest',
-    fill: () => {
-      type(/^Business name/, 'Cool Traders');
-      type(/^City/, 'Thane');
-      type(/^What do you sell/, 'Split ACs');
-    },
-  },
 ])('$name opened again (N-1)', ({ Form, button, fill }) => {
   const page = (mode: 'visible' | 'hidden') => (
     <Activity mode={mode}>

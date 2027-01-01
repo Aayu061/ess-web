@@ -139,7 +139,7 @@ export async function DoFirst() {
       items.push({
         icon: <AirVent size={20} />,
         title: `${plural(escalate, 'enquiry', 'enquiries')} to escalate`,
-        text: 'No price from the seller in time',
+        text: 'No price from the vendor in time',
         href: '/admin/enquiries',
         action: 'Open',
         tone: 'hot',
@@ -148,8 +148,8 @@ export async function DoFirst() {
     if (sellersLate > 0) {
       items.push({
         icon: <Clock size={20} />,
-        title: `${plural(sellersLate, 'seller enquiry is', 'seller enquiries are')} late`,
-        text: 'Send the details or ask the seller for a price',
+        title: `${plural(sellersLate, 'vendor enquiry is', 'vendor enquiries are')} late`,
+        text: 'Send the details or ask the vendor for a price',
         href: '/admin/enquiries',
         action: 'Open',
         tone: 'hot',
@@ -168,8 +168,8 @@ export async function DoFirst() {
     if (changes > 0) {
       items.push({
         icon: <ListChecks size={20} />,
-        title: `Decide ${plural(changes, 'seller change request', 'seller change requests')}`,
-        text: 'Company details a seller wants changed',
+        title: `Decide ${plural(changes, 'vendor change request', 'vendor change requests')}`,
+        text: 'Company details a vendor wants changed',
         href: CHANGE_REQUESTS_PATH,
         action: 'Open',
         tone: 'warn',
@@ -201,7 +201,7 @@ export async function EnquirySteps() {
         <StepBars
           steps={[
             { label: 'Asked', value: steps.asked },
-            { label: 'Sent to seller', value: steps.sentToSeller },
+            { label: 'Sent to vendor', value: steps.sentToSeller },
             { label: 'Price sent', value: steps.priced },
             { label: 'Sold', value: steps.sold },
           ]}
@@ -238,16 +238,16 @@ const ACTIVITY: Record<string, string> = {
   ESS_PRODUCT_TAKEN_DOWN: 'Taken out of the shop',
   ESS_PRODUCT_PUT_BACK: 'Put back in the shop',
   ESS_PRODUCT_DISPLAY_ORDER_SET: 'Shop order changed',
-  ESS_ENQUIRY_HANDED_OVER: 'Enquiry sent to the seller',
+  ESS_ENQUIRY_HANDED_OVER: 'Enquiry sent to the vendor',
   ESS_ENQUIRY_QUOTED: 'Price sent',
   ESS_ENQUIRY_REQUOTED: 'Price changed',
   ESS_ENQUIRY_CLOSED: 'Enquiry closed',
   ESS_ENQUIRY_NOTED: 'Note added to an enquiry',
   ESS_ENQUIRY_CUSTOMER_REMOVED: 'Customer details removed from an enquiry',
-  ESS_SELLER_CREATED: 'Seller added',
-  ESS_SELLER_UPDATED: 'Seller details changed',
-  ESS_SELLER_VERIFIED: 'Seller verified',
-  ESS_SELLER_STATUS_CHANGED: 'Seller status changed',
+  ESS_SELLER_CREATED: 'Vendor added',
+  ESS_SELLER_UPDATED: 'Vendor details changed',
+  ESS_SELLER_VERIFIED: 'Vendor verified',
+  ESS_SELLER_STATUS_CHANGED: 'Vendor status changed',
   ESS_PRODUCT_PHOTO_DELETED: 'Product photo deleted',
   ESS_CONTENT_PUBLISHED: 'Website text published',
   ESS_CATALOG_DISPLAY_UPDATED: 'Services shown changed',
@@ -267,7 +267,7 @@ export async function RecentActivity() {
       {!activity ? (
         <CouldNotLoad what="recent activity" />
       ) : items.length === 0 ? (
-        <Nothing icon={<Clock size={20} />} title="No activity yet" text="What your team and sellers do shows here." />
+        <Nothing icon={<Clock size={20} />} title="No activity yet" text="What your team and vendors do shows here." />
       ) : (
         <ActivityList items={items} />
       )}

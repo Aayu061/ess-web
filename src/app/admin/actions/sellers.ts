@@ -87,7 +87,7 @@ function failure(err: unknown, what: What, fromRequest = false): SellerActionSta
     }
     if (err.status === 400) return { error: SELLER_MESSAGES.notSaved };
   }
-  console.error(`Seller ${what} in PYS failed`, err instanceof PysError ? `${err.status} ${err.code}` : err instanceof Error ? err.name : 'unknown');
+  console.error(`Vendor ${what} in PYS failed`, err instanceof PysError ? `${err.status} ${err.code}` : err instanceof Error ? err.name : 'unknown');
   return { error: SELLER_MESSAGES.unreachable };
 }
 

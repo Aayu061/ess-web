@@ -180,7 +180,7 @@ describe('PhotoPicker', () => {
   });
 });
 
-const chooseSeller = (id = ESS_SELLER_ID) => fireEvent.change(screen.getByLabelText(/^Seller/), { target: { value: id } });
+const chooseSeller = (id = ESS_SELLER_ID) => fireEvent.change(screen.getByLabelText(/^Vendor/), { target: { value: id } });
 
 describe('ProductForm (new listing)', () => {
   it('before the page is ready, pressing the button cannot put the details in the address (no GET form)', () => {
@@ -189,10 +189,10 @@ describe('ProductForm (new listing)', () => {
     for (const tag of forms) expect(tag).toMatch(/method="post"|action="javascript:/i);
   });
 
-  it('offers the given sellers in a picker, and no stock, shop order, product id or "show" box', () => {
+  it('offers the given vendors in a picker, and no stock, shop order, product id or "show" box', () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
-    const picker = screen.getByLabelText(/^Seller/) as HTMLSelectElement;
-    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual(['Choose a seller…', 'Acme Traders (ACME, waiting for review)', 'Extreme Sales Service (ESS)']);
+    const picker = screen.getByLabelText(/^Vendor/) as HTMLSelectElement;
+    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual(['Choose a vendor…', 'Acme Traders (ACME, waiting for review)', 'Extreme Sales Service (ESS)']);
     for (const label of [/^Units in stock/, /^Order in the shop/, /^Product ID/, 'Show on the website']) expect(screen.queryByLabelText(label)).toBeNull();
     expect(screen.getByText(/saved as a draft/i)).toBeTruthy();
   });
@@ -244,11 +244,11 @@ describe('ProductForm (new listing)', () => {
     await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
-  it('needs a seller before anything is sent', async () => {
+  it('needs a vendor before anything is sent', async () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
     type(/^Name/, 'Voltas 1.5 Ton Window AC');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('Choose the seller this product belongs to.')).toBeTruthy();
+    expect(await screen.findByText('Choose the vendor this product belongs to.')).toBeTruthy();
     expect(createListingAction).not.toHaveBeenCalled();
   });
 
@@ -264,7 +264,7 @@ describe('ProductForm (new listing)', () => {
     expect(createListingAction).not.toHaveBeenCalled();
   });
 
-  it('saves the draft once for the chosen seller, even on a double click, and keeps what was typed when PYS refuses', async () => {
+  it('saves the draft once for the chosen vendor, even on a double click, and keeps what was typed when PYS refuses', async () => {
     let finish: (s: State) => void = () => {};
     createListingAction.mockImplementation(() => new Promise((r) => (finish = r)));
     render(<ProductForm mode="create" sellers={SELLERS} />);
@@ -303,11 +303,11 @@ describe('ProductForm (change a live product)', () => {
     for (const tag of forms) expect(tag).toMatch(/method="post"|action="javascript:/i);
   });
 
-  it("starts with the product's details and its photo chosen, with no seller picker", async () => {
+  it("starts with the product's details and its photo chosen, with no vendor picker", async () => {
     render(<ProductForm mode="change" product={product()} />);
     expect(field(/^Name/).value).toBe('Daikin 1.5 Ton 5 Star Inverter Split AC');
     expect(field(/^Price/).value).toBe('45990');
-    expect(screen.queryByLabelText(/^Seller/)).toBeNull();
+    expect(screen.queryByLabelText(/^Vendor/)).toBeNull();
     await screen.findByRole('radio', { name: UPLOADED_NAME });
     // The live product's photo is preselected.
     const live = screen.getByRole('radio', { name: /daikin-ftkm71u\.jpg/ }) as HTMLInputElement;
@@ -690,13 +690,13 @@ describe('ProductEditScreen', () => {
 });
 
 describe('ProductNewScreen', () => {
-  it('lists only ACTIVE and PENDING_REVIEW sellers in the picker', async () => {
+  it('lists only ACTIVE and PENDING_REVIEW vendors in the picker', async () => {
     const mk = (id: string, name: string, status: string) => ({ id, code: name.toUpperCase(), name, status });
     answers.set('/sellers', {
       sellers: [mk('1', 'Alpha', 'ACTIVE'), mk('2', 'Beta', 'PENDING_REVIEW'), mk('3', 'Gamma', 'SUSPENDED'), mk('4', 'Delta', 'REJECTED')],
     });
     render((await ProductNewScreen()) as ReactElement);
-    const picker = screen.getByLabelText(/^Seller/) as HTMLSelectElement;
+    const picker = screen.getByLabelText(/^Vendor/) as HTMLSelectElement;
     expect(Array.from(picker.options).map((o) => o.value)).toEqual(['', '1', '2']);
   });
 });

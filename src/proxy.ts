@@ -183,7 +183,7 @@ export const config = {
     '/shop/:id',
     '/admin/:path*',
     '/seller/:path*',
-    // Only an address that came from the switched-off /sell (closedSellRedirect).
+    // Only an address that came from the old /sell (closedSellRedirect).
     { source: '/contact', has: [{ type: 'query', key: 'from', value: 'sell' }] },
   ],
 };

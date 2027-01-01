@@ -194,7 +194,7 @@ describe('the panels', () => {
 
   it('shows the steps, the most asked ACs and only activity it has a sentence for', async () => {
     await show(EnquirySteps());
-    expect([...panel('From enquiry to sale').querySelectorAll('li')].map((li) => li.textContent)).toEqual(['33Asked', '27Sent to seller', '24Price sent', '9Sold']);
+    expect([...panel('From enquiry to sale').querySelectorAll('li')].map((li) => li.textContent)).toEqual(['33Asked', '27Sent to vendor', '24Price sent', '9Sold']);
     await show(MostAsked());
     expect(within(panel('Most asked ACs')).getByText('Daikin 2 ton')).toBeTruthy();
     await show(RecentActivity());
@@ -224,14 +224,14 @@ describe('Do these first', () => {
     expect(links()).toEqual(['/admin/enquiries', '/admin/enquiries', '/admin/requests?status=PENDING_REVIEW', '/admin/sellers/changes']);
   });
 
-  it("late lines of other sellers have their own row; ESS's own late ones are not counted twice", async () => {
+  it("late lines of other vendors have their own row; ESS's own late ones are not counted twice", async () => {
     answers.set('/overview', overview({ enquiries: { overdue: 3, escalate: 0 } }));
     await show(DoFirst());
-    expect(screen.getByText('2 seller enquiries are late')).toBeTruthy();
+    expect(screen.getByText('2 vendor enquiries are late')).toBeTruthy();
     cleanup();
     answers.set('/overview', overview({ enquiries: { overdue: 1, escalate: 0 } }));
     await show(DoFirst());
-    expect(screen.queryByText(/^\d+ seller enquir/)).toBeNull();
+    expect(screen.queryByText(/^\d+ vendor enquir/)).toBeNull();
   });
 
   it('shows only pages this role can open', async () => {

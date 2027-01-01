@@ -127,7 +127,7 @@ export const LISTING_MESSAGES = {
   notSent: 'This listing is not ready to send for review.',
   nothingToSave: 'Nothing to save. Change something first.',
   photoForReview: 'Upload a photo before sending for review',
-  chooseSeller: 'Choose the seller this product belongs to.',
+  chooseSeller: 'Choose the vendor this product belongs to.',
   reason: 'A reason is needed to reject a listing.',
   closeReason: 'A reason is needed to close a draft.',
   reasonTooLong: 'Keep the reason to 500 characters or fewer.',
@@ -144,18 +144,18 @@ export const LISTING_MESSAGES = {
   withdrawn: 'Withdrawn.',
   approved: 'Approved. The change is live.',
   rejected: 'Rejected.',
-  closed: 'Closed. The seller sees the reason and can start again.',
+  closed: 'Closed. The vendor sees the reason and can start again.',
   photoCheck: 'The photo could not be checked just now. Please try again.',
   openDraft: 'This product already has a change waiting. Open it to continue.',
-  sellerSent: 'Sent by the seller. You can approve or reject it.',
-  sellerDraft: 'The seller has not sent this draft for review yet.',
-  sellerDraftClose: 'If it was left behind, you can close it. The draft and its history are kept, and the seller sees your reason.',
+  sellerSent: 'Sent by the vendor. You can approve or reject it.',
+  sellerDraft: 'The vendor has not sent this draft for review yet.',
+  sellerDraftClose: 'If it was left behind, you can close it. The draft and its history are kept, and the vendor sees your reason.',
 } as const;
 
 /** S14 R2.2: who took a hidden product down, as the admin product page says it. */
 export const TAKEN_DOWN_LABEL: Record<'STAFF' | 'SELLER', string> = {
   STAFF: 'Taken down by ESS',
-  SELLER: 'Taken down by the seller',
+  SELLER: 'Taken down by the vendor',
 };
 
 /** The decision ESS took, for "… by <name> on <date>"; null when nobody at ESS decided. */

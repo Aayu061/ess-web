@@ -83,7 +83,7 @@ export function SellerVerificationForm({ seller }: { seller: AdminSeller }) {
   return (
     <form onSubmit={submit} noValidate aria-label="Record verification" className="p-card flex flex-col gap-4 rounded-[24px] p-4 text-ink sm:p-5">
       <h2 className="text-xl font-bold">Record verification</h2>
-      <p className="text-muted">Check the seller on the GST portal and by phone, then record what you saw. This replaces any earlier verification.</p>
+      <p className="text-muted">Check the vendor on the GST portal and by phone, then record what you saw. This replaces any earlier verification.</p>
       <div className="flex flex-col gap-1.5">
         <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-line px-3 py-2.5 has-checked:border-cool">
           <input
@@ -223,7 +223,7 @@ export function SellerStatusActions({ seller, roles }: { seller: AdminSeller; ro
       {missing.length > 0 && (
         <div role="region" aria-labelledby="missing-h" className="rounded-2xl border border-line p-3">
           <p id="missing-h" className="font-semibold">
-            Before this seller can be activated
+            Before this vendor can be activated
           </p>
           <ul className="mt-1 list-disc pl-6 text-muted">
             {missing.map((m) => (

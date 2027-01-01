@@ -350,7 +350,7 @@ function QuoteSummary({ line }: { line: AdminEnquiryLine }) {
       <p className="text-sm text-muted tabular-nums">
         {line.quantity > 1 ? `Per AC, GST included. For ${line.quantity} ACs: ${formatInr(total * line.quantity)}` : 'Per AC, GST included.'}
       </p>
-      {line.quotedVia === 'SELLER' && <p className="text-sm font-semibold">Price from the seller</p>}
+      {line.quotedVia === 'SELLER' && <p className="text-sm font-semibold">Price from the vendor</p>}
       {note && (
         <div className="mt-1">
           <p className="text-sm text-muted">Note shown to the customer</p>
@@ -430,10 +430,10 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
       <p className="font-semibold wrap-anywhere">Details for {line.seller?.name}</p>
       {line.sellerNotifiedAt ? (
         <p>
-          {line.sellerNotifiedVia === 'AUTO' ? "Shown in the seller's account since" : 'Details sent to the seller on'} {formatReceived(line.sellerNotifiedAt)}
+          {line.sellerNotifiedVia === 'AUTO' ? "Shown in the vendor's account since" : 'Details sent to the vendor on'} {formatReceived(line.sellerNotifiedAt)}
         </p>
       ) : (
-        <p className="text-sm text-muted">Copy the details, send them to the seller, then mark them as sent.</p>
+        <p className="text-sm text-muted">Copy the details, send them to the vendor, then mark them as sent.</p>
       )}
       <div className="flex flex-wrap gap-3">
         <PendingButton type="button" variant="glass" size="sm" pending={copying} pendingLabel="Copying…" onClick={copy}>
@@ -441,13 +441,13 @@ function Handover({ line, onResult }: { line: AdminEnquiryLine; onResult: Result
         </PendingButton>
         {!line.sellerNotifiedAt && (
           <PendingButton type="button" size="sm" pending={marking} pendingLabel="Saving…" onClick={mark}>
-            Mark as sent to the seller
+            Mark as sent to the vendor
           </PendingButton>
         )}
       </div>
       <div role="status">{copyNote && <p className="text-sm font-semibold">{copyNote}</p>}</div>
       {shown !== null && (
-        <Field label="Details to send to the seller">
+        <Field label="Details to send to the vendor">
           {({ id }) => <Textarea id={id} ref={boxRef} readOnly rows={8} value={shown} />}
         </Field>
       )}
@@ -538,7 +538,7 @@ function RemoveCustomer({ lineId, onResult }: { lineId: string; onResult: Result
   if (!asking) {
     return (
       <Button ref={openerRef} variant="glass" size="sm" className="max-w-full self-start py-2 text-center whitespace-normal" onClick={() => setAsking(true)}>
-        Remove customer details from the seller
+        Remove customer details from the vendor
       </Button>
     );
   }
@@ -573,13 +573,13 @@ function Timing({ line }: { line: AdminEnquiryLine }) {
   const badge = open ? dueLabel(line.due) : null;
   return (
     <div className="flex flex-col gap-1">
-      {line.seller && <p className="font-semibold wrap-anywhere">Seller: {line.seller.name}</p>}
-      {line.seller && line.seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Seller status: {sellerStatusLabel(line.seller.status as SellerStatus)}</p>}
+      {line.seller && <p className="font-semibold wrap-anywhere">Vendor: {line.seller.name}</p>}
+      {line.seller && line.seller.status !== 'ACTIVE' && <p className="text-sm font-semibold text-heat-text">Vendor status: {sellerStatusLabel(line.seller.status as SellerStatus)}</p>}
       {open && line.waitingSince && <p className="text-sm text-muted tabular-nums">Waiting since {formatReceived(line.waitingSince)}</p>}
       {badge && (
         <p className={`self-start rounded-full px-3 py-1 text-sm font-semibold ${badge.tone === 'escalate' ? 'bg-heat/10 text-heat-text' : 'bg-taxi/30 text-ink'}`}>{badge.text}</p>
       )}
-      {open && line.due.handoverDueAt && isOutside(line) && !line.sellerNotifiedAt && <p className="text-sm text-muted tabular-nums">Details due to the seller by {formatReceived(line.due.handoverDueAt)}</p>}
+      {open && line.due.handoverDueAt && isOutside(line) && !line.sellerNotifiedAt && <p className="text-sm text-muted tabular-nums">Details due to the vendor by {formatReceived(line.due.handoverDueAt)}</p>}
       {line.status === 'QUOTE_PENDING' && line.due.priceDueAt && <p className="text-sm text-muted tabular-nums">Price due by {formatReceived(line.due.priceDueAt)}</p>}
       {line.status === 'QUOTE_PENDING' && line.due.escalateAt && <p className="text-sm text-muted tabular-nums">Escalate from {formatReceived(line.due.escalateAt)}</p>}
     </div>
@@ -698,7 +698,7 @@ export function EnquiryRow({ line, onNotice }: { line: AdminEnquiryLine; onNotic
               {line.closeNote && <p className="whitespace-pre-line">{line.closeNote}</p>}
             </div>
           )}
-          {line.customerRemovedAt && <p className="font-semibold">Removed from the seller&apos;s view on {formatReceived(line.customerRemovedAt)}</p>}
+          {line.customerRemovedAt && <p className="font-semibold">Removed from the vendor&apos;s view on {formatReceived(line.customerRemovedAt)}</p>}
           {/* Strictly null: an older PYS sends no field and has no way to remove. */}
           {!isOpen(line) && isOutside(line) && line.sellerNotifiedAt !== null && line.customerRemovedAt === null && <RemoveCustomer lineId={line.lineId} onResult={onResult} />}
           {message && <Problem>{message}</Problem>}

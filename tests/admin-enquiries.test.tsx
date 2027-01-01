@@ -484,19 +484,19 @@ describe('the AC enquiries screen', () => {
   });
 });
 
-describe('F6-11: seller filter on the screen', () => {
+describe('F6-11: vendor filter on the screen', () => {
   const screenFor = async (searchParams: Record<string, string>) =>
     render((await EnquiriesScreen({ searchParams: Promise.resolve(searchParams) })) as ReactElement);
 
-  it('offers every seller and asks PYS for one seller only when chosen', async () => {
+  it('offers every vendor and asks PYS for one vendor only when chosen', async () => {
     answers.set('/enquiries', { enquiries: [line()] });
     answers.set(`/enquiries?sellerId=${SELLER_COOL}`, { enquiries: [outside()] });
     answers.set('/sellers', SELLERS);
     await screenFor({ seller: SELLER_COOL });
     expect(adminRequest).toHaveBeenCalledWith('GET', `/enquiries?sellerId=${SELLER_COOL}`);
-    const select = screen.getByLabelText('Seller') as HTMLSelectElement;
+    const select = screen.getByLabelText('Vendor') as HTMLSelectElement;
     expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
-      ['', 'All sellers'],
+      ['', 'All vendors'],
       [SELLER_ESS, 'Extreme Sales Service'],
       [SELLER_COOL, 'Cool Air Traders'],
     ]);
@@ -510,7 +510,7 @@ describe('F6-11: seller filter on the screen', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
-  it('ignores a seller that is not a valid id and never sends it on', async () => {
+  it('ignores a vendor that is not a valid id and never sends it on', async () => {
     answers.set('/enquiries', { enquiries: [line()] });
     answers.set('/sellers', SELLERS);
     await screenFor({ seller: '../../x?y=1' });
@@ -518,22 +518,22 @@ describe('F6-11: seller filter on the screen', () => {
     expect(adminRequest).not.toHaveBeenCalledWith('GET', expect.stringContaining('x?y'));
   });
 
-  it('still shows the lines when the seller list cannot be read (no filter then)', async () => {
+  it('still shows the lines when the vendor list cannot be read (no filter then)', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     answers.set('/enquiries', { enquiries: [line()] });
     answers.set('/sellers', new PysError(503, 'PYS_UNREACHABLE', 'down'));
     await screenFor({});
     expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.queryByLabelText('Seller')).toBeNull();
+    expect(screen.queryByLabelText('Vendor')).toBeNull();
     log.mockRestore();
   });
 });
 
-describe('F6-11: the seller, waiting since, and hand-over', () => {
-  it('shows the seller as text and "Waiting since" for an open line', () => {
+describe('F6-11: the vendor, waiting since, and hand-over', () => {
+  it('shows the vendor as text and "Waiting since" for an open line', () => {
     render(<EnquiryRow line={outside({ seller: { id: SELLER_COOL, code: 'COOL', name: '<b>Cool</b> Traders', isFirstParty: false, status: 'SUSPENDED' } })} />);
-    expect(screen.getByText('Seller: <b>Cool</b> Traders')).toBeTruthy();
-    expect(screen.getByText('Seller status: Suspended')).toBeTruthy();
+    expect(screen.getByText('Vendor: <b>Cool</b> Traders')).toBeTruthy();
+    expect(screen.getByText('Vendor status: Suspended')).toBeTruthy();
     expect(screen.getByText('Waiting since 20 Nov 2026, 3:20 pm')).toBeTruthy();
     expect(document.querySelector('article b')).toBeNull();
   });
@@ -547,17 +547,17 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
     render(<EnquiryRow line={outside()} />);
     const send = sendButton();
     expect(send.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText('Send details to the seller first')).toBeTruthy();
-    expect(send.getAttribute('aria-describedby')).toBe(screen.getByText('Send details to the seller first').id);
+    expect(screen.getByText('Send details to the vendor first')).toBeTruthy();
+    expect(send.getAttribute('aria-describedby')).toBe(screen.getByText('Send details to the vendor first').id);
     fireEvent.change(priceBox(), { target: { value: '40500' } });
     fireEvent.click(send);
     expect(sendPrice).not.toHaveBeenCalled();
   });
 
-  it('allows Send price once the seller was told', async () => {
+  it('allows Send price once the vendor was told', async () => {
     render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-21T10:00:00Z' })} />);
     expect(sendButton().getAttribute('aria-disabled')).toBeNull();
-    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    expect(screen.queryByText('Send details to the vendor first')).toBeNull();
     fireEvent.change(priceBox(), { target: { value: '40500' } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(sendPrice).toHaveBeenCalledTimes(1));
@@ -566,9 +566,9 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
   it('needs no hand-over for ESS (first-party) lines', () => {
     render(<EnquiryRow line={line()} />);
     expect(sendButton().getAttribute('aria-disabled')).toBeNull();
-    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    expect(screen.queryByText('Send details to the vendor first')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy details' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Mark as sent to the seller/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mark as sent to the vendor/ })).toBeNull();
   });
 
   it('"Copy details" copies exactly the text PYS gives, as typed', async () => {
@@ -580,8 +580,8 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(text));
     expect(getHandoverText).toHaveBeenCalledWith('line-3-1');
-    expect(await screen.findByText('Details copied. Paste them to the seller, then mark them as sent.')).toBeTruthy();
-    expect((screen.getByLabelText('Details to send to the seller') as HTMLTextAreaElement).value).toBe(text);
+    expect(await screen.findByText('Details copied. Paste them to the vendor, then mark them as sent.')).toBeTruthy();
+    expect((screen.getByLabelText('Details to send to the vendor') as HTMLTextAreaElement).value).toBe(text);
     expect(handoverAction).not.toHaveBeenCalled();
   });
 
@@ -595,7 +595,7 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
     render(<EnquiryRow line={outside()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
     expect(await screen.findByText(/Select and copy them yourself/)).toBeTruthy();
-    const box = screen.getByLabelText('Details to send to the seller') as HTMLTextAreaElement;
+    const box = screen.getByLabelText('Details to send to the vendor') as HTMLTextAreaElement;
     expect(box.value).toBe(text);
     expect(box.readOnly).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(box));
@@ -610,26 +610,26 @@ describe('F6-11: the seller, waiting since, and hand-over', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
-  it('"Mark as sent to the seller" tells PYS and says it is done', async () => {
+  it('"Mark as sent to the vendor" tells PYS and says it is done', async () => {
     const notices: string[] = [];
     render(<EnquiryRow line={outside()} onNotice={(n) => notices.push(n.text)} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the seller' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the vendor' }));
     await waitFor(() => expect(handoverAction).toHaveBeenCalledWith('line-3-1'));
-    await waitFor(() => expect(notices).toContain('Marked as sent to the seller. You can now send a price.'));
+    await waitFor(() => expect(notices).toContain('Marked as sent to the vendor. You can now send a price.'));
   });
 
-  it('after the hand-over shows when the seller was told instead of the button', () => {
+  it('after the hand-over shows when the vendor was told instead of the button', () => {
     render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-21T10:00:00Z' })} />);
-    expect(screen.getByText('Details sent to the seller on 21 Nov 2026, 3:30 pm')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Mark as sent to the seller' })).toBeNull();
+    expect(screen.getByText('Details sent to the vendor on 21 Nov 2026, 3:30 pm')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark as sent to the vendor' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Copy details' })).toBeTruthy();
   });
 
   it('shows the PYS message when the hand-over is refused (a 409)', async () => {
-    handoverAction.mockImplementation(async () => ({ conflict: true, error: 'This seller is suspended.' }));
+    handoverAction.mockImplementation(async () => ({ conflict: true, error: 'This vendor is suspended.' }));
     render(<EnquiryRow line={outside()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the seller' }));
-    expect(await screen.findByText('This seller is suspended.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent to the vendor' }));
+    expect(await screen.findByText('This vendor is suspended.')).toBeTruthy();
   });
 });
 
@@ -660,7 +660,7 @@ describe('F6-17: deadlines, badges and the chase note', () => {
     expect(screen.getAllByText('Overdue')).toHaveLength(1);
     expect(screen.getAllByText('Escalate')).toHaveLength(1);
     expect(within(screen.getByRole('article', { name: 'Third AC' })).queryByText(/^(Overdue|Escalate)$/)).toBeNull();
-    expect(screen.getAllByText('Details due to the seller by 21 Nov 2026, 1:00 pm').length).toBe(3);
+    expect(screen.getAllByText('Details due to the vendor by 21 Nov 2026, 1:00 pm').length).toBe(3);
     expect(screen.getAllByText('Price due by 23 Nov 2026, 1:00 pm').length).toBe(3);
     expect(screen.getAllByText('Escalate from 28 Nov 2026, 1:00 pm').length).toBe(3);
   });
@@ -673,13 +673,13 @@ describe('F6-17: deadlines, badges and the chase note', () => {
 
   it('saves the chase note through the note route, starting with the note already saved', async () => {
     const notices: string[] = [];
-    render(<EnquiryRow line={outside({ closeNote: 'Rang seller Monday' })} onNotice={(n) => notices.push(n.text)} />);
+    render(<EnquiryRow line={outside({ closeNote: 'Rang vendor Monday' })} onNotice={(n) => notices.push(n.text)} />);
     const box = screen.getByLabelText('Chase note') as HTMLTextAreaElement;
-    expect(box.value).toBe('Rang seller Monday');
+    expect(box.value).toBe('Rang vendor Monday');
     expect(box.getAttribute('maxlength')).toBe('500');
-    fireEvent.change(box, { target: { value: 'Seller will answer Tuesday' } });
+    fireEvent.change(box, { target: { value: 'Vendor will answer Tuesday' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
-    await waitFor(() => expect(saveNote).toHaveBeenCalledWith('line-3-1', 'Seller will answer Tuesday'));
+    await waitFor(() => expect(saveNote).toHaveBeenCalledWith('line-3-1', 'Vendor will answer Tuesday'));
     await waitFor(() => expect(notices).toContain('Note saved.'));
   });
 
@@ -693,7 +693,7 @@ describe('F6-17: deadlines, badges and the chase note', () => {
   it('shows no chase note box on a closed line, but shows the reason and note', () => {
     render(<EnquiryRow line={quoted({ status: 'CANCELLED', closeReason: 'SELLER_NO_RESPONSE', closeNote: 'Gave up <i>today</i>' })} />);
     expect(screen.queryByLabelText('Chase note')).toBeNull();
-    expect(screen.getByText('Reason: Seller did not answer')).toBeTruthy();
+    expect(screen.getByText('Reason: Vendor did not answer')).toBeTruthy();
     expect(screen.getByText('Gave up <i>today</i>')).toBeTruthy();
   });
 });
@@ -704,7 +704,7 @@ describe('the close dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Not taken' }));
     const select = screen.getByLabelText(/Why was it not taken/) as HTMLSelectElement;
     expect([...select.options].filter((o) => o.value).map((o) => [o.value, o.textContent])).toEqual([
-      ['SELLER_NO_RESPONSE', 'Seller did not answer'],
+      ['SELLER_NO_RESPONSE', 'Vendor did not answer'],
       ['CUSTOMER_NOT_INTERESTED', 'Customer not interested'],
       ['OTHER', 'Other'],
     ]);
@@ -732,28 +732,28 @@ describe('the close dialog', () => {
   });
 });
 
-describe('R10-5 amended: Sold for a suspended seller', () => {
+describe('R10-5 amended: Sold for a suspended vendor', () => {
   const suspended = { id: SELLER_COOL, code: 'COOL', name: 'Cool Air Traders', isFirstParty: false, status: 'SUSPENDED' as const };
 
-  it('offers Sold and Not taken on a QUOTED line of a suspended seller', () => {
+  it('offers Sold and Not taken on a QUOTED line of a suspended vendor', () => {
     render(<EnquiryRow line={quoted({ seller: suspended })} />);
     expect(screen.getByRole('button', { name: 'Sold' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
   });
 
-  it('offers only Not taken on a QUOTE_PENDING line of a suspended seller', () => {
+  it('offers only Not taken on a QUOTE_PENDING line of a suspended vendor', () => {
     render(<EnquiryRow line={outside({ seller: suspended })} />);
     expect(screen.queryByRole('button', { name: 'Sold' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
   });
 
-  it('offers no Sold on a QUOTED line of a PENDING_REVIEW seller', () => {
+  it('offers no Sold on a QUOTED line of a PENDING_REVIEW vendor', () => {
     render(<EnquiryRow line={quoted({ seller: { ...suspended, status: 'PENDING_REVIEW' as never } })} />);
     expect(screen.queryByRole('button', { name: 'Sold' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Not taken' })).toBeTruthy();
   });
 
-  it('still offers Sold on a QUOTE_PENDING line of an active seller', () => {
+  it('still offers Sold on a QUOTE_PENDING line of an active vendor', () => {
     render(<EnquiryRow line={outside()} />);
     expect(screen.getByRole('button', { name: 'Sold' })).toBeTruthy();
   });
@@ -795,19 +795,19 @@ describe('PR 7 final fixes', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true });
     render(<EnquiryRow line={outside()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
-    expect(await screen.findByLabelText('Details to send to the seller')).toBeTruthy();
-    getHandoverText.mockImplementationOnce(async () => ({ conflict: true, error: 'This seller is suspended.' }));
+    expect(await screen.findByLabelText('Details to send to the vendor')).toBeTruthy();
+    getHandoverText.mockImplementationOnce(async () => ({ conflict: true, error: 'This vendor is suspended.' }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
-    expect(await screen.findByText('This seller is suspended.')).toBeTruthy();
-    expect(screen.queryByLabelText('Details to send to the seller')).toBeNull();
+    expect(await screen.findByText('This vendor is suspended.')).toBeTruthy();
+    expect(screen.queryByLabelText('Details to send to the vendor')).toBeNull();
   });
 
-  it('renders a line that arrives without a seller (older PYS), with no hand-over and Quote not held', () => {
+  it('renders a line that arrives without a vendor (older PYS), with no hand-over and Quote not held', () => {
     const l = outside({ lineId: 'old' }) as Partial<AdminEnquiryLine>;
     delete l.seller;
     render(<EnquiryRow line={l as AdminEnquiryLine} />);
     expect(screen.queryByRole('button', { name: 'Copy details' })).toBeNull();
-    expect(screen.queryByText('Send details to the seller first')).toBeNull();
+    expect(screen.queryByText('Send details to the vendor first')).toBeNull();
     expect(sendButton().getAttribute('aria-disabled')).toBeNull();
   });
 });
@@ -839,29 +839,29 @@ describe('lines from an older PYS (before the marketplace fields)', () => {
   });
 });
 
-describe('S14 R2.3: the staff row with a seller who has their own login', () => {
+describe('S14 R2.3: the staff row with a vendor who has their own login', () => {
   const sent = (via: 'AUTO' | 'STAFF', extra: Partial<AdminEnquiryLine> = {}) =>
     outside({ sellerNotifiedAt: '2026-11-20T10:00:00Z', sellerNotifiedVia: via, ...extra });
 
-  it('says "Shown in the seller\'s account since" for AUTO, and keeps the old words otherwise', () => {
+  it('says "Shown in the vendor\'s account since" for AUTO, and keeps the old words otherwise', () => {
     render(<EnquiryRow line={sent('AUTO')} />);
-    expect(screen.getByText(/^Shown in the seller's account since 20 Nov 2026/)).toBeTruthy();
-    expect(screen.queryByText(/Details sent to the seller on/)).toBeNull();
+    expect(screen.getByText(/^Shown in the vendor's account since 20 Nov 2026/)).toBeTruthy();
+    expect(screen.queryByText(/Details sent to the vendor on/)).toBeNull();
     cleanup();
     render(<EnquiryRow line={sent('STAFF')} />);
-    expect(screen.getByText(/^Details sent to the seller on 20 Nov 2026/)).toBeTruthy();
+    expect(screen.getByText(/^Details sent to the vendor on 20 Nov 2026/)).toBeTruthy();
     cleanup();
     // an older PYS answer has no sellerNotifiedVia at all
     render(<EnquiryRow line={outside({ sellerNotifiedAt: '2026-11-20T10:00:00Z' })} />);
-    expect(screen.getByText(/^Details sent to the seller on 20 Nov 2026/)).toBeTruthy();
+    expect(screen.getByText(/^Details sent to the vendor on 20 Nov 2026/)).toBeTruthy();
   });
 
-  it('says "Price from the seller" for quotedVia SELLER only', () => {
+  it('says "Price from the vendor" for quotedVia SELLER only', () => {
     render(<EnquiryRow line={quoted({ quotedVia: 'SELLER' })} />);
-    expect(screen.getByText('Price from the seller')).toBeTruthy();
+    expect(screen.getByText('Price from the vendor')).toBeTruthy();
     cleanup();
     render(<EnquiryRow line={quoted({ quotedVia: 'STAFF' })} />);
-    expect(screen.queryByText('Price from the seller')).toBeNull();
+    expect(screen.queryByText('Price from the vendor')).toBeNull();
   });
 
   const submit = async (row: AdminEnquiryLine, button: string) => {
@@ -895,13 +895,13 @@ describe('S14 R2.3: the staff row with a seller who has their own login', () => 
   });
 });
 
-describe('removing the customer from the seller’s view (S14 R2.4)', () => {
-  const REMOVE = 'Remove customer details from the seller';
+describe('removing the customer from the vendor’s view (S14 R2.4)', () => {
+  const REMOVE = 'Remove customer details from the vendor';
   const closed = (extra: Partial<AdminEnquiryLine> = {}) =>
     outside({ status: 'FULFILLED', sellerNotifiedAt: '2026-11-21T09:00:00Z', customerRemovedAt: null, ...extra });
   const remove = () => screen.queryByRole('button', { name: REMOVE });
 
-  it.each(['FULFILLED', 'CANCELLED'] as const)('a %s row of an outside seller has the button', (status) => {
+  it.each(['FULFILLED', 'CANCELLED'] as const)('a %s row of an outside vendor has the button', (status) => {
     render(<EnquiryRow line={closed({ status })} />);
     expect(remove()).toBeTruthy();
   });
@@ -910,24 +910,24 @@ describe('removing the customer from the seller’s view (S14 R2.4)', () => {
     ['ESS’s own row', line({ status: 'FULFILLED', sellerNotifiedAt: '2026-11-21T09:00:00Z', customerRemovedAt: null })],
     ['an open row', closed({ status: 'QUOTED', quote: { total: 1, note: null, at: null } })],
     ['a waiting row', closed({ status: 'QUOTE_PENDING' })],
-    ['a row never sent to the seller', closed({ sellerNotifiedAt: null })],
+    ['a row never sent to the vendor', closed({ sellerNotifiedAt: null })],
     ['a row from an older PYS', closed({ customerRemovedAt: undefined })],
-    ['a row without a seller (older PYS)', line({ status: 'FULFILLED', seller: undefined })],
+    ['a row without a vendor (older PYS)', line({ status: 'FULFILLED', seller: undefined })],
   ])('%s does not', (_name, row) => {
     render(<EnquiryRow line={row} />);
     expect(remove()).toBeNull();
-    expect(screen.queryByText(/Removed from the seller/)).toBeNull();
+    expect(screen.queryByText(/Removed from the vendor/)).toBeNull();
   });
 
   it('asks first, then removes, and says so above the list', async () => {
     render(<EnquiryList lines={[closed()]} emptyText="None" />);
     fireEvent.click(remove()!);
-    const group = screen.getByRole('group', { name: 'The seller will no longer see this customer. This cannot be undone.' });
-    expect(group.textContent).toContain('Details the seller has already seen or received cannot be taken back.');
+    const group = screen.getByRole('group', { name: 'The vendor will no longer see this customer. This cannot be undone.' });
+    expect(group.textContent).toContain('Details the vendor has already seen or received cannot be taken back.');
     expect(removeCustomerAction).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'No, go back' })));
     fireEvent.click(within(group).getByRole('button', { name: 'Yes, remove' }));
-    const done = await screen.findByText('Removed from the seller’s view.'.replace('’', "'"));
+    const done = await screen.findByText('Removed from the vendor’s view.'.replace('’', "'"));
     expect(removeCustomerAction).toHaveBeenCalledWith('line-3-1');
     await waitFor(() => expect(document.activeElement).toBe(done));
   });
@@ -942,7 +942,7 @@ describe('removing the customer from the seller’s view (S14 R2.4)', () => {
 
   it('after removal says when, and staff still see the customer', () => {
     render(<EnquiryRow line={closed({ customerRemovedAt: '2026-11-25T09:45:00Z' })} />);
-    expect(screen.getByText(/^Removed from the seller's view on .*2026/)).toBeTruthy();
+    expect(screen.getByText(/^Removed from the vendor's view on .*2026/)).toBeTruthy();
     expect(screen.getByText('Priya Shah')).toBeTruthy();
     expect(remove()).toBeNull();
   });
@@ -957,10 +957,10 @@ describe('removing the customer from the seller’s view (S14 R2.4)', () => {
   });
 
   it('shows PYS’s refusal', async () => {
-    removeCustomerAction.mockImplementation(async () => ({ conflict: true, error: 'Close this seller\'s other lines of this enquiry first.' }));
+    removeCustomerAction.mockImplementation(async () => ({ conflict: true, error: 'Close this vendor\'s other lines of this enquiry first.' }));
     render(<EnquiryList lines={[closed()]} emptyText="None" />);
     fireEvent.click(remove()!);
     fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
-    expect((await screen.findByRole('alert')).textContent).toBe("Close this seller's other lines of this enquiry first.");
+    expect((await screen.findByRole('alert')).textContent).toBe("Close this vendor's other lines of this enquiry first.");
   });
 });

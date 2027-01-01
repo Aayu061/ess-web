@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { BusinessIdentity } from '@/lib/pys/types';
-import { SELL_PAGE_OPEN } from '@/lib/shop-mode';
 import { Container } from './container';
 
 const heading = 'mb-2 font-bold text-ink';
@@ -50,7 +49,6 @@ export function SiteFooter({ identity }: { identity: BusinessIdentity }) {
             <li><Link href="/account" className={link}>My account</Link></li>
             <li><Link href="/track" className={link}>Track a request</Link></li>
             <li><Link href="/contact" className={link}>Contact us</Link></li>
-            {SELL_PAGE_OPEN && <li><Link href="/sell" className={link}>Sell on ESS</Link></li>}
             <li><Link href="/legal/privacy" className={link}>Privacy notice</Link></li>
             <li><Link href="/legal/terms" className={link}>Terms</Link></li>
           </ul>

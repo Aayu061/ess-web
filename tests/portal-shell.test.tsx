@@ -85,7 +85,7 @@ describe('menus', () => {
     expect(adminMenu(['ESS_ADMIN']).map((g) => g.title)).toEqual(['Every day', 'Shop', 'Website', 'Team']);
   });
 
-  it('seller and customer menus and bars are as designed', () => {
+  it('vendor and customer menus and bars are as designed', () => {
     expect(SELLER_MENU.map((g) => [g.title, g.items.map((i) => i.label)])).toEqual([
       ['Your shop', ['Home', 'Enquiries', 'Products', 'Messages']],
       ['Your account', ['Activity', 'Company']],
@@ -109,7 +109,7 @@ describe('menus', () => {
 describe('PortalShell', () => {
   it('plainLinks renders every menu and bar link as <a>, never next/link', () => {
     pathname = '/seller';
-    const { container } = shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Seller area', plainLinks: true });
+    const { container } = shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Vendor area', plainLinks: true });
     expect(container.querySelectorAll('a[href^="/seller"]')).toHaveLength(10);
     expect(container.querySelector('[data-next-link]')).toBeNull();
   });
@@ -132,7 +132,7 @@ describe('PortalShell', () => {
   });
 
   it('shows a badge beside its address, in the menu and the bar', () => {
-    shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Seller area', badges: { '/seller/messages': <span>2 unread</span> } });
+    shell({ area: 'seller', groups: SELLER_MENU, bar: SELLER_BAR, title: 'Vendor area', badges: { '/seller/messages': <span>2 unread</span> } });
     expect(screen.getAllByText('2 unread')).toHaveLength(2);
   });
 

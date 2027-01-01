@@ -463,7 +463,7 @@ describe('listing actions', () => {
   };
   const FULL = { name: 'Voltas 1.5 Ton Window AC', category: 'residential', price: '30,990', mrp: '35,000', brand: 'Voltas', description: 'Hello' };
 
-  it('a new listing is a draft for the chosen seller: the 21 approval fields only, never stock, shown or order', async () => {
+  it('a new listing is a draft for the chosen vendor: the 21 approval fields only, never stock, shown or order', async () => {
     adminRequest.mockResolvedValueOnce(revision({ id: 'new-1' }));
     await expect(createListingAction(SELLER_ID, fd({ ...FULL, stock: '5', displayOrder: '3', shown: 'on' }))).rejects.toMatchObject({ url: '/admin/listings/new-1?added=1' });
     const [method, path, body] = adminRequest.mock.calls[0] as [string, string, { sellerId: string; payload: Record<string, unknown> }];
@@ -473,8 +473,8 @@ describe('listing actions', () => {
     for (const k of ['stock', 'displayOrder', 'isPublished', 'id', 'sellerId']) expect(body.payload).not.toHaveProperty(k);
   });
 
-  it('needs a seller and a valid form before asking PYS anything', async () => {
-    expect(await createListingAction('', fd(FULL))).toMatchObject({ error: 'Choose the seller this product belongs to.' });
+  it('needs a vendor and a valid form before asking PYS anything', async () => {
+    expect(await createListingAction('', fd(FULL))).toMatchObject({ error: 'Choose the vendor this product belongs to.' });
     expect(await createListingAction(SELLER_ID, fd({ ...FULL, price: '60,000', mrp: '50,000' }))).toMatchObject({ fields: { price: "Price can't be more than the MRP." } });
     expect(adminRequest).not.toHaveBeenCalled();
   });
