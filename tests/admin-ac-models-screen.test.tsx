@@ -132,6 +132,22 @@ describe('the page', () => {
     expect(screen.getByRole('status').textContent).toBe(M.saved);
   });
 
+  it('puts an uploaded photo on a model, and offers no Delete for photos here', async () => {
+    const photo = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-31/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.png';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ photos: [], uploaded: [photo] })));
+    try {
+      await open();
+      press('Edit Voltas SAC-1, 1 ton, 3 star');
+      fireEvent.click(await screen.findByLabelText('Uploaded photo (2026-12-31)'));
+      expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
+      press('Save');
+      await waitFor(() => expect(published[0]).toEqual({ ...A, photo }));
+      expect(published[1]).toEqual(B);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('takes a new brand typed by hand', async () => {
     await open();
     press('Add a model');

@@ -3,7 +3,8 @@ import { AC_MODELS, acModelById, acModelFacets, acModelRow, acModelSpecs, shownA
 import { AC_ADMIN_MESSAGES as M, addAcModel, checkAcModel, editAcModel, setAcModelRowHidden, toAcValues, type AcModelValues, type AcResult } from '@/lib/admin/ac-models';
 
 const row = (over: Partial<AcModel> = {}): AcModel => ({ id: 'voltas-ab-1', brand: 'Voltas', model: 'SAC 1-2/3', ton: 1.5, stars: 3, type: 'split', inverter: true, ...over });
-const values = (over: Partial<AcModelValues> = {}): AcModelValues => ({ brand: 'Voltas', model: 'SAC 1-2/3', ton: '1.5', stars: '3', type: 'split', inverter: true, ...over });
+const values = (over: Partial<AcModelValues> = {}): AcModelValues => ({ brand: 'Voltas', model: 'SAC 1-2/3', ton: '1.5', stars: '3', type: 'split', inverter: true, photo: '', ...over });
+const PHOTO = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-31/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.png';
 const rowsOf = (r: AcResult) => {
   if (!r.ok) throw new Error(JSON.stringify(r));
   return r.rows as AcModel[];
@@ -29,6 +30,35 @@ describe('one row of the stored list', () => {
     { ...row(), inverter: 'yes' },
     { ...row(), hidden: 'yes' },
   ])('leaves out the broken row %o', (bad) => expect(acModelRow(bad)).toBeNull());
+});
+
+describe('the photo of a model', () => {
+  it('keeps an uploaded ESS photo, and drops any other address without losing the row', () => {
+    expect(acModelRow(row({ photo: PHOTO }))).toEqual(row({ photo: PHOTO }));
+    for (const photo of ['https://evil.com/a.png', PHOTO.replace('2026-12-31/', 'sellers/COOLCO/2026-12-31/'), 'x', '', 7, null]) {
+      const read = acModelRow({ ...row(), photo });
+      expect(read).toEqual(row());
+      expect(read).not.toHaveProperty('photo');
+    }
+  });
+
+  it('is stored when chosen, left out when not, and refused when it is not an uploaded ESS photo', () => {
+    expect(rowsOf(addAcModel([], values({ photo: PHOTO })))[0].photo).toBe(PHOTO);
+    expect(rowsOf(addAcModel([], values()))[0]).not.toHaveProperty('photo');
+    expect(checkAcModel(values({ photo: 'https://evil.com/a.png' }))).toEqual({ ok: false, fields: { photo: M.photo } });
+  });
+
+  it('can be added to, changed on and taken off a model; a change by someone else is not overwritten', () => {
+    const before = row();
+    const added = rowsOf(editAcModel([before], before.id, before, values({ photo: PHOTO })));
+    expect(added).toEqual([row({ photo: PHOTO })]);
+    expect(rowsOf(editAcModel(added, before.id, added[0], values()))[0]).not.toHaveProperty('photo');
+    expect(editAcModel(added, before.id, before, values({ ton: '2' }))).toMatchObject({ ok: false, error: M.changed });
+  });
+
+  it('does not make a second AC of the same one', () => {
+    expect(addAcModel([row()], values({ photo: PHOTO }))).toEqual({ ok: false, error: M.duplicate });
+  });
 });
 
 describe('the list the website shows', () => {

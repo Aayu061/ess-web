@@ -10,9 +10,10 @@ import { AC_ADMIN_MESSAGES as MSG, checkAcModel, toAcValues, type AcModelValues 
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
 import { cn } from '@/lib/cn';
 import { PendingButton } from './pending-button';
+import { PhotoPicker, usePhotoList } from './photo-picker';
 
 const NEW_BRAND = '+new';
-const EMPTY: AcModelValues = { brand: '', model: '', ton: '', stars: '', type: 'split', inverter: true };
+const EMPTY: AcModelValues = { brand: '', model: '', ton: '', stars: '', type: 'split', inverter: true, photo: '' };
 
 /** "Voltas SAC-1, 1.5 ton, 3 star": says which row a button is for. */
 const nameOf = (m: AcModel) => [`${m.brand} ${m.model}`, `${m.ton} ton`, ...(m.stars === null ? [] : [`${m.stars} star`])].join(', ');
@@ -41,6 +42,7 @@ function ModelForm({
   const [values, setValues] = useState<AcModelValues>(before ? toAcValues(before) : EMPTY);
   const [typing, setTyping] = useState(brands.length === 0);
   const [local, setLocal] = useState<AcActionState['fields']>({});
+  const { photos, uploaded, failed, addUploaded } = usePhotoList();
   const heading = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -138,6 +140,22 @@ function ModelForm({
             </Select>
           )}
         </Field>
+        {/* No Delete here: a photo is deleted from the product form, which refuses one that a model uses. */}
+        <div className="sm:col-span-2 lg:col-span-3">
+          <PhotoPicker
+            photos={photos}
+            uploaded={uploaded}
+            onUploaded={addUploaded}
+            failed={failed}
+            siteFiles={false}
+            savedAs="model"
+            emptyLabel="Drawing (no photo)"
+            hint="Upload a JPEG, PNG or WebP photo up to 5 MB, or choose one uploaded earlier. Use only photos you may publish."
+            value={values.photo}
+            onChange={(photo) => set({ photo })}
+            error={fields.photo}
+          />
+        </div>
       </fieldset>
       {problem && (
         <p role="alert" className="mt-4 font-semibold text-heat-text">

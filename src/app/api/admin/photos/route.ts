@@ -1,4 +1,5 @@
 import { connection } from 'next/server';
+import { readAdminAcModels } from '@/lib/admin/ac-models-read';
 import { listProductPhotos } from '@/lib/admin/photos';
 import { AdminAuthError, AdminForbiddenError, AdminValidationError, adminRequest } from '@/lib/admin/pys-admin';
 import { isEssUploadedPhoto } from '@/lib/product-photo';
@@ -26,7 +27,8 @@ const DELETE_FAILED = 'The photo could not be deleted. Please try again.';
 
 /**
  * DELETE /api/admin/photos { url } → { deleted: true }: remove one photo uploaded from the admin (an ESS date folder,
- * never a seller's). PYS checks the person's role and refuses a photo that is in use. DELETE on purpose: another site's
+ * never a seller's). PYS checks the person's role and refuses a photo that a product uses; the AC models list is only
+ * website text to PYS, so that one is checked here. DELETE on purpose: another site's
  * page cannot send it without a CORS preflight, which is never allowed here.
  */
 export async function DELETE(request: Request): Promise<Response> {
@@ -36,6 +38,8 @@ export async function DELETE(request: Request): Promise<Response> {
   const url = ((await request.json().catch(() => null)) as { url?: unknown } | null)?.url;
   if (!isEssUploadedPhoto(url)) return fail(DELETE_FAILED, 400);
   try {
+    const model = (await readAdminAcModels()).models.find((m) => m.photo === url);
+    if (model) return fail(`This photo is used on the AC models page (${model.brand} ${model.model}). Change that model's photo first.`, 409);
     await adminRequest('POST', '/product-photos/delete', { path: url.split('/ess-product-photos/')[1] });
     return Response.json({ deleted: true }, { headers: NO_STORE });
   } catch (err) {

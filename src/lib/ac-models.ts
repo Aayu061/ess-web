@@ -1,4 +1,5 @@
 import data from '@/data/ac-models.json';
+import { isEssUploadedPhoto } from '@/lib/product-photo';
 import { NEW_AC_CONTACT_PATH } from '@/lib/shop-mode';
 
 /**
@@ -18,6 +19,8 @@ export interface AcModel {
   stars: number | null;
   type: AcType;
   inverter: boolean;
+  /** A photo uploaded in the admin area (its address); without one the website shows a drawing of the type. */
+  photo?: string;
   /** Set by "Hide" in the admin area: the row is kept but not on the website. */
   hidden?: boolean;
 }
@@ -47,7 +50,10 @@ export function acModelRow(raw: unknown): AcModel | null {
     AC_TYPES.includes(r.type as AcType) &&
     typeof r.inverter === 'boolean' &&
     (r.hidden === undefined || typeof r.hidden === 'boolean');
-  return ok ? (r as unknown as AcModel) : null;
+  if (!ok) return null;
+  const { photo, ...rest } = r;
+  // A photo that cannot be shown is dropped; the model itself stays.
+  return (isEssUploadedPhoto(photo) ? { ...rest, photo } : rest) as unknown as AcModel;
 }
 
 /** The rows of a stored block that can be read, or null when the block holds no list. */
