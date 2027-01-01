@@ -1,4 +1,5 @@
 import { AC_TYPES, bareAcText, acModelRow, type AcModel, type AcType } from '@/lib/ac-models';
+import { isEssUploadedPhoto } from '@/lib/product-photo';
 
 /**
  * "AC models" (/admin/ac-models): the checks on the form and the changes to the stored list. Used by the form in the
@@ -16,6 +17,7 @@ export const AC_ADMIN_MESSAGES = {
   ton: 'Enter the ton from 0.5 to 20, with at most 2 decimals, e.g. 1.5.',
   stars: 'Choose 1 to 5 stars, or "Not rated".',
   type: 'Choose a type from the list.',
+  photo: 'Choose one of the uploaded photos, or the drawing.',
   duplicate: 'This AC is already in the list.',
   duplicateHidden: 'This AC is already in the list, but hidden. Press Show to put it back.',
   gone: 'This AC is no longer in the list.',
@@ -40,6 +42,8 @@ export interface AcModelValues {
   stars: string;
   type: string;
   inverter: boolean;
+  /** An uploaded photo's address; '' = the drawing. */
+  photo: string;
 }
 
 export const toAcValues = (m: AcModel): AcModelValues => ({
@@ -49,9 +53,10 @@ export const toAcValues = (m: AcModel): AcModelValues => ({
   stars: m.stars === null ? '' : String(m.stars),
   type: m.type,
   inverter: m.inverter,
+  photo: m.photo ?? '',
 });
 
-type Fields = Partial<Record<'brand' | 'model' | 'ton' | 'stars' | 'type', string>>;
+type Fields = Partial<Record<'brand' | 'model' | 'ton' | 'stars' | 'type' | 'photo', string>>;
 type Checked = Omit<AcModel, 'id' | 'hidden'>;
 
 /** Control and invisible characters (new lines, zero width spaces …). */
@@ -74,8 +79,10 @@ export function checkAcModel(input: AcModelValues): { ok: true; value: Checked }
   if (!(ton >= 0.5 && ton <= 20)) fields.ton = AC_ADMIN_MESSAGES.ton;
   if (!['', '1', '2', '3', '4', '5'].includes(input.stars)) fields.stars = AC_ADMIN_MESSAGES.stars;
   if (!AC_TYPES.includes(input.type as AcType)) fields.type = AC_ADMIN_MESSAGES.type;
+  const photo = input.photo || null;
+  if (photo !== null && !isEssUploadedPhoto(photo)) fields.photo = AC_ADMIN_MESSAGES.photo;
   if (Object.keys(fields).length) return { ok: false, fields };
-  return { ok: true, value: { brand, model, ton, stars: input.stars ? Number(input.stars) : null, type: input.type as AcType, inverter: input.inverter === true } };
+  return { ok: true, value: { brand, model, ton, stars: input.stars ? Number(input.stars) : null, type: input.type as AcType, inverter: input.inverter === true, ...(photo && { photo }) } };
 }
 
 export type AcResult = { ok: true; rows: unknown[] } | { ok: false; error?: string; fields?: Fields; current?: AcModel };
@@ -85,7 +92,7 @@ const models = (rows: readonly unknown[]) => rows.map(acModelRow).filter((m): m 
 /** Where the row with this id is in the stored list, or -1. */
 const indexOf = (rows: readonly unknown[], id: string) => rows.findIndex((r) => acModelRow(r)?.id === id);
 
-/** All six facts of an AC. The same model number with another ton, star rating or type is another AC. */
+/** All six facts of an AC (the photo is not one). The same model number with another ton, star rating or type is another AC. */
 const sameAs = (m: Checked) => JSON.stringify([bareAcText(m.brand), bareAcText(m.model), m.ton, m.stars, m.type, m.inverter]);
 
 /** PYS refuses a block over 64 KB. */
@@ -134,7 +141,10 @@ export function editAcModel(rows: readonly unknown[], id: string, before: AcMode
     input,
   );
   if (!ready.ok) return ready;
-  return fits(rows.map((r, i) => (i === at ? { ...current, ...ready.value } : r)));
+  // The form holds every fact, so a photo that was taken off is not kept from the old row.
+  const next: AcModel = { ...current, photo: undefined, ...ready.value };
+  if (!next.photo) delete next.photo;
+  return fits(rows.map((r, i) => (i === at ? next : r)));
 }
 
 export function setAcModelRowHidden(rows: readonly unknown[], id: string, hidden: boolean): AcResult {

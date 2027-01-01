@@ -34,6 +34,17 @@ describe('the AC model list', () => {
     expect(container.textContent).not.toMatch(/₹|GST|in stock|seller|vendor|marketplace|coming soon/i);
   });
 
+  it('shows the uploaded photo of a model that has one, and the drawing again when the photo is gone', () => {
+    const photo = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-31/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.png';
+    render(<AcModelList models={[{ ...AC_MODELS[0], photo }, AC_MODELS[1]]} />);
+    const img = cards()[0].querySelector('img')!;
+    expect(decodeURIComponent(img.src)).toContain(photo);
+    expect(cards()[1].querySelector('img')).toBeNull();
+    fireEvent.error(img);
+    expect(cards()[0].querySelector('img')).toBeNull();
+    expect(cards()[0].querySelector('svg')).toBeTruthy();
+  });
+
   it('leaves the stars out when the model has none', () => {
     render(<AcModelList models={AC_MODELS} />);
     const none = AC_MODELS.find((m) => m.stars === null)!;

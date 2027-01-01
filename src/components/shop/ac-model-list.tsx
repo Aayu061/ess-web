@@ -25,13 +25,13 @@ const PAGE_SIZE = 12;
 /** ProductArt reads the drawing from a name; the floor-standing drawing is the one it calls a tower. */
 const DRAWING_NAME = { split: 'split', window: 'window', cassette: 'cassette', floor: 'floor standing' } as const;
 
-/** One AC: a drawing of its type (never a brand photo), the facts, and the way to ask its price. */
+/** One AC: its uploaded photo or else a drawing of its type, the facts, and the way to ask its price. */
 function ModelCard({ model, hidden }: { model: AcModel; hidden: boolean }) {
   return (
     <li hidden={hidden} className="glass flex flex-col overflow-hidden rounded-3xl text-ink">
-      {/* The drawing repeats the type ("Split", "Window" …) of the facts below. */}
+      {/* The picture adds nothing to the facts below for a screen reader. */}
       <div aria-hidden="true">
-        <ProductArt product={{ name: DRAWING_NAME[model.type], imageUrl: null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
+        <ProductArt product={{ name: DRAWING_NAME[model.type], imageUrl: model.photo ?? null }} sizes="(max-width: 640px) 90vw, 30vw" className="aspect-[5/2] sm:aspect-[3/2]" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div>

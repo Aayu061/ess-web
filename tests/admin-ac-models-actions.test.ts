@@ -21,7 +21,7 @@ import { PysError } from '@/lib/pys/client';
 const PATH = '/content/shop.ac-models';
 const A: AcModel = { id: 'a', brand: 'Voltas', model: 'A1', ton: 1, stars: 3, type: 'split', inverter: true };
 const B: AcModel = { ...A, id: 'b', model: 'B1', hidden: true };
-const NEW = { brand: 'Voltas', model: 'C1', ton: '2', stars: '', type: 'cassette', inverter: false };
+const NEW = { brand: 'Voltas', model: 'C1', ton: '2', stars: '', type: 'cassette', inverter: false, photo: '' };
 const missing = () => new PysError(404, 'NOT_FOUND', 'Content block not found');
 
 /** PYS with this published list (null: the block does not exist). */

@@ -26,7 +26,8 @@ const del = (body: unknown) => DELETE(new Request('http://x/api/admin/photos', {
 beforeEach(() => {
   session = { accessToken: 't' };
   adminRequest.mockReset();
-  adminRequest.mockResolvedValue({ deleted: true, path: PATH });
+  // First the AC models list is read (no list saved yet), then the photo is deleted.
+  adminRequest.mockImplementation(async (method: string) => (method === 'GET' ? { published: null } : { deleted: true, path: PATH }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -61,6 +62,15 @@ describe('DELETE /api/admin/photos', () => {
     const res = await answer(await del({ url: URL_OK }));
     expect(res).toEqual({ status: 200, body: { deleted: true } });
     expect(adminRequest).toHaveBeenCalledWith('POST', '/product-photos/delete', { path: PATH });
+  });
+
+  it('409 when a model on the AC models page uses the photo, hidden ones too: nothing is deleted', async () => {
+    const model = { id: 'a', brand: 'Voltas', model: 'SAC-1', ton: 1, stars: 3, type: 'split', inverter: true, hidden: true, photo: URL_OK };
+    adminRequest.mockResolvedValue({ published: { models: [model] } });
+    const res = await answer(await del({ url: URL_OK }));
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('Voltas SAC-1');
+    expect(adminRequest).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
   });
 
   it('409 passes on the PYS message as it is', async () => {
