@@ -29,7 +29,7 @@ import {
   type ProductFieldErrors,
   type ProductFormValues,
 } from '@/lib/admin/product-form';
-import { isSellerPhoto, isUploadedPhoto } from '@/lib/product-photo';
+import { isSellerPhoto } from '@/lib/product-photo';
 import { SELLER_LOGIN_PATH, SELLER_PASSWORD_STEP } from '@/lib/seller/gate';
 import { SELLER_LISTING_TEXT, type SellerRevision } from '@/lib/seller/listings';
 import { WithdrawDialog } from './withdraw-dialog';
@@ -115,10 +115,9 @@ export function ListingForm(props: Props) {
   const [checked, setChecked] = useState<ProductFieldErrors | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [reloadable, setReloadable] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<string | null>(props.mode === 'draft' && props.added ? LISTING_MESSAGES.saved : null);
   const [asking, setAsking] = useState(false);
-  // The photos this form can offer: the current one (if it is an uploaded photo) and any uploaded here.
-  const [uploaded, setUploaded] = useState<string[]>(() => (isUploadedPhoto(initial.start.photo) ? [initial.start.photo] : []));
   const stampRef = useRef(props.mode === 'draft' ? props.revision.updatedAt : '');
 
   // Follows fresh details from the server; typed changes are replaced too, and the person is told.
@@ -191,7 +190,8 @@ export function ListingForm(props: Props) {
 
   function focusFirst(fields: ProductFieldErrors) {
     const first = FIELD_ORDER.find((f) => fields[f]);
-    const el = first ? formRef.current?.elements.namedItem(first) : null;
+    // The photo's own field is hidden: its upload button takes the focus.
+    const el = first === 'photo' ? formRef.current?.querySelector('[data-photo-file]') : first ? formRef.current?.elements.namedItem(first) : null;
     if (el instanceof HTMLElement) el.focus();
     else if (el instanceof RadioNodeList && el[0] instanceof HTMLElement) el[0].focus();
   }
@@ -207,7 +207,7 @@ export function ListingForm(props: Props) {
   }
 
   function send(thenSubmit: boolean) {
-    if (pending || inFlight.current || !formRef.current) return;
+    if (pending || uploading || inFlight.current || !formRef.current) return;
     const fd = new FormData(formRef.current);
     const result = toProductInput(fd, 'update');
     const missing: ProductFieldErrors = thenSubmit ? submitMissing(values) : {};
@@ -381,16 +381,13 @@ export function ListingForm(props: Props) {
 
           <div className="p-card rounded-[24px] p-4 text-ink sm:p-5">
             <PhotoPicker
-              photos={[]}
-              uploaded={uploaded}
-              onUploaded={(url) => setUploaded((list) => (list.includes(url) ? list : [url, ...list]))}
               savedAs="listing"
-              siteFiles={false}
-              emptyLabel="No photo yet"
+              drawing={values.name || undefined}
               hint={SELLER_LISTING_TEXT.photoHint}
               getUploadLink={sellerPhotoUploadLinkAction}
               value={values.photo}
               onChange={(photo) => setValues((v) => ({ ...v, photo }))}
+              onUploading={setUploading}
               error={errors.photo}
             />
           </div>
@@ -414,12 +411,12 @@ export function ListingForm(props: Props) {
               </ul>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing}>
+              <PendingButton pending={pending} pendingLabel="Saving…" disabled={withdrawing || uploading}>
                 Save draft
               </PendingButton>
               {mode === 'draft' && (
                 <>
-                  <Button type="button" variant="glass" disabled={busy} onClick={() => send(true)}>
+                  <Button type="button" variant="glass" disabled={busy || uploading} onClick={() => send(true)}>
                     Save and send for review
                   </Button>
                   <Button type="button" variant="glass" disabled={busy} onClick={() => setAsking(true)}>

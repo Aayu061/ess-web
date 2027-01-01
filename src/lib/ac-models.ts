@@ -28,6 +28,8 @@ export interface AcModel {
 export const AC_TYPE_LABELS = { split: 'Split', window: 'Window', cassette: 'Cassette', floor: 'Floor-standing' } as const;
 export type AcType = keyof typeof AC_TYPE_LABELS;
 export const AC_TYPES = Object.keys(AC_TYPE_LABELS) as AcType[];
+/** ProductArt reads the drawing from a name; the floor-standing drawing is the one it calls a tower. */
+export const AC_DRAWING_NAME: Record<AcType, string> = { split: 'split', window: 'window', cassette: 'cassette', floor: 'floor standing' };
 
 export const AC_MODELS = data as readonly AcModel[];
 export const AC_MODELS_KEY = 'shop.ac-models';

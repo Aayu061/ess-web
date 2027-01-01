@@ -66,7 +66,6 @@ import { PHOTO_ORIGIN } from '@/lib/product-photo';
 import { PRODUCT_MESSAGES } from '@/lib/admin/product-form';
 import type { RevisionView, SellerOption } from '@/lib/admin/listings';
 import type { AdminProduct } from '@/lib/admin/types';
-import { PhotoPicker } from '@/components/admin/photo-picker';
 import { ProductForm } from '@/components/admin/product-form';
 import { ProductsTable } from '@/components/admin/products-table';
 import { ProductEditScreen, ProductNewScreen, ProductsScreen } from '@/components/admin/products-view';
@@ -107,10 +106,8 @@ const product = (extra: Partial<AdminProduct> = {}): AdminProduct => ({
 });
 
 const LEGAL = { manufacturerName: 'Daikin Airconditioning India Pvt Ltd', manufacturerAddress: 'Neemrana, Rajasthan 301705', consumerCare: '1800 102 5200' };
-const PHOTOS = ['daikin-ftkm71u.jpg', 'voltas-185v.jpg'];
 const UPLOADED = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/ess-product-photos/2026-12-10/9d3f6a52-4f0c-4a45-9a49-2b7f9b0c1d11.jpg';
-const UPLOADED_NAME = 'Uploaded photo (2026-12-10)';
-const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ photos: PHOTOS, uploaded: [UPLOADED] }), { status: 200 }));
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('{}', { status: 200 }));
 
 const SELLERS: SellerOption[] = [
   { id: '5b9b0f0e-1d1b-4c8e-9d3a-0a6c1f6f7e11', name: 'Acme Traders', code: 'ACME', status: 'PENDING_REVIEW' },
@@ -146,39 +143,8 @@ afterEach(() => {
 });
 
 const field = (label: RegExp | string) => screen.getByLabelText(label) as HTMLInputElement;
+const photoSent = () => (document.querySelector('input[name="photo"]') as HTMLInputElement).value;
 const type = (label: RegExp | string, value: string) => fireEvent.change(field(label), { target: { value } });
-
-describe('PhotoPicker', () => {
-  it('lists the given photos and "Drawn AC (no photo)", with the current one chosen', () => {
-    const onChange = vi.fn();
-    render(<PhotoPicker photos={PHOTOS} value="voltas-185v.jpg" onChange={onChange} />);
-    const group = screen.getByRole('radiogroup', { name: 'Photo' });
-    const options = within(group).getAllByRole('radio');
-    expect(options.map((o) => o.getAttribute('aria-label') ?? (o as HTMLInputElement).labels?.[0]?.textContent?.trim())).toEqual([
-      'Drawn AC (no photo)',
-      'daikin-ftkm71u.jpg',
-      'voltas-185v.jpg',
-    ]);
-    expect((within(group).getByRole('radio', { name: 'voltas-185v.jpg' }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(group).getByRole('radio', { name: 'Drawn AC (no photo)' }));
-    expect(onChange).toHaveBeenCalledWith('');
-    fireEvent.click(within(group).getByRole('radio', { name: 'daikin-ftkm71u.jpg' }));
-    expect(onChange).toHaveBeenLastCalledWith('daikin-ftkm71u.jpg');
-  });
-
-  it('keeps a chosen photo that is no longer in the folder, so saving does not drop it silently', () => {
-    render(<PhotoPicker photos={PHOTOS} value="old-photo.jpg" onChange={() => {}} />);
-    expect((screen.getByRole('radio', { name: /old-photo\.jpg/ }) as HTMLInputElement).checked).toBe(true);
-  });
-
-  it('says when the photos are still loading or could not be loaded, and still offers the drawn AC', () => {
-    const { rerender } = render(<PhotoPicker photos={null} value="" onChange={() => {}} />);
-    expect(screen.getByText('Loading the photos…')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Drawn AC (no photo)' })).toBeTruthy();
-    rerender(<PhotoPicker photos={null} failed value="" onChange={() => {}} />);
-    expect(screen.getByText(/couldn't load the photos/)).toBeTruthy();
-  });
-});
 
 const chooseSeller = (id = ESS_SELLER_ID) => fireEvent.change(screen.getByLabelText(/^Vendor/), { target: { value: id } });
 
@@ -197,40 +163,17 @@ describe('ProductForm (new listing)', () => {
     expect(screen.getByText(/saved as a draft/i)).toBeTruthy();
   });
 
-  it('loads the photo list from /api/admin/photos for the picker', async () => {
+  it('starts with no photo and never lists photos of other products', () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
-    expect(await screen.findByRole('radio', { name: UPLOADED_NAME })).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledWith('/api/admin/photos', expect.objectContaining({ cache: 'no-store' }));
-    expect(screen.getByRole('radio', { name: 'No photo yet' })).toBeTruthy();
-  });
-
-  it('an admin can delete an uploaded photo, and it leaves the list', async () => {
-    render(<ProductForm mode="create" sellers={SELLERS} />);
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete uploaded photo (2026-12-10)' }));
-    await act(async () => {
-      fireEvent.click(screen.getByText('Delete photo', { selector: 'button' }));
-    });
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/photos', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ url: UPLOADED }) }));
-    expect(screen.queryByRole('radio', { name: UPLOADED_NAME })).toBeNull();
-  });
-
-  it('offers only uploaded photos (PYS bucket) and the drawn AC, never the site-folder photos', async () => {
-    render(<ProductForm mode="create" sellers={SELLERS} />);
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
-    const group = screen.getByRole('radiogroup', { name: 'Photo' });
-    const names = within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value);
-    expect(names).toEqual(['', UPLOADED]);
-    expect(screen.getByRole('radio', { name: 'No photo yet' })).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'voltas-185v.jpg' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'daikin-ftkm71u.jpg' })).toBeNull();
+    expect(screen.getByLabelText('Upload a photo')).toBeTruthy();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("shows the owner's rule about claims next to the description and key features", async () => {
     render(<ProductForm mode="create" sellers={SELLERS} />);
     const note = screen.getAllByRole('note').find((n) => /arrival times/.test(n.textContent ?? ''))!;
     for (const word of [/arrival times/, /genuine/, /OEM/, /certified/, /verified/, /reviews/]) expect(note.textContent).toMatch(word);
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('updates the preview card as you type', async () => {
@@ -241,7 +184,6 @@ describe('ProductForm (new listing)', () => {
     type(/^Price/, '32,990');
     expect(within(preview).getByRole('article', { name: 'Voltas 1.5 Ton 3 Star Window AC' })).toBeTruthy();
     expect(preview.textContent).toContain('₹32,990');
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('needs a vendor before anything is sent', async () => {
@@ -308,10 +250,7 @@ describe('ProductForm (change a live product)', () => {
     expect(field(/^Name/).value).toBe('Daikin 1.5 Ton 5 Star Inverter Split AC');
     expect(field(/^Price/).value).toBe('45990');
     expect(screen.queryByLabelText(/^Vendor/)).toBeNull();
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
-    // The live product's photo is preselected.
-    const live = screen.getByRole('radio', { name: /daikin-ftkm71u\.jpg/ }) as HTMLInputElement;
-    expect(live.checked).toBe(true);
+    expect(photoSent()).toBe('daikin-ftkm71u.jpg');
   });
 
   it('saves a draft change for this product, sending the live details to compare with', async () => {
@@ -390,10 +329,11 @@ describe('ProductForm (open draft)', () => {
   describe('sending for review needs an uploaded photo', () => {
     const asked = () => saveDraftAction.mock.calls.length;
 
-    it('refuses "No photo yet" before any call, with the message on the photo field; saving a draft stays allowed', async () => {
+    it('refuses a draft without a photo before any call, with the message on the photo field; saving a draft stays allowed', async () => {
       render(<ProductForm mode="draft" revision={draft({ live: { ...draft().live, imageUrl: null } as never })} />);
       fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
       expect(await screen.findByText('Upload a photo before sending for review')).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByLabelText('Upload a photo'));
       expect(asked()).toBe(0);
       fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
       await waitFor(() => expect(asked()).toBe(1));
@@ -402,7 +342,7 @@ describe('ProductForm (open draft)', () => {
 
     it('refuses a legacy site-folder photo kept in a change draft', async () => {
       render(<ProductForm mode="draft" revision={draft({ live: { ...draft().live, imageUrl: product().imageUrl } as never })} />);
-      expect((screen.getByRole('radio', { name: /daikin-ftkm71u\.jpg/ }) as HTMLInputElement).checked).toBe(true);
+      expect(photoSent()).toBe('daikin-ftkm71u.jpg');
       fireEvent.click(screen.getByRole('button', { name: 'Save and send for review' }));
       expect(await screen.findByText('Upload a photo before sending for review')).toBeTruthy();
       expect(asked()).toBe(0);
@@ -673,7 +613,6 @@ describe('ProductEditScreen', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Daikin 1.5 Ton 5 Star Inverter Split AC');
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getByRole('article', { name: 'Daikin 1.5 Ton 5 Star Inverter Split AC' })).toBeTruthy();
-    await screen.findByRole('radio', { name: UPLOADED_NAME });
   });
 
   it('shows the admin "not found" for an unknown id', async () => {

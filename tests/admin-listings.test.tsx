@@ -443,8 +443,8 @@ describe('screens', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save and send for review' })).toBeTruthy();
     expect(screen.queryByLabelText(/^Units in stock/)).toBeNull();
-    // The form is the draft form, not the review: it has the photo picker's empty choice.
-    expect(await screen.findByRole('radio', { name: 'No photo yet' })).toBeTruthy();
+    // The form is the draft form, not the review: it has the photo upload.
+    expect(screen.getByLabelText(/^(Upload a|Change) photo$/)).toBeTruthy();
   });
 
   it('Product history page: asks PYS for the product\'s history', async () => {

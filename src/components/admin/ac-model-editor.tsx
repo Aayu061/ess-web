@@ -5,12 +5,12 @@ import { useRouter } from 'next/navigation';
 import { saveAcModel, setAcModelHidden, type AcActionState } from '@/app/admin/actions/ac-models';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
-import { AC_TYPES, AC_TYPE_LABELS, acModelFacets, bareAcText, type AcModel } from '@/lib/ac-models';
+import { AC_DRAWING_NAME, AC_TYPES, AC_TYPE_LABELS, acModelFacets, bareAcText, type AcModel } from '@/lib/ac-models';
 import { AC_ADMIN_MESSAGES as MSG, checkAcModel, toAcValues, type AcModelValues } from '@/lib/admin/ac-models';
 import { sendToNoAccess, sendToSignInAgain } from '@/lib/admin/access-redirect';
 import { cn } from '@/lib/cn';
 import { PendingButton } from './pending-button';
-import { PhotoPicker, usePhotoList } from './photo-picker';
+import { PhotoPicker } from './photo-picker';
 
 const NEW_BRAND = '+new';
 const EMPTY: AcModelValues = { brand: '', model: '', ton: '', stars: '', type: 'split', inverter: true, photo: '' };
@@ -42,7 +42,7 @@ function ModelForm({
   const [values, setValues] = useState<AcModelValues>(before ? toAcValues(before) : EMPTY);
   const [typing, setTyping] = useState(brands.length === 0);
   const [local, setLocal] = useState<AcActionState['fields']>({});
-  const { photos, uploaded, failed, addUploaded } = usePhotoList();
+  const [uploading, setUploading] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -54,6 +54,7 @@ function ModelForm({
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (uploading) return;
     const checked = checkAcModel(values);
     if (!checked.ok) {
       setLocal(checked.fields);
@@ -140,19 +141,13 @@ function ModelForm({
             </Select>
           )}
         </Field>
-        {/* No Delete here: a photo is deleted from the product form, which refuses one that a model uses. */}
         <div className="sm:col-span-2 lg:col-span-3">
           <PhotoPicker
-            photos={photos}
-            uploaded={uploaded}
-            onUploaded={addUploaded}
-            failed={failed}
-            siteFiles={false}
             savedAs="model"
-            emptyLabel="Drawing (no photo)"
-            hint="Upload a JPEG, PNG or WebP photo up to 5 MB, or choose one uploaded earlier. Use only photos you may publish."
+            drawing={AC_DRAWING_NAME[values.type as AcModel['type']] ?? 'split'}
             value={values.photo}
             onChange={(photo) => set({ photo })}
+            onUploading={setUploading}
             error={fields.photo}
           />
         </div>
@@ -163,7 +158,7 @@ function ModelForm({
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-3">
-        <PendingButton size="sm" pending={busy} pendingLabel="Saving…">
+        <PendingButton size="sm" pending={busy} pendingLabel="Saving…" disabled={uploading}>
           Save
         </PendingButton>
         <Button variant="glass" size="sm" disabled={busy} onClick={onCancel}>
