@@ -797,7 +797,7 @@ describe('PR 7 final fixes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
     expect(await screen.findByLabelText('Details to send to the vendor')).toBeTruthy();
     getHandoverText.mockImplementationOnce(async () => ({ conflict: true, error: 'This vendor is suspended.' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy details' }));
     expect(await screen.findByText('This vendor is suspended.')).toBeTruthy();
     expect(screen.queryByLabelText('Details to send to the vendor')).toBeNull();
   });

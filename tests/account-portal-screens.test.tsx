@@ -47,6 +47,7 @@ import { AmcDetailScreen, AmcListScreen } from '@/components/account/screens/amc
 import { RequestDetailScreen, RequestsScreen, requestFilter } from '@/components/account/screens/request-screens';
 import { ReportScreen, photoAlt } from '@/components/account/screens/report-screen';
 import { BillScreen, BillingScreen, UPI_ID, safeUpiLink } from '@/components/account/screens/billing-screens';
+import { upiQrPath } from '@/lib/upi-qr';
 import { ProfileScreen } from '@/components/account/screens/profile-screen';
 import { readFileSync } from 'node:fs';
 import { AccountShell } from '@/components/account/portal-ui';
@@ -415,16 +416,18 @@ describe('Billing', () => {
     const pay = screen.getByRole('link', { name: 'Pay ₹5,998.00 by UPI' });
     expect(pay.getAttribute('href')).toBe(fx.bill().bill.upiLink);
     expect(screen.getByText(/staff confirm each payment/)).toBeTruthy();
-    // The company's own UPI QR for paying from a computer, with the amount and bill number to enter.
-    const qr = screen.getByRole('img', { name: /UPI QR code for Extreme Sales & Services, UPI ID 7977805245-1@okbizaxis/ });
-    expect(qr.getAttribute('src')).toContain('ess-upi-qr.jpg');
-    const steps = screen.getByText(/as the amount/).closest('ol')!;
-    expect(steps.textContent).toContain('₹5,998.00');
-    expect(steps.textContent).toContain('INV/2026/9');
+    // The code is drawn from the pay link (so it carries the amount), and is on the printed bill too.
+    const qr = screen.getByRole('img', { name: /UPI QR code to pay ₹5,998.00 to Extreme Sales & Services, UPI ID 7977805245-1@okbizaxis/ });
+    expect(qr.querySelector('path')!.getAttribute('d')).toBe(upiQrPath(fx.bill().bill.upiLink!)!.d);
+    expect(qr.closest('.no-print')).toBeNull();
+    expect(pay.className).toContain('no-print');
+    const check = screen.getByText(/so we can match your payment/).closest('ul')!;
+    expect(check.textContent).toContain('₹5,998.00');
+    expect(check.textContent).toContain('INV/2026/9');
     expect(screen.queryByText(/coming soon/)).toBeNull();
   });
 
-  it('the UPI ID shown is the one PYS puts in its pay link (buildUpiPayLink) and on its QR', () => {
+  it('the UPI ID shown is the one PYS puts in its pay link (buildUpiPayLink)', () => {
     expect(UPI_ID).toBe('7977805245-1@okbizaxis');
   });
 
