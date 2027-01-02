@@ -128,7 +128,9 @@ export async function BillScreen({ number }: { number: string }) {
           <h3 id="inv-to" className="text-sm font-semibold text-muted">
             Bill to
           </h3>
-          <p className="font-semibold">{b.customer.name}</p>
+          <p className="font-semibold">{b.customer.companyName || b.customer.name}</p>
+          {b.customer.companyName && <p className="text-sm">Attn: {b.customer.name}</p>}
+          {b.customer.gstNumber && <p className="tabular text-sm">GSTIN: {b.customer.gstNumber}</p>}
           {b.customer.code && <p className="tabular text-sm">Customer code: {b.customer.code}</p>}
           {b.customer.phone && <p className="tabular text-sm">{b.customer.phone}</p>}
           {b.customer.address && <p className="text-sm text-muted">{b.customer.address}</p>}
