@@ -235,7 +235,8 @@ export interface PortalBill {
     forLabel: string;
     requestNumber: string | null;
     contractNumber: string | null;
-    customer: { name: string; code: string | null; phone: string | null; address: string | null };
+    /** Company and GST number: business customers only (left out by an older PYS). */
+    customer: { name: string; companyName?: string | null; gstNumber?: string | null; code: string | null; phone: string | null; address: string | null };
     total: number;
     /** S11c: the GST stored on the bill when it was made; never changes (see the contract). */
     tax: BillTax;

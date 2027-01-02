@@ -396,6 +396,8 @@ describe('Billing', () => {
     expect(screen.getByRole('heading', { name: 'Tax Invoice & Payment Receipt' })).toBeTruthy();
     expect(screen.getByText('GSTIN: 27ABCDE1234F1Z5')).toBeTruthy();
     expect(screen.getByText('Customer code: C-0007')).toBeTruthy();
+    expect(screen.getByText('Rao Traders')).toBeTruthy();
+    expect(screen.getByText('GSTIN: 27AAPFU0939F1ZV')).toBeTruthy();
     const amounts = screen.getByRole('table', { name: 'Invoice amounts' });
     expect(within(amounts).getByRole('rowheader', { name: 'CGST (9%)' })).toBeTruthy();
     expect(within(amounts).getByRole('rowheader', { name: 'SGST (9%)' })).toBeTruthy();

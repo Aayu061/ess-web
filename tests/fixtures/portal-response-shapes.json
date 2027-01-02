@@ -111,7 +111,6 @@
       "$.recommendations[].text"
     ],
     "nullOrEmpty": [
-      "$.ac.warranty.visitsUsed",
       "$.history[].faultReported",
       "$.history[].parts[]"
     ]
@@ -310,6 +309,8 @@
       "$.bill.customer",
       "$.bill.customer.address",
       "$.bill.customer.code",
+      "$.bill.customer.companyName",
+      "$.bill.customer.gstNumber",
       "$.bill.customer.name",
       "$.bill.customer.phone",
       "$.bill.date",
@@ -344,6 +345,7 @@
     ],
     "nullOrEmpty": [
       "$.bill.contractNumber",
+      "$.bill.customer.gstNumber",
       "$.bill.payments[].referenceLast4"
     ]
   }

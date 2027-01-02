@@ -230,7 +230,7 @@ export const bill = (extra: Partial<PortalBill['bill']> = {}): PortalBill => ({
     forLabel: 'AMC AMC-0001',
     requestNumber: null,
     contractNumber: 'AMC-0001',
-    customer: { name: 'Asha Rao', code: 'C-0007', phone: '+91 98765 43210', address: '12 Sea View, Chembur' },
+    customer: { name: 'Asha Rao', companyName: 'Rao Traders', gstNumber: '27AAPFU0939F1ZV', code: 'C-0007', phone: '+91 98765 43210', address: '12 Sea View, Chembur' },
     total: 7998,
     tax: { treatment: 'INCLUSIVE', ratePercent: 18, supplyType: 'INTRA', taxable: 6777.97, cgst: 610.02, sgst: 610.01, igst: 0, legacy: false },
     paid: 2000,
