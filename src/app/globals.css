@@ -505,6 +505,10 @@ html {
   .page-banner + div {
     margin-top: 0 !important;
   }
+  /* A bill with its payment code on one page (the code is still 3 cm wide). */
+  .print-bill {
+    zoom: 0.78;
+  }
   .print-sheet section,
   .print-sheet li,
   .print-sheet tr {

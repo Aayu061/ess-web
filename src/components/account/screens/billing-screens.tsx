@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { IndianRupee, Smartphone } from 'lucide-react';
@@ -10,6 +9,7 @@ import { isPortalRef, portalGet, portalPath } from '@/lib/account';
 import { billStatusBadge, formatDate, formatRupees, paymentMethodLabel } from '@/lib/portal-format';
 import { accountHref } from '@/lib/portal-links';
 import { billTaxRows, type PortalBill, type PortalBilling } from '@/lib/portal-types';
+import { upiQrPath } from '@/lib/upi-qr';
 
 const th = 'py-2 pr-4 text-left text-sm font-semibold text-muted';
 const thNum = 'py-2 text-right text-sm font-semibold text-muted';
@@ -70,7 +70,7 @@ export async function BillingScreen() {
   );
 }
 
-/** The company's UPI ID: the one in PYS's pay link (buildUpiPayLink) and on its QR in public/images/payments. */
+/** The company's UPI ID: the one in PYS's pay link (buildUpiPayLink). */
 export const UPI_ID = '7977805245-1@okbizaxis';
 
 /** The same "upi://pay?…" link as the invoice email; nothing else is ever used as a payment link. */
@@ -86,11 +86,12 @@ export async function BillScreen({ number }: { number: string }) {
   if (r.kind !== 'ok') return <PortalFallback result={r} />;
   const { bill: b, business } = r.data;
   const upi = b.balance > 0 ? safeUpiLink(b.upiLink) : null;
+  const qr = upi ? upiQrPath(upi) : null;
 
   return (
     <>
       <BackLink href={accountHref.billing()}>All bills</BackLink>
-      <article aria-labelledby="inv-title" className="print-sheet p-card flex flex-col gap-6 p-4 sm:p-8">
+      <article aria-labelledby="inv-title" className="print-sheet print-bill p-card flex flex-col gap-6 p-4 sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xl font-extrabold">{business.legalName}</p>
@@ -240,39 +241,46 @@ export async function BillScreen({ number }: { number: string }) {
         </section>
 
         {upi && (
-          <section aria-labelledby="inv-pay" className="no-print rounded-2xl border border-line p-5">
+          <section aria-labelledby="inv-pay" className="rounded-2xl border border-line p-5">
             <h3 id="inv-pay" className="text-lg">
               Pay by UPI
             </h3>
             <p className="mt-1 text-muted">Pay the balance of {formatRupees(b.balance)} with any UPI app on your phone.</p>
-            <a href={upi} className="p-btn mt-4">
+            <a href={upi} className="no-print p-btn mt-4">
               <Smartphone aria-hidden="true" size={20} />
               Pay {formatRupees(b.balance)} by UPI
             </a>
-            <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start">
-              {/* The company's own Google Pay business QR (the same one PYS prints on invoices). It is a fixed code, so
-                  it does not carry the amount: the steps beside it say what to enter. */}
-              <Image
-                src="/images/payments/ess-upi-qr.jpg"
-                alt={`UPI QR code for Extreme Sales & Services, UPI ID ${UPI_ID}`}
-                width={720}
-                height={1024}
-                sizes="(min-width: 640px) 280px, 200px"
-                className="h-auto w-[200px] shrink-0 rounded-xl border border-line bg-white sm:w-[280px]"
-              />
+            {/* Drawn from the same pay link as the button, so it carries the amount and the bill number. It is printed
+                too: 180 px is 4.8 cm on paper. */}
+            <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
+              {qr && (
+                <svg
+                  role="img"
+                  aria-label={`UPI QR code to pay ${formatRupees(b.balance)} to Extreme Sales & Services, UPI ID ${UPI_ID}`}
+                  viewBox={`0 0 ${qr.side} ${qr.side}`}
+                  width={180}
+                  height={180}
+                  shapeRendering="crispEdges"
+                  className="shrink-0 rounded-lg border border-line"
+                >
+                  <rect width={qr.side} height={qr.side} fill="#ffffff" />
+                  <path fill="#000000" d={qr.d} />
+                </svg>
+              )}
               <div className="text-sm">
-                <p className="font-semibold text-ink">On a computer? Scan this with any UPI app on your phone.</p>
-                <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
+                {qr && <p className="font-semibold text-ink">On a computer or on paper? Scan this with any UPI app on your phone.</p>}
+                <p className="mt-2 text-muted">Before you pay, check in your app:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
                   <li>
-                    Enter <span className="tabular font-semibold text-ink">{formatRupees(b.balance)}</span> as the amount.
+                    Amount: <span className="tabular font-semibold text-ink">{formatRupees(b.balance)}</span>
                   </li>
                   <li>
-                    Write <span className="tabular font-semibold text-ink">{b.number}</span> in the note, so we can match your payment.
+                    Note: <span className="tabular font-semibold text-ink">{b.number}</span>, so we can match your payment
                   </li>
-                </ol>
-                <p className="mt-2 text-muted">
-                  UPI ID: <span className="tabular font-semibold text-ink">{UPI_ID}</span>
-                </p>
+                  <li>
+                    UPI ID: <span className="tabular font-semibold text-ink">{UPI_ID}</span>
+                  </li>
+                </ul>
               </div>
             </div>
             <p className="mt-3 text-sm">Our staff confirm each payment when it reaches us, so this bill may take a little while to show as paid.</p>
